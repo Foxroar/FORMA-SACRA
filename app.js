@@ -16,7 +16,7 @@
     dragging: false, dragOrigin: null, shapeDrag: null, snapTargets: [], selected: -1, spaceDown: false, copyPanelOpen: false,
     lastCopyId: null,
     repeatMode: false, repeatSourceId: null, repeatGhost: null, repeatCount: 0, copyPickHover: -1, phaseConflict: false,
-    ruler: { visible: false, c: { x: 0, y: 0 }, angle: 0, length: 1152, lengthValue: 12, unit: 'in' }, rulerDrag: null,
+    ruler: { visible: false, c: { x: 0, y: 0 }, angle: 0, length: 1152, lengthValue: 12, unit: 'in', lengthCustomized: false }, rulerDrag: null,
     canvasPreset: 'infinite', canvasWidth: 12, canvasHeight: 12, canvasUnit: 'in',
     dimensionMemory: {}, lastDimensionMode: { line: 'length', circle: 'radius', triangle: 'angles', square: 'radius', rectangle: 'size', polygon: 'radius' }, lastDimensionUnit: 'units',
     recentShapes: [], lassoGroups: [], eraseHover: -1, segmentEraseHover: null,
@@ -866,9 +866,11 @@
     const cosine = Math.cos(state.ruler.angle), sine = Math.sin(state.ruler.angle);
     return { x: state.ruler.c.x + point.x * cosine - point.y * sine, y: state.ruler.c.y + point.x * sine + point.y * cosine };
   }
+  const rulerHeight = 30;
   function rulerGrips() {
-    const half = state.ruler.length / 2, padding = 24 / state.zoom;
-    return [{ x: -half, y: 21 / state.zoom }, { x: half, y: 21 / state.zoom }, { x: 0, y: -padding }];
+    const half = state.ruler.length / 2, scale = 1 / state.zoom;
+    const center = { x: 0, y: -23 * scale };
+    return half / scale >= 70 ? [center, { x: -half, y: 15 * scale }, { x: half, y: 15 * scale }] : [center];
   }
   function drawRotationGrip(x, y, radius = 10) {
     ctx.save();
@@ -881,27 +883,55 @@
   }
   function drawRuler() {
     if (!state.ruler.visible || state.exporting) return;
-    const length = state.ruler.length, height = 42 / state.zoom;
+    const length = state.ruler.length, scale = 1 / state.zoom, height = rulerHeight * scale, left = -length / 2;
     const rulerUnit = safeUnit(state.ruler.unit, 'in');
     const tickValue = rulerUnit === 'in' ? .25 : rulerUnit === 'cm' ? .5 : rulerUnit === 'mm' ? 5 : Math.max(.25, state.ruler.lengthValue / 16);
-    const tickStep = toWorldUnits(tickValue, rulerUnit), count = Math.min(240, Math.floor(length / tickStep));
-    ctx.save(); ctx.translate(state.ruler.c.x, state.ruler.c.y); ctx.rotate(state.ruler.angle);
-    ctx.fillStyle = 'rgba(246,213,138,.13)'; ctx.strokeStyle = 'rgba(246,213,138,.88)'; ctx.lineWidth = 1.25 / state.zoom;
-    ctx.shadowBlur = 12 / state.zoom; ctx.shadowColor = 'rgba(246,213,138,.34)';
-    ctx.beginPath(); ctx.rect(-length / 2, 0, length, height); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(246,213,138,.72)'; ctx.fillStyle = 'rgba(246,213,138,.92)'; ctx.textAlign = 'center'; ctx.font = `${8 / state.zoom}px DM Sans, sans-serif`;
-    for (let index = 0; index <= count; index++) {
-      const x = -length / 2 + index * tickStep, major = index % 4 === 0, tickHeight = (major ? 19 : index % 2 === 0 ? 13 : 8) / state.zoom;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, tickHeight); ctx.stroke();
-      if (major && index > 0 && index < count) ctx.fillText(`${Number(fromWorldUnits(index * tickStep, rulerUnit).toFixed(2))}`, x, 30 / state.zoom);
+    const tickStep = toWorldUnits(tickValue, rulerUnit);
+    const tickStride = Math.max(1, 4 ** Math.ceil(Math.log(Math.max(1, 4 * scale / tickStep, length / (240 * tickStep))) / Math.log(4)));
+    const majorStride = Math.max(4, tickStride, 4 ** Math.ceil(Math.log(Math.max(1, 28 * scale / tickStep)) / Math.log(4)));
+    const count = Math.floor(length / tickStep);
+    ctx.save();
+    ctx.translate(state.ruler.c.x, state.ruler.c.y);
+    ctx.rotate(state.ruler.angle);
+    const glass = ctx.createLinearGradient(0, 0, 0, height);
+    glass.addColorStop(0, 'rgba(25,68,72,.93)');
+    glass.addColorStop(1, 'rgba(13,22,38,.95)');
+    ctx.fillStyle = glass;
+    ctx.strokeStyle = 'rgba(124,233,228,.46)';
+    ctx.lineWidth = scale;
+    ctx.beginPath();
+    ctx.roundRect(left, 0, length, height, Math.min(6 * scale, height / 2, length / 2));
+    ctx.fill(); ctx.stroke();
+
+    // The luminous upper edge is the exact zero line used for snapping.
+    ctx.strokeStyle = '#81f5e5';
+    ctx.shadowColor = '#63d9e3'; ctx.shadowBlur = 9;
+    ctx.beginPath(); ctx.moveTo(left, 0); ctx.lineTo(-left, 0); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#cbfffa'; ctx.textAlign = 'center';
+    ctx.font = `${9 * scale}px ui-monospace, monospace`;
+    for (let index = 0; index <= count; index += tickStride) {
+      const x = left + index * tickStep, major = index % majorStride === 0;
+      const tickHeight = (major ? 11 : index % 2 === 0 ? 8 : 5) * scale;
+      ctx.strokeStyle = major ? '#b8fcf0' : 'rgba(138,225,230,.55)';
+      ctx.beginPath(); ctx.moveTo(x, scale); ctx.lineTo(x, tickHeight); ctx.stroke();
+      if (major && index > 0 && -left - x > 12 * scale) {
+        ctx.fillText(String(Number((index * tickValue).toFixed(2))), x, 24 * scale);
+      }
     }
+    if (length > 43 * scale) {
+      ctx.fillStyle = '#90c9ce'; ctx.textAlign = 'right';
+      ctx.fillText(rulerUnit, -left - 6 * scale, 24 * scale);
+    }
+    ctx.strokeStyle = 'rgba(129,245,229,.6)';
+    ctx.beginPath(); ctx.moveTo(0, -13 * scale); ctx.lineTo(0, 0); ctx.stroke();
     ctx.restore();
-    rulerGrips().map(rulerWorld).forEach(grip => drawRotationGrip(grip.x, grip.y));
+    rulerGrips().map(rulerWorld).forEach(grip => drawRotationGrip(grip.x, grip.y, 8));
   }
   function hitRuler(point) {
     if (!state.ruler.visible) return null;
-    const local = rulerLocal(point), height = 42 / state.zoom;
-    if (rulerGrips().some(grip => dist(local, grip) <= 20 / state.zoom)) return 'rotate';
+    const local = rulerLocal(point), height = rulerHeight / state.zoom;
+    if (rulerGrips().some(grip => dist(local, grip) <= 17 / state.zoom)) return 'rotate';
     if (local.x >= -state.ruler.length / 2 && local.x <= state.ruler.length / 2 && local.y >= -5 / state.zoom && local.y <= height + 5 / state.zoom) return 'move';
     return null;
   }
@@ -1115,9 +1145,19 @@
     touchPlacementCandidate = null;
     state.selected = -1; state.multiSelected = []; state.tool = 'paste'; state.pasteGhosts = []; state.snapTargets = []; state.copyPanelOpen = false; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null;
     $('#pasteCount').textContent = '0 placed';
-    if (!state.pasteSingle) { $('#pasteToolbar b').textContent = 'Place copies'; $('#pasteToolbar small').textContent = 'Aim on the canvas or place the preview'; }
+    if (!state.pasteSingle) { $('#pasteToolbar b').textContent = 'Place copies'; $('#pasteToolbar small').textContent = 'Tap to place or drag and release'; }
     $('#cancelPasteBtn').textContent = state.pasteSingle ? 'Cancel' : 'Done';
     const rect = canvas.getBoundingClientRect();
+    if (suggestion) {
+      const preview = shapeGroupBounds(state.clipboardShapes);
+      const halfWidth = (preview.right - preview.left) / 2;
+      const halfHeight = (preview.bottom - preview.top) / 2;
+      const start = screenToWorld(rect.left, rect.top), end = screenToWorld(rect.right, rect.bottom);
+      const fit = (value, low, high, half) => low + half < high - half
+        ? Math.max(low + half, Math.min(high - half, value))
+        : (low + high) / 2;
+      suggestion = { x: fit(suggestion.x, start.x, end.x, halfWidth), y: fit(suggestion.y, start.y, end.y, halfHeight) };
+    }
     updatePasteGhost(suggestion || screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2));
     $$('.tool[data-tool]').forEach(button => button.classList.remove('active')); $('#toolBadge').textContent = 'Paste'; canvas.style.cursor = 'crosshair'; draw();
   }
@@ -1599,7 +1639,17 @@
       if (data.canvasWidth > 0) state.canvasWidth = data.canvasWidth;
       if (data.canvasHeight > 0) state.canvasHeight = data.canvasHeight;
       if (data.canvasUnit) state.canvasUnit = safeUnit(data.canvasUnit, 'in');
-      if (data.ruler) state.ruler = { ...state.ruler, ...data.ruler, c: { ...state.ruler.c, ...(data.ruler.c || {}) }, visible: false };
+      if (data.ruler) {
+        const savedRuler = data.ruler;
+        const legacyDefault = savedRuler.lengthCustomized === undefined && savedRuler.unit === 'in' && savedRuler.lengthValue === 4;
+        state.ruler = {
+          ...state.ruler, ...savedRuler,
+          c: { ...state.ruler.c, ...(savedRuler.c || {}) },
+          lengthValue: legacyDefault ? 12 : savedRuler.lengthValue,
+          lengthCustomized: savedRuler.lengthCustomized === true,
+          visible: false
+        };
+      }
       if (data.starterSize > 0) state.starterSize = data.starterSize;
       if (data.starterUnit) state.starterUnit = safeUnit(data.starterUnit, 'in');
       if (/^#[0-9a-f]{6}$/i.test(data.stroke || '')) state.stroke = data.stroke;
@@ -1976,10 +2026,14 @@
       return;
     }
     if (state.tool === 'lasso') {
-      const target = hitTest(raw);
-      if (target >= 0 && state.multiSelected.includes(target)) {
-        state.multiDrag = { start: raw, origins: new Map(state.multiSelected.map(index => [index, JSON.parse(JSON.stringify(state.shapes[index]))])), moved: false }; canvas.style.cursor = 'move';
-      } else { state.selected = -1; state.multiSelected = []; state.lassoStart = raw; state.lassoCurrent = raw; }
+      const indices = state.multiSelected.filter(index => isCopyable(state.shapes[index]));
+      const bounds = selectionBounds(indices);
+      if (bounds && raw.x >= bounds.left && raw.x <= bounds.right && raw.y >= bounds.top && raw.y <= bounds.bottom) {
+        state.multiDrag = { start: raw, origins: new Map(indices.map(index => [index, JSON.parse(JSON.stringify(state.shapes[index]))])), moved: false };
+        canvas.style.cursor = 'move';
+      } else {
+        state.selected = -1; state.multiSelected = []; state.lassoStart = raw; state.lassoCurrent = raw;
+      }
       draw(); return;
     }
     if (state.tool === 'copy-pick') {
@@ -2171,11 +2225,11 @@
               }
             }
           }
-        } else if (event.type !== 'pointercancel' && !candidate.moved) {
+        } else if (event.type !== 'pointercancel') {
           const raw = screenToWorld(event.clientX, event.clientY);
-          if (candidate.mode === 'repeat') { updateRepeatGhost(raw); placeRepeatCopy(); }
-          else if (candidate.mode === 'reveal') createRevealFill(event.clientX, event.clientY);
-          else { updatePasteGhost(raw); placeClipboard(raw); }
+          if (candidate.mode === 'paste') { updatePasteGhost(raw); placeClipboard(raw); }
+          else if (!candidate.moved && candidate.mode === 'repeat') { updateRepeatGhost(raw); placeRepeatCopy(); }
+          else if (!candidate.moved && candidate.mode === 'reveal') createRevealFill(event.clientX, event.clientY);
         }
         touchDraftStarted = false; draw(); return;
       }
@@ -2679,10 +2733,28 @@
   }
 
   function newCanvas() {
-    if (state.shapes.length && !confirm('Start a new canvas? Current geometry and layers will be cleared. Your grid and measurement settings will be kept.')) return;
-    state.shapes = []; state.layers = [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }]; state.activeLayerId = 'layer-1';
-    state.undo = []; state.redo = []; state.draft = null; state.selected = -1; state.multiSelected = []; state.lastCopyId = null; state.shapeDrag = null; state.multiDrag = null; state.clipboardShapes = []; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.snapTargets = [];
-    state.pan = { x: 0, y: 0 }; state.zoom = 1; hideDimensionPopover(); updateZoom(); renderLayers(); scheduleSave(); draw();
+    if (state.shapes.length || state.layers.length !== 1 || state.layers[0].name !== 'Geometry 1' || state.layers[0].locked || !state.layers[0].visible) {
+      archiveRecoverySnapshot(JSON.stringify(savedState()));
+      lastRecoveryAt = Date.now();
+      snapshot();
+    }
+    state.shapes = [];
+    state.layers = [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }];
+    state.activeLayerId = 'layer-1';
+    state.selected = -1;
+    state.lastCopyId = null;
+    state.clipboardShapes = [];
+    state.copyPanelOpen = false;
+    if (zoomAnimation) cancelAnimationFrame(zoomAnimation);
+    zoomAnimation = 0;
+    zoomTarget = 1;
+    state.pan = { x: 0, y: 0 };
+    state.zoom = 1;
+    closeShapeEdit();
+    updateZoom();
+    renderLayers();
+    setTool('select');
+    persistState();
   }
 
   function polar(radius, angle, center = { x: 0, y: 0 }) { return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius }; }
@@ -2797,7 +2869,7 @@
     state.clipboardShapes = items.map(item => { const copy = JSON.parse(JSON.stringify(item)); copy.layerId = layer.id; delete copy.id; return copy; });
     state.pasteSingle = true; state.pasteLabel = pattern.name;
     $('#pasteToolbar b').textContent = `Place ${pattern.name}`;
-    $('#pasteToolbar small').textContent = `Crosshair marks center · tap once to create at ${state.starterSize} ${state.starterUnit}`;
+    $('#pasteToolbar small').textContent = `Tap to place or drag and release · ${state.starterSize} ${state.starterUnit}`;
     $('#patternLibrary').hidden = true; startPasteMode(); state.pasteSingle = true; state.pasteLabel = pattern.name;
     scheduleSave(); renderLayers(); draw();
   }
@@ -3185,18 +3257,32 @@
     const willOpen = $('#railColorPopover').hidden;
     $('#railColorPopover').hidden = !willOpen;
     $('#railColorButton').setAttribute('aria-expanded', String(willOpen));
-    if (willOpen) syncColorStudio();
+    if (willOpen) {
+      const button = event.currentTarget.getBoundingClientRect();
+      const popover = $('#railColorPopover');
+      const panel = $('#drawingTools').getBoundingClientRect();
+      popover.style.left = `${Math.max(8, Math.min(panel.right + 7, window.innerWidth - popover.offsetWidth - 8))}px`;
+      popover.style.top = `${Math.max(8, Math.min(button.top, window.innerHeight - popover.offsetHeight - 8))}px`;
+      syncColorStudio();
+    }
   };
   $('#railColorPopover').addEventListener('click', event => event.stopPropagation());
   document.addEventListener('click', closeRailColor);
+  $('#drawingTools').addEventListener('scroll', closeRailColor, { passive: true });
+  window.addEventListener('resize', closeRailColor);
   $('#learnBtn').onclick = () => {
     setWorkspaceMenu(false);
     setExportMenu(false);
+    closeMobileInspector();
     openLearning();
     $('#closeLearningBtn').focus();
   };
-  $('#mobileLearnBtn').onclick = $('#learnBtn').onclick;
-  $('#closeLearningBtn').onclick = () => { closeLearning(); $(mobileDrawers.matches ? '#mobileLearnBtn' : '#learnBtn').focus(); };
+  $('#closeLearningBtn').onclick = () => {
+    closeLearning();
+    const opener = mobileDrawers.matches ? '#mobileInspectorBtn'
+      : $('main').classList.contains('inspector-collapsed') ? '#inspectorToggle' : '#learnBtn';
+    $(opener).focus();
+  };
   $('#learningStudio').addEventListener('click', event => { if (event.target === $('#learningStudio')) closeLearning(); });
   $('#learningLevels').addEventListener('click', event => { const button = event.target.closest('[data-learning-level]'); if (button) { learning.selectedLevel = button.dataset.learningLevel; saveLearning(); renderLearning(); } });
   $('#learningDetail').addEventListener('click', event => { const button = event.target.closest('[data-learning-lesson]'); if (button) startLearningLesson(button.dataset.learningLesson); });
@@ -3208,8 +3294,11 @@
     state.stroke = color; syncRailColor(); syncColorStudio(color); scheduleSave(); draw();
   });
   $('#colorHexInput').addEventListener('change', event => { const color = normalizeHex(event.target.value); if (color) { state.stroke = color; syncRailColor(); syncColorStudio(color); scheduleSave(); draw(); } else syncColorStudio(); });
-  $$('[data-template]').forEach(button => button.addEventListener('click', () => addTemplate(button.dataset.template)));
-  $('#openPatternLibrary').onclick = () => { renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
+  $$('.starter-grid [data-template]').forEach(button => button.addEventListener('click', () => {
+    closeMobileTools();
+    addTemplate(button.dataset.template);
+  }));
+  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
   $('#closePatternLibrary').onclick = () => { $('#patternLibrary').hidden = true; };
   $('#patternSearch').oninput = renderPatternLibrary;
   $('#patternCategory').onchange = renderPatternLibrary;
@@ -3437,7 +3526,7 @@
     scheduleSave(); draw();
   };
   $('#multiCopyBtn').onclick = () => copySelectionForPlacement(true);
-  $('#closeMultiActions').onclick = () => { state.multiSelected = []; draw(); };
+  $('#closeMultiActions').onclick = () => setTool('select');
   $('#cancelPasteBtn').onclick = () => setTool('select');
   $('#pastePreviewBtn').onclick = () => { if (state.pasteGhosts.length) placeClipboard(); };
   $('#repeatPreviewBtn').onclick = placeRepeatCopy;
@@ -3448,7 +3537,13 @@
   $('#rulerRotateLeft').onclick = () => rotateRuler(-15);
   $('#rulerRotateRight').onclick = () => rotateRuler(15);
   $('#rulerAngleInput').oninput = event => { const degrees = Number(event.target.value); if (Number.isFinite(degrees)) { const normalized = ((degrees % 360) + 360) % 360; state.ruler.angle = normalized * Math.PI / 180; state.snapTargets = []; scheduleSave(); draw(); } };
-  $('#rulerLengthInput').oninput = event => { state.ruler.lengthValue = positiveNumber(event.target.value, state.ruler.lengthValue); syncRulerLength(); scheduleSave(); draw(); };
+  $('#rulerLengthInput').oninput = event => {
+    const value = event.target.valueAsNumber;
+    if (!Number.isFinite(value) || value <= 0) return;
+    state.ruler.lengthValue = value;
+    state.ruler.lengthCustomized = true;
+    syncRulerLength(); scheduleSave(); draw();
+  };
   $('#rulerUnit').onchange = event => {
     const worldLength = state.ruler.length;
     state.ruler.unit = safeUnit(event.target.value, 'in');
@@ -3472,12 +3567,12 @@
   $('#newCanvasBtn').onclick = newCanvas;
   const mobileDrawers = matchMedia('(max-width: 700px), (max-width: 1000px) and (orientation: landscape) and (pointer: coarse), (max-width: 900px) and (orientation: landscape)');
   const closeMobileTools = () => {
-    $('.toolrail').classList.remove('mobile-open'); $('#railStyleDock').classList.remove('mobile-open'); $('#mobileToolsBtn').setAttribute('aria-expanded', 'false'); $('#mobileToolsBtn').setAttribute('aria-label', 'Open drawing tools');
+    $('.toolrail').classList.remove('mobile-open'); closeRailColor(); $('#mobileToolsBtn').setAttribute('aria-expanded', 'false'); $('#mobileToolsBtn').setAttribute('aria-label', 'Open drawing tools');
   };
   $('#mobileToolsBtn').onclick = () => {
     const open = !$('.toolrail').classList.contains('mobile-open');
     closeMobileInspector();
-    $('.toolrail').classList.toggle('mobile-open', open); $('#railStyleDock').classList.toggle('mobile-open', open); $('#mobileToolsBtn').setAttribute('aria-expanded', String(open)); $('#mobileToolsBtn').setAttribute('aria-label', open ? 'Close drawing tools' : 'Open drawing tools');
+    $('.toolrail').classList.toggle('mobile-open', open); $('#mobileToolsBtn').setAttribute('aria-expanded', String(open)); $('#mobileToolsBtn').setAttribute('aria-label', open ? 'Close drawing tools' : 'Open drawing tools');
   };
   $('.toolrail').addEventListener('click', event => { if (event.target.closest('.tool') && mobileDrawers.matches) closeMobileTools(); });
   const closeMobileInspector = () => { $('#inspector').classList.remove('mobile-open'); $('#mobileInspectorBtn').setAttribute('aria-expanded', 'false'); $('#mobileInspectorBtn').setAttribute('aria-label', 'Open drawing settings'); };

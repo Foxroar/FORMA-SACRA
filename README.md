@@ -16,3 +16,22 @@ The build uses a local test key. Keep it out of Git and retain it if you need to
 3. Rotate the device to landscape and back. Confirm both tool menus remain reachable.
 4. Export PNG and open the result in the device's gallery or in **Pictures / Forma Sacra**.
 5. Export a project and import it again through **Open / import**. Reopen the app and confirm the drawing persists.
+
+## Google Play release bundle
+
+Install Android SDK Platform 36, Build Tools 36.0.0, a JDK (21 was used for this build),
+and Google's bundletool. Set `JAVA_HOME`, `ANDROID_SDK_ROOT`, and `BUNDLETOOL_JAR`.
+The release manifest uses the permanent application ID
+`com.luxconvergence.formasacra` and targets API 36.
+
+Set `ANDROID_UPLOAD_KEYSTORE` and `ANDROID_UPLOAD_KEY_ALIAS` to sign with your
+Google Play upload key. The signing tool can prompt for the password or read it
+from `ANDROID_UPLOAD_STORE_PASSWORD` in your environment. If the key password
+is different, provide `ANDROID_UPLOAD_KEY_PASSWORD` through your secret store.
+
+```sh
+bash android/build-release.sh /absolute/path/Forma-Sacra.aab 1 0.81.0
+```
+
+Use a higher version code for each new Play upload. Retain an encrypted
+backup of the upload keystore and its password separately from the source.
