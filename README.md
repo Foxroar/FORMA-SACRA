@@ -1,4 +1,34 @@
-# Forma Sacra Android test build
+# FORMA SACRA
+
+FORMA SACRA is the active version of Foxroar’s sacred geometry drawing studio. It combines precision drafting, repeat and snapping tools, starter constructions, and guided lessons.
+
+- [Open the hosted app](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=121)
+- [Read the repository snapshot’s user and developer notes](Forma-Sacra%204/README.md)
+- [SYNERGY](https://github.com/Foxroar/SYNERGY) is an earlier rendition kept separately, as is Sacred Guidance.
+
+## Find the right version
+
+| Where | What it is |
+| --- | --- |
+| Hosted app above | The browser demo. Its exact Git commit has not been verified. |
+| [`Forma-Sacra 4/dist/`](Forma-Sacra%204/dist/) | A checked-in browser snapshot from the v119 upload. Use its own README for local testing. |
+| [Root `index.html`](index.html), earlier numbered directories, and ZIPs | Earlier checked-in material. Preserved for comparison and recovery; do not assume it matches the hosted app. |
+
+To open the checked-in v119 snapshot locally, run from the repository root:
+
+```sh
+python3 -m http.server 8000 --directory "Forma-Sacra 4/dist"
+```
+
+Then open `http://localhost:8000`. This previews a repository snapshot, not necessarily the hosted build.
+
+### Before consolidating source
+
+1. Recover the exact source used by the hosted build and verify its provenance.
+2. Verify the drawing workspace, project import/export, and Android build paths from that checkout.
+3. Select one maintained source location and document the deployment commit. Publish future distributable ZIPs as versioned release assets rather than adding more root copies. Keep existing material until the replacement is verified.
+
+## Forma Sacra Android test build
 
 The test APK bundles the same drafting app as the website and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
 
