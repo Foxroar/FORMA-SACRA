@@ -2004,7 +2004,12 @@
     const d1 = sign(point, points[0], points[1]), d2 = sign(point, points[1], points[2]), d3 = sign(point, points[2], points[0]);
     return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
   }
-  function hitTest(point) {
+  function hitTest(point, edgeTolerance = 14) {
+    if (state.tool === 'eraser') {
+      // Prefer a real stroke over the interior of an overlapping shape.
+      const edge = nearestSegment(point, edgeTolerance);
+      if (edge) return edge.index;
+    }
     let best = -1, score = 12 / state.zoom;
     state.shapes.forEach((shape, index) => {
       const layer = layerForShape(shape); if (!layer?.visible || layer.locked) return;
@@ -2049,8 +2054,8 @@
     });
     return best;
   }
-  function nearestSegment(point) {
-    let best = null, bestDistance = 14 / state.zoom;
+  function nearestSegment(point, tolerance = 14) {
+    let best = null, bestDistance = tolerance / state.zoom;
     state.shapes.forEach((shape, index) => {
       const layer = layerForShape(shape); if (!layer?.visible || layer.locked || shape.type === 'image' || shape.type === 'fill') return;
       if (shape.type === 'circle') {
@@ -2073,6 +2078,24 @@
     if (shape.type === 'circle') { const gap = Math.max(.13, 18 / Math.max(shape.r, 1)); ctx.arc(shape.c.x, shape.c.y, shape.r, hover.angle - gap, hover.angle + gap); }
     else if (hover.segment) { ctx.moveTo(hover.segment.a.x, hover.segment.a.y); ctx.lineTo(hover.segment.b.x, hover.segment.b.y); }
     ctx.stroke(); ctx.restore();
+  }
+  function eraseWholeShape(target) {
+    if (target < 0 || !state.shapes[target]) return;
+    snapshot();
+    state.shapes.splice(target, 1);
+    if (state.selected === target) state.selected = -1; else if (state.selected > target) state.selected--;
+    state.eraseHover = -1; scheduleSave(); draw();
+  }
+  function aimTouchErase(raw) {
+    if (state.tool === 'eraser') {
+      state.eraseHover = hitTest(raw, 18);
+      $('#coordinatePill').textContent = state.eraseHover >= 0 ? `Lift to erase ${shapeDescription(state.shapes[state.eraseHover])}` : 'Touch a shape to erase';
+      return state.eraseHover >= 0 ? { shape: state.shapes[state.eraseHover] } : null;
+    }
+    state.segmentEraseHover = nearestSegment(raw, 18);
+    const edge = state.segmentEraseHover;
+    $('#coordinatePill').textContent = edge ? 'Lift to trim the highlighted segment' : 'Touch a segment to trim';
+    return edge ? { shape: state.shapes[edge.index], segmentIndex: edge.segmentIndex } : null;
   }
   function eraseShapeSegment(hover) {
     if (!hover) return; const shape = state.shapes[hover.index]; if (!shape) return;
@@ -2271,6 +2294,7 @@
       if (touchPointers.size > 2) return;
       if (touchPointers.size === 2) {
         touchPlacementCandidate = null; touchLens = null;
+        state.eraseHover = -1; state.segmentEraseHover = null;
         recentSnapChoice = snapChoice = null;
         const points = [...touchPointers.values()], midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         pinchGesture = { distance: Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
@@ -2353,16 +2377,15 @@
       }
       return;
     }
-    if (state.tool === 'eraser') {
-      const target = hitTest(raw);
-      if (target >= 0) {
-        snapshot(); state.shapes.splice(target, 1);
-        if (state.selected === target) state.selected = -1; else if (state.selected > target) state.selected--;
-        state.eraseHover = -1; scheduleSave(); draw();
-      }
+    if (state.tool === 'eraser' || state.tool === 'segment-eraser') {
+      if (event.pointerType === 'touch') {
+        touchPlacementCandidate = { pointerId: event.pointerId, mode: 'erase-touch', tool: state.tool,
+          startX: event.clientX, startY: event.clientY, target: aimTouchErase(raw) };
+        draw();
+      } else if (state.tool === 'eraser') eraseWholeShape(hitTest(raw));
+      else eraseShapeSegment(nearestSegment(raw));
       return;
     }
-    if (state.tool === 'segment-eraser') { eraseShapeSegment(nearestSegment(raw)); return; }
     if (state.tool === 'select') {
       state.selected = hitTest(raw);
       if (state.selected >= 0) {
@@ -2425,6 +2448,11 @@
         if (Math.hypot(event.clientX - touchPlacementCandidate.startX, event.clientY - touchPlacementCandidate.startY) > 12) touchPlacementCandidate.moved = true;
         const candidate = touchPlacementCandidate;
         if (candidate.mode === 'reveal') return;
+        if (candidate.mode === 'erase-touch') {
+          if (candidate.tool !== state.tool) return;
+          candidate.target = aimTouchErase(screenToWorld(event.clientX, event.clientY));
+          draw(); return;
+        }
         updateTouchLens(event.clientX, event.clientY);
         const raw = touchLens.raw;
         if (candidate.mode === 'draw' || candidate.mode === 'lesson') state.hover = drawingPoint(raw);
@@ -2537,7 +2565,18 @@
       }
       if (touchPlacementCandidate?.pointerId === event.pointerId) {
         const candidate = touchPlacementCandidate; touchPlacementCandidate = null;
-        if (candidate.mode === 'circle') {
+        if (candidate.mode === 'erase-touch') {
+          if (event.type !== 'pointercancel' && candidate.target && candidate.tool === state.tool) {
+            const released = aimTouchErase(screenToWorld(event.clientX, event.clientY));
+            // Do not erase a different object if the final event drifted off the preview.
+            if (released?.shape === candidate.target.shape && released.segmentIndex === candidate.target.segmentIndex) {
+              if (state.tool === 'eraser') eraseWholeShape(state.eraseHover);
+              else eraseShapeSegment(state.segmentEraseHover);
+            }
+          }
+          state.eraseHover = -1; state.segmentEraseHover = null;
+          $('#coordinatePill').textContent = state.tool === 'segment-eraser' ? 'Touch a segment to trim' : 'Touch a shape to erase';
+        } else if (candidate.mode === 'circle') {
           if (candidate.draft === state.draft) {
             const travelled = Math.hypot(event.clientX - candidate.startX, event.clientY - candidate.startY);
             if (event.type === 'pointercancel') {
