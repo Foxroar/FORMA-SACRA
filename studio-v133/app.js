@@ -2186,24 +2186,28 @@
       view: { pan: state.pan, zoom: state.zoom }
     };
   }
-  function archiveRecoverySnapshot(raw) {
-    if (!raw || raw.length > 1500000) return;
+  function archiveRecoverySnapshot(raw, project) {
+    if (!raw || raw.length > 1500000) return false;
     try {
       const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
-      if (entries[0]?.document === raw) return;
-      entries.unshift({ savedAt: new Date().toISOString(), document: raw });
+      if (entries[0]?.document === raw && entries[0]?.projectId === project.id) return true;
+      entries.unshift({ savedAt: new Date().toISOString(), projectId: project.id, name: project.name, document: raw });
       localStorage.setItem(RECOVERY_KEY, JSON.stringify(entries.slice(0, 5)));
-    } catch (error) { console.warn('Could not create recovery snapshot', error); }
+      return true;
+    } catch (error) { console.warn('Could not create recovery snapshot', error); return false; }
   }
   function persistState() {
     clearTimeout(saveTimer);
+    saveTimer = undefined;
     updateLinkedGeometry();
     const next = JSON.stringify(savedState()), sequence = ++projectSaveSequence;
     let mirrored = false;
     try {
       const previous = localStorage.getItem(STORAGE_KEY);
-      if (!practiceSession && previous && previous !== next && Date.now() - lastRecoveryAt > 60000) {
-        archiveRecoverySnapshot(previous); lastRecoveryAt = Date.now();
+      const previousProject = readActiveProject();
+      if (previousProject.id === activeProjectId && previousProject.mirrorSavedAt &&
+          previous && previous !== next && Date.now() - lastRecoveryAt > 60000) {
+        archiveRecoverySnapshot(previous, previousProject); lastRecoveryAt = Date.now();
       }
       localStorage.setItem(STORAGE_KEY, next); mirrored = true; mirrorSavedAt = Date.now();
     } catch (error) { console.warn('Could not update the browser recovery copy', error); }
@@ -4328,6 +4332,7 @@
     catch { return {}; }
   };
   function indexActiveProject() {
+    $('#activeProjectName').textContent = activeProjectName;
     try { localStorage.setItem(PROJECT_INDEX_KEY, JSON.stringify({ id: activeProjectId, name: activeProjectName, practice: practiceSession, mirrorSavedAt })); }
     catch { /* IndexedDB remains available when local storage is full. */ }
   }
@@ -4362,7 +4367,8 @@
       const current = store.get(id);
       current.onsuccess = () => {
         const prior = current.result;
-        if (prior?.document === document && prior.practiceStep === practiceStep) return;
+        if (prior?.document === document && prior.practiceStep === practiceStep &&
+            prior.lessonId === lessonId && prior.mode === mode) return;
         const updated = Date.now(), versions = (prior?.versions || []).slice();
         let checkpointAt = prior?.checkpointAt || updated;
         if (prior && (!versions.length || checkpoint || updated - checkpointAt >= 60000)) {
@@ -4385,12 +4391,14 @@
     closeShapeEdit();
     setTool('select');
   }
-  function useGalleryProject(record, practice = null) {
+  function useGalleryProject(record, practice = null, savedMirrorAt = 0) {
     clearTimeout(saveTimer);
+    saveTimer = undefined;
+    ++projectSaveSequence;
     clearProjectInteraction();
     practiceAttempt = null; practiceFeedback = '';
     activeProjectId = record.id;
-    mirrorSavedAt = 0;
+    mirrorSavedAt = savedMirrorAt;
     activeProjectName = record.name;
     practiceSession = practice;
     learning.activeLessonId = practice?.lessonId || null;
@@ -4427,10 +4435,23 @@
     activeProjectName = active.name || draftProjectName;
     practiceSession = active.practice?.lessonId && allLessons.some(lesson => lesson.id === active.practice.lessonId) ? active.practice : null;
     const record = await projectTransaction('readonly', store => store.get(active.id));
-    const mirroredDocument = Number(active.mirrorSavedAt) > (record?.updated || 0) ? JSON.stringify(savedState()) : null;
-    if (record) useGalleryProject(mirroredDocument ? { ...record, document: mirroredDocument } : record, practiceSession);
-    else learning.activeLessonId = practiceSession?.lessonId || null;
-    if (mirroredDocument) persistState();
+    let mirror;
+    try { mirror = localStorage.getItem(STORAGE_KEY); } catch { /* The gallery can open independently. */ }
+    if (record) {
+      if (mirror && mirror !== record.document && Number(active.mirrorSavedAt) > record.updated) {
+        const archived = archiveRecoverySnapshot(mirror, active);
+        useGalleryProject(record, practiceSession, archived ? 0 : active.mirrorSavedAt);
+        $('#saveState').lastChild.textContent = ' Saved locally';
+        if (archived) persistState();
+        offerRecoveryCopy({ name: active.name, savedAt: active.mirrorSavedAt, document: mirror });
+      } else {
+        useGalleryProject(record, practiceSession);
+        $('#saveState').lastChild.textContent = ' Saved locally';
+      }
+    } else {
+      learning.activeLessonId = practiceSession?.lessonId || null;
+      if (mirror) persistState();
+    }
   }
   function formatProjectDate(date) {
     return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
@@ -5340,9 +5361,11 @@
     const scale = actual ? 1 : fit;
     const fits = Boolean(bounds) && (!actual || fit >= 1);
     const geometry = shapes.length ? vectorGeometryBounds(shapes) : null;
-    const printedSize = value => Number((value * scale / 96).toFixed(3));
-    const artworkSize = geometry ?
-      `Artwork ${printedSize(geometry.maxX-geometry.minX)} × ${printedSize(geometry.maxY-geometry.minY)} in · ${Number((scale*100).toFixed(2))}% artwork scale.` : '';
+    const unit = $('#printUnits').value;
+    const size = (factor = 1) => {
+      const dimension = value => Number(fromWorldUnits(value * factor, unit).toFixed(3));
+      return `${dimension(geometry.maxX - geometry.minX)} × ${dimension(geometry.maxY - geometry.minY)} ${unit}`;
+    };
     const x = bounds ? (width - bounds.width * scale) / 2 - bounds.minX * scale : 0;
     const y = bounds ? margin + (availableHeight - bounds.height * scale) / 2 - bounds.minY * scale : 0;
     const marks = showCalibration
@@ -5357,10 +5380,14 @@
     if (printPreviewUrl) preview.src = printPreviewUrl;
     else preview.removeAttribute('src');
     preview.hidden = !fits;
+    const guides = construction ? 'Guide layers included.' : 'Guide layers excluded.';
+    const scaleSummary = actual || !geometry ? 'Artwork scale 100%.' :
+      `Fit to Page scales the artwork to ${size(scale)} (${Number((scale * 100).toFixed(2))}%).`;
     $('#printStatus').textContent = !bounds ? 'Add visible geometry to preview this sheet.'
-      : !fits ? artworkSize + ' It exceeds the printable area. Choose landscape, a larger page, or Fit to page.'
-      : artworkSize + (actual ? ' Print the page at 100%.' : ' Fit to page is applied to the artwork. Print the prepared page at 100%.') +
-        (showCalibration ? ' On paper, measure the artwork and the separate one-inch square.' : '');
+      : `Artwork (width × height): ${size()}. ${guides} ` +
+        (!fits ? 'Does not fit at exact scale. Try landscape, larger paper, or Fit to Page.'
+          : `Fits the selected page. ${scaleSummary} In the print dialog, select Actual Size (100%).` +
+            (showCalibration ? ' On paper, measure the artwork and the separate 1 in (25.4 mm) calibration square.' : ''));
     $('#printNowBtn').disabled = !fits;
     $('#printNowBtn').hidden = Boolean(window.SynergyAndroid);
     $('#printDownloadBtn').disabled = !fits;
@@ -5417,8 +5444,9 @@
   $('#checkLassoCircles').onclick = () => openCircleCheck(state.multiSelected);
   $('#circleCheckA').onchange = $('#circleCheckB').onchange = showCircleCheckResults;
   function openPrintPreview(exact = false) {
+    $('#printScale').value = 'actual';
+    $('#printUnits').value = ['mm', 'cm', 'in'].includes(state.units) ? state.units : 'in';
     if (exact === true) {
-      $('#printScale').value = 'actual';
       $('#printMode').value = 'art';
     }
     setOutputMode('print');
@@ -5437,7 +5465,7 @@
     window.print();
   };
   $('#printDownloadBtn').onclick = () => {
-    if (printMarkup) download(printMarkup, 'image/svg+xml', 'forma-sacra-print.svg');
+    if (printMarkup) download(printMarkup, 'image/svg+xml', 'forma-sacra-stencil.svg');
   };
   $('#printDialog').addEventListener('close', () => {
     if (printPreviewUrl) URL.revokeObjectURL(printPreviewUrl);
@@ -5489,7 +5517,7 @@
   function exportDrawing(type) {
     setExportMenu(false);
     if (type === 'project') download(JSON.stringify(projectPayload(), null, 2), 'application/vnd.synergy+json', 'drawing.formasacra');
-    else if (type === 'recovery') runProjectAction(restoreLatestRecovery);
+    else if (type === 'recovery') offerRecoveryCopy();
     else if (type === 'print') openPrintPreview();
     else if (type === 'scale-test') {
       const square = { type: 'rectangle', a: { x: 48, y: 48 }, b: { x: 144, y: 144 }, color: '#242038', width: .75 };
@@ -5513,14 +5541,30 @@
     }
   }
 
-  async function restoreLatestRecovery() {
-    const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
-    if (!entries.length) { $('#saveState').lastChild.textContent = ' No recovery snapshot yet'; return; }
-    const recovery = JSON.parse(entries[0].document);
-    if (!Array.isArray(recovery.shapes) || !recovery.layers?.length) throw new Error('Recovery snapshot is damaged.');
-    await saveGalleryProject(true);
-    useGalleryProject({ id: projectId(), name: 'Recovered drawing', document: entries[0].document });
-    persistState();
+  function offerRecoveryCopy(candidate) {
+    let entry, message = 'No recovery copy is available for this drawing.';
+    try {
+      const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
+      entry = candidate || entries.find(item => item.projectId === activeProjectId) || entries.find(item => !item.projectId);
+      if (entry) {
+        const recovery = JSON.parse(entry.document);
+        if (!Array.isArray(recovery.shapes) || !recovery.layers?.length) throw new Error('Invalid recovery data');
+        message = `${entry.name || 'Drawing'} · ${formatProjectDate(new Date(entry.savedAt))}. Open it as a separate project to keep the original intact.`;
+      }
+    } catch {
+      entry = undefined;
+      message = 'This recovery copy could not be read.';
+    }
+    $('#recoveryDescription').textContent = message;
+    const open = $('#openRecoveryCopy');
+    open.disabled = !entry;
+    open.onclick = event => runProjectAction(async () => {
+      await saveGalleryProject(true);
+      useGalleryProject({ id: projectId(), name: `${entry.name || 'Drawing'} · Recovered copy`, document: entry.document });
+      persistState();
+      $('#recoveryDialog').close();
+    }, event.currentTarget);
+    if (!$('#recoveryDialog').open) $('#recoveryDialog').showModal();
   }
 
   function loadLearning() {
@@ -6812,18 +6856,31 @@
   function challengeNeedsFill() {
     return discoveryChallenge() && !currentPracticeStep() && !state.shapes.some(shape => shape.type === 'fill');
   }
-  async function keepChallengeDrawing() {
-    const name = 'Vesica discovery · Drawing';
-    const record = { id: projectId(), name, document: JSON.stringify(savedState()) };
+  async function keepVesicaDrawing() {
+    const challenge = discoveryChallenge();
+    const id = activeProjectId;
+    const defaultName = activeLesson().title + (challenge ? ' · Discovery challenge' : ' · Practice');
+    const name = activeProjectName === defaultName
+      ? (challenge ? 'Vesica discovery · Drawing' : 'Vesica Piscis · Drawing')
+      : activeProjectName;
     await saveGalleryProject(true);
-    const updated = Date.now();
-    await projectTransaction('readwrite', store => store.put({ ...record, updated, checkpointAt:updated, versions:[] }));
-    useGalleryProject(record);
+    let drawing;
+    await projectTransaction('readwrite', store => {
+      const current = store.get(id);
+      current.onsuccess = () => {
+        if (!current.result) { current.transaction.abort(); return; }
+        drawing = { ...current.result, name, lessonId: null, mode: null, practiceStep: undefined, updated: Date.now() };
+        store.put(drawing);
+      };
+      return current;
+    });
+    useGalleryProject(drawing);
     persistState();
     const url = new URL(location.href);
     if (url.searchParams.get('explore') === 'vesica') url.searchParams.delete('explore');
-    history.replaceState({ ...history.state, keptVesica:record.id }, '', url);
-    renderLessonCoach(); $('#vesicaResult').showModal();
+    history.replaceState({ ...history.state, keptVesica:drawing.id }, '', url);
+    renderLessonCoach();
+    if (challenge) $('#vesicaResult').showModal();
   }
   $('#printVesicaExact').onclick = () => { $('#vesicaResult').close(); openPrintPreview(true); };
   $('#retryVesica').onclick = event => runProjectAction(async () => {
@@ -6838,6 +6895,12 @@
     const returnId = practiceSession?.returnId || activeProjectId;
     const id = freshCanvas ? projectId() : `${mode}-${lesson.id}`;
     const stored = freshCanvas ? null : await projectTransaction('readonly', store => store.get(id));
+    if (lesson.id === 'vesica-piscis' && stored && !stored.lessonId) {
+      useGalleryProject(stored);
+      closeLearning();
+      persistState();
+      return;
+    }
     const fromMemory = retry && mode !== 'challenge' && Boolean(practicePlans[lesson.id]);
     const suffix = mode === 'challenge' ? ' · Discovery challenge' : fromMemory ? ' · From memory' : mode === 'study' ? ' · Study' : ' · Practice';
     const record = stored || { id, name: lesson.title + suffix, document: blankProjectDocument(true) };
@@ -6887,7 +6950,8 @@
     const nextPoint = step?.type === 'circle' ? (state.draft ? 'edge' : 'center') : (state.draft ? 'end' : 'start');
     const confirmPoint = 'Tap the ' + nextPoint + ' at the mint marker.';
     let hint = 'Read the lesson for the construction steps and ways to check your result.';
-    if (discoveryChallenge() && done) hint = 'Keep this design as a regular project, then keep experimenting with your colors.';
+    const keepVesica = done && lesson.id === 'vesica-piscis' && practiceSession?.mode !== 'study';
+    if (keepVesica) hint = 'Keep this Vesica as an editable drawing in Projects.';
     else if (challengeNeedsFill()) hint = state.tool === 'reveal'
       ? 'Tap inside the highlighted region. The chord and triangle divide the lens into smaller areas you can fill.'
       : 'Choose Fill to shade one of the enclosed areas inside the lens.';
@@ -6898,7 +6962,7 @@
     $('#lessonCoachHint').textContent = hint;
     const toolName = step ? step.type[0].toUpperCase() + step.type.slice(1) : '';
     $('#lessonCoachComplete').hidden = challengeNeedsFill() && state.tool === 'reveal';
-    $('#lessonCoachComplete').textContent = challengeNeedsFill() ? 'Select Fill' : discoveryChallenge() && done ? 'Keep as project' : done ? 'Back to drawing' : step ? (practiceSession.guides && state.tool === step.type ? `Place ${nextPoint}` : `Select ${toolName}`) :
+    $('#lessonCoachComplete').textContent = challengeNeedsFill() ? 'Select Fill' : keepVesica ? 'Keep as project' : done ? 'Back to drawing' : step ? (practiceSession.guides && state.tool === step.type ? `Place ${nextPoint}` : `Select ${toolName}`) :
       manual && current < total - 1 ? 'Next step' : 'Mark practiced';
     $('#alignPracticeBtn').hidden = !step || practiceAttempt?.step !== step;
     $('#practiceBackBtn').hidden = !manual || current === 0 || done;
@@ -7085,7 +7149,9 @@
       if (practiceSession.guides && state.tool === step.type) placeLessonPoint(state.draft ? step.b : step.a);
       else { setTool(step.type); renderLessonCoach(); }
     } else if (challengeNeedsFill()) setTool('reveal');
-    else if (discoveryChallenge()) runProjectAction(keepChallengeDrawing, event.currentTarget);
+    else if (activeLesson().id === 'vesica-piscis' && practiceSession?.mode !== 'study' && $('#lessonCoach').classList.contains('success')) {
+      runProjectAction(keepVesicaDrawing, event.currentTarget);
+    }
     else if ($('#lessonCoach').classList.contains('success')) runProjectAction(leavePractice, event.currentTarget);
     else if (manual) movePracticeStep(manual.index + 1);
     else completeActiveLesson();
@@ -7850,7 +7916,11 @@
   window.addEventListener('keyup', event => { if (event.key==='Alt') altSnap=false; if (event.code === 'Space') { state.spaceDown = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : state.tool === 'select' ? 'default' : 'crosshair'; } });
   new ResizeObserver(resize).observe(stage);
   window.addEventListener('resize', resize);
-  window.addEventListener('pagehide', persistState);
+  function flushPendingSave() { if (saveTimer !== undefined) persistState(); }
+  window.addEventListener('pagehide', flushPendingSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingSave();
+  });
   document.addEventListener('click', event => {
     if (!event.target.closest('.export-wrap')) setExportMenu(false);
     if (!event.target.closest('#selectionRotate')) $('#selectionRotate').open = false;
@@ -7999,7 +8069,8 @@
     try {
       await loadGalleryProject();
       const returningToVesica = history.state?.keptVesica === activeProjectId || discoveryChallenge();
-      if (!returningToVesica) await openWithWorkspaceDefaults(returning);
+      if (!returningToVesica && !$('#recoveryDialog').open) await openWithWorkspaceDefaults(returning);
+      if (!returning && saveTimer === undefined) $('#saveState').lastChild.textContent = ' No drawing saved yet';
     } catch (error) {
       console.warn('Could not open the saved workspace', error);
       $('#saveState').lastChild.textContent = ' Could not open workspace defaults';
@@ -8009,7 +8080,7 @@
     const feature = new URLSearchParams(location.search).get('explore');
     if (location.hash.startsWith('#cymatica=')) openCymaticaLink();
     else if (feature === 'cymatics') openCymatics();
-    else if (feature === 'vesica' && history.state?.keptVesica !== activeProjectId) await runProjectAction(() => beginPractice(lookupLesson('vesica-piscis'), false, 'challenge'));
+    else if (feature === 'vesica' && history.state?.keptVesica !== activeProjectId && !$('#recoveryDialog').open) await runProjectAction(() => beginPractice(lookupLesson('vesica-piscis'), false, 'challenge'));
     window.addEventListener('hashchange', openCymaticaLink);
   }
   initializeStudio();

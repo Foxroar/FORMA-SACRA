@@ -15,3 +15,12 @@ python3 tests/erase_touch.py --chromium /usr/bin/chromium
 The test draws two lines, checks the visible highlight after the first tap, switches the highlight to the other line, and confirms that the next tap deletes only that line. It checks one-step Undo and verifies that cancel and pinch clear the pending erase without changing the drawing.
 
 On a physical iPad, repeat the sequence in Safari with a finger and then with Apple Pencil. Include a pinch during the second contact and an interrupted second tap, and confirm a new tap is required to highlight the target again.
+
+## Guided Vesica release check
+
+Run `python3 tests/vesica_release.py --chromium /usr/bin/chromium` with Python Playwright and Chromium installed. Add `--stencil /path/to/stencil.svg` to retain the exact-scale export for a print check.
+
+- In iPad Safari, choose Learn → Draw your first Vesica Piscis. Follow the guided steps and select Keep as project. Confirm the project name and save status. Export the editable project file.
+- Begin a dimension edit and close Safari before applying it. Reopen the drawing and confirm the saved geometry is intact. Apply a dimension change and confirm the updated drawing saves and reopens. If a recovery copy is offered, open it as a separate project and verify the original is still in Projects.
+- In Print & vector export, confirm the artwork dimensions, units, guide setting, and page fit. Leave the stencil on Actual Size and keep the calibration square checked. Print the US Letter sheet using Actual Size (100%) in the print dialog. For the automated fixture, measure the artwork between the extreme stroke centerlines, aiming for 2.5 × 2 in (63.5 × 50.8 mm). Measure the separate square, aiming for 1 × 1 in (25.4 × 25.4 mm). Record both measurements and the printer settings.
+- Repeat the Erase checks above with a finger and Apple Pencil on that build.
