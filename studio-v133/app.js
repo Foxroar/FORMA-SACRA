@@ -140,6 +140,7 @@
   const snapsBypassed = () => bypassSnap || altSnap;
   const editContacts = new Set();
   let pendingErase = null;
+  let highlightedEraseShape = null;
   let pinchGesture = null, pinchFrame = 0, shapeRotation = null;
   let touchDraftStarted = false, touchPlacementCandidate = null, touchLens = null;
   const clampZoom = zoom => Math.max(.001, Math.min(4, zoom));
@@ -709,7 +710,7 @@
       section: 'Section · tap a stroke', paste: 'Copy · tap or choose Place',
       repeat: pencilMode ? 'Repeat · use Pencil or Place' : 'Repeat · tap a new center',
       'copy-pick': 'Repeat · tap the source shape',
-      eraser: pendingErase ? 'Lift to erase selected shape' : state.eraseHover >= 0 ? 'Erase · highlighted shape' : 'Erase · tap a stroke',
+      eraser: highlightedEraseShape ? 'Erase · tap highlighted shape again' : state.eraseHover >= 0 ? 'Erase · highlighted shape' : 'Erase · tap a stroke',
       'segment-eraser': pendingErase ? 'Lift to trim the highlighted segment' : 'Trim · tap an edge or arc'
     };
     let label = canvasNotice || (nodeModeId ? 'Nodes · drag a handle' : partSelection?.picking ? 'Pick parts · tap a stroke' :
@@ -2420,11 +2421,12 @@
   }
   function clearErasePreview() {
     pendingErase = null;
+    highlightedEraseShape = null;
     state.eraseHover = -1;
     state.segmentEraseHover = null;
   }
   function cancelErasePreview() {
-    if (pendingErase) { clearErasePreview(); draw(); }
+    if (pendingErase || highlightedEraseShape) { clearErasePreview(); draw(); }
   }
   function eraseDrifted(event) {
     return Math.hypot(event.clientX - pendingErase.x, event.clientY - pendingErase.y) > 12;
@@ -2433,10 +2435,19 @@
     const { target, shape } = pendingErase;
     const release = event.type === 'pointerup' && !eraseDrifted(event)
       ? eraseTarget(screenToWorld(event.clientX, event.clientY)) : null;
+    const confirmed = highlightedEraseShape === shape;
     clearErasePreview();
-    if (release && state.shapes[release.index] === shape && release.index === target.index &&
-        release.segmentIndex === target.segmentIndex) commitErase(target);
-    else draw();
+    const sameTarget = release && state.shapes[release.index] === shape &&
+      release.index === target.index && release.segmentIndex === target.segmentIndex;
+    if (sameTarget && (state.tool === 'segment-eraser' || confirmed)) {
+      commitErase(target);
+      return;
+    }
+    if (sameTarget && state.tool === 'eraser') {
+      highlightedEraseShape = shape;
+      state.eraseHover = release.index;
+    }
+    draw();
   }
   function drawSegmentEraseHover() {
     const hover = state.segmentEraseHover; if (!hover || state.exporting) return;
@@ -2774,13 +2785,18 @@
     if (state.tool === 'eraser' || state.tool === 'segment-eraser') {
       const target = eraseTarget(raw);
       if (event.pointerType === 'mouse') {
-        if (!editContacts.size) commitErase(target);
+        if (!editContacts.size) {
+          if (state.tool === 'eraser') cancelErasePreview();
+          commitErase(target);
+        }
       } else if (editContacts.size === 1 && !pinchGesture && target) {
         pendingErase = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
           target, shape: state.shapes[target.index] };
         state.eraseHover = state.tool === 'eraser' ? target.index : -1;
         state.segmentEraseHover = state.tool === 'segment-eraser' ? target : null;
         draw();
+      } else if (state.tool === 'eraser' && !target) {
+        cancelErasePreview();
       }
       return;
     }
@@ -2959,7 +2975,10 @@
       const grip = selectedRotationGrip();
       canvas.style.cursor = hitRuler(raw) || (grip && dist(raw, grip) <= 20 / state.zoom) ? 'grab' : 'default';
     }
-    if (state.tool === 'eraser') { state.eraseHover = hitTest(raw); draw(); }
+    if (state.tool === 'eraser') {
+      state.eraseHover = highlightedEraseShape ? state.shapes.indexOf(highlightedEraseShape) : hitTest(raw);
+      draw();
+    }
     if (state.tool === 'segment-eraser') { state.segmentEraseHover = nearestSegment(raw); draw(); }
     draw();
   }
