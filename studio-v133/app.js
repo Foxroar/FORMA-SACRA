@@ -7747,12 +7747,6 @@
   $('.toolrail').addEventListener('click', event => { if (event.target.closest('.tool') && mobileDrawers.matches) closeMobileTools(); });
   const closeMobileInspector = () => { $('#inspector').classList.remove('mobile-open'); $('#mobileInspectorBtn').setAttribute('aria-expanded', 'false'); $('#mobileInspectorBtn').setAttribute('aria-label', 'Open drawing settings'); };
   $('#mobileInspectorBtn').onclick = () => { const open = !$('#inspector').classList.contains('mobile-open'); closeMobileTools(); $('#inspector').classList.toggle('mobile-open', open); $('#mobileInspectorBtn').setAttribute('aria-expanded', String(open)); $('#mobileInspectorBtn').setAttribute('aria-label', open ? 'Close drawing settings' : 'Open drawing settings'); };
-  function showDesktopInspector(visible) {
-    $('main').classList.toggle('inspector-collapsed', !visible);
-    $('#inspectorToggle').setAttribute('aria-expanded', String(visible));
-    resize();
-  }
-  $('#inspectorToggle').onclick = () => showDesktopInspector($('#inspectorToggle').getAttribute('aria-expanded') === 'false');
   mobileDrawers.addEventListener('change', () => { closeMobileTools(); closeMobileInspector(); setExportMenu(false); });
   let mobileHintTimer;
   const showMobileActionHint = button => {
@@ -8153,7 +8147,6 @@
   const workspaceToolOptions = () => [...$('#workspaceTool').options].map(option => option.value);
   function applyWorkspaceOpening() {
     if (!workspaceDefaults) return;
-    showDesktopInspector(workspaceDefaults.inspector !== false);
     if (practiceSession) return;
     if (workspaceDefaults.rulerVisible === true) toggleRuler(true);
     setTool(workspaceToolOptions().includes(workspaceDefaults.tool) ? workspaceDefaults.tool : 'select');
@@ -8162,7 +8155,6 @@
     const setup = workspaceDefaults;
     $('#workspaceLaunch').value = setup?.launch === 'blank' ? 'blank' : 'resume';
     $('#workspaceTool').value = workspaceToolOptions().includes(setup?.tool) ? setup.tool : 'select';
-    $('#workspaceInspector').checked = setup?.inspector ?? !$('main').classList.contains('inspector-collapsed');
     $('#workspaceRuler').checked = setup?.rulerVisible ?? state.ruler.visible;
     $('#removeWorkspaceDefaults').disabled = !setup;
     const pattern = $('#gridType').selectedOptions[0].textContent;
@@ -8171,8 +8163,7 @@
     $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases currently inherit your workspace settings.');
   }
   function restoreHelpFocus(button) {
-    const opener = mobileDrawers.matches ? '#mobileInspectorBtn'
-      : $('main').classList.contains('inspector-collapsed') ? '#inspectorToggle' : button;
+    const opener = mobileDrawers.matches ? '#mobileInspectorBtn' : button;
     $(opener).focus({ preventScroll: true });
   }
   let manualReturn = null;
@@ -8212,7 +8203,7 @@
     const settings = workspaceSettings(savedState());
     settings.ruler = { ...settings.ruler, c: { x: 0, y: 0 } };
     const next = { settings, zoom: state.zoom, launch: $('#workspaceLaunch').value, tool: $('#workspaceTool').value,
-      inspector: $('#workspaceInspector').checked, rulerVisible: $('#workspaceRuler').checked };
+      rulerVisible: $('#workspaceRuler').checked };
     try {
       localStorage.setItem(WORKSPACE_DEFAULTS_KEY, JSON.stringify(next));
       workspaceDefaults = next;
