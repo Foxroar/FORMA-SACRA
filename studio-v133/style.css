@@ -1844,3 +1844,6 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 @media(max-height: 520px) and (orientation: landscape) {
   #geometryInspectBar { top: 8px; bottom: auto; max-width: calc(100% - 116px); }
 }
+
+.stale-export-warning { color: #ffb17f; font-weight: 650; }
+.stale-export-warning:empty { display: none; }

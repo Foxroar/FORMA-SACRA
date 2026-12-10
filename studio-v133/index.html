@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=133-vesica.1" />
+  <link rel="stylesheet" href="style.css?v=133-linked.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -690,6 +690,7 @@
               <label class="vector-guide-control"><input id="exportGuides" type="checkbox" /> Include guide layers</label>
               <img id="vectorPreview" class="vector-preview" alt="Shared vector drawing preview" hidden />
               <p id="vectorDimensions" aria-live="polite"></p>
+              <p class="stale-export-warning" id="vectorStaleWarning" role="status"></p>
               <p id="vectorDxfChecks"></p>
               <p id="fabricationSummary"></p>
               <label>Check gaps up to <input id="gapTolerance" type="number" value="0.1" min="0.001" max="10" step="any" aria-label="Maximum gap in millimeters"> mm</label>
@@ -712,6 +713,7 @@
         </div>
         <img id="printPreview" alt="Drawing preview on the selected page" />
         <p class="studio-status" id="printStatus" role="status"></p>
+        <p class="stale-export-warning" id="printStaleWarning" role="status"></p>
       </div>
       <footer><button id="printDownloadBtn" type="button">Save stencil SVG</button><button class="studio-primary" id="printNowBtn" type="button">Print</button></footer>
       </section>
@@ -723,6 +725,6 @@
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=133-vesica.1"></script>
+  <script src="app.js?v=133-linked.1"></script>
 </body>
 </html>

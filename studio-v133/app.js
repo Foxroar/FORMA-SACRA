@@ -534,13 +534,42 @@
     });
     return clusterAnchors(points, Math.max(.05 / state.zoom, .00001)).slice(0, 160).map(point => ({ ...point, snapped: true }));
   }
+  let pointSnapIndex;
+  function nearbyPointAnchors(point, excludeIndex, threshold) {
+    const tolerance = Math.max(.05 / state.zoom, .00001);
+    const cellSize = 18 / state.zoom;
+    if (pointSnapIndex?.zoom !== state.zoom || pointSnapIndex.excludeIndex !== excludeIndex ||
+        pointSnapIndex.shapes.length !== state.shapes.length ||
+        state.shapes.some((shape, index) => shape !== pointSnapIndex.shapes[index] ||
+          shapeIsVisible(shape) !== pointSnapIndex.visible[index])) {
+      const cells = new Map();
+      const targets = clusterAnchors(anchors(excludeIndex), tolerance);
+      targets.forEach((target, index) => {
+        const key = Math.floor(target.x / cellSize) + ',' + Math.floor(target.y / cellSize);
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(index);
+      });
+      pointSnapIndex = { zoom: state.zoom, excludeIndex, shapes: state.shapes.slice(),
+        visible: state.shapes.map(shapeIsVisible), cells, targets };
+    }
+    const { cells, targets } = pointSnapIndex;
+    const nearby = [];
+    for (let x = Math.floor((point.x - threshold) / cellSize); x <= Math.floor((point.x + threshold) / cellSize); x++) {
+      for (let y = Math.floor((point.y - threshold) / cellSize); y <= Math.floor((point.y + threshold) / cellSize); y++) {
+        const cell = cells.get(x + ',' + y);
+        if (cell) for (const index of cell) nearby.push(index);
+      }
+    }
+    // Preserve the full scan's order when two candidates have equal scores.
+    return nearby.sort((a, b) => a - b).map(index => targets[index]);
+  }
   function snapToGeometryAnchor(point, excludeIndex = -1, thresholdPixels = 18) {
     if (!state.snap || snapsBypassed()) return null;
-    const tolerance = Math.max(.05 / state.zoom, .00001);
-    const targets = clusterAnchors(anchors(excludeIndex), tolerance);
+    const threshold = thresholdPixels / state.zoom;
+    const targets = nearbyPointAnchors(point, excludeIndex, threshold);
     // Distance is decisive.  Anchor popularity is only allowed to break a
     // sub-pixel tie, so the mint ring and the committed coordinate agree.
-    const best = bestAnchorMatch([point], targets, thresholdPixels / state.zoom, .25 / state.zoom, 'point');
+    const best = bestAnchorMatch([point], targets, threshold, .25 / state.zoom, 'point');
     if (!best) return null;
     return { ...best.target, snapped: true, snapKind: best.target.kind || 'exact vertex lock' };
   }
@@ -1220,6 +1249,7 @@
       else renderShape(shape, false, index);
     });
     drawPracticeGuide();
+    drawStaleIntersections();
     let draftPreview = null;
     if (state.draft) {
       const a = state.draft.a, b = state.hover; let preview;
@@ -1644,6 +1674,10 @@
       $('#pasteToolbar small').textContent = 'Already placed here · aim at another point';
       return;
     }
+    if (pattern?.id === 'vesica' && (state.links.length + 4 > 1000 || state.shapes.length + 6 > 20000)) {
+      $('#pasteToolbar small').textContent = 'This drawing has reached its geometry or link limit.';
+      return;
+    }
     snapshot();
     const layer = pattern ? addLayer(pattern.name, { redraw: false }) : ensureWritableLayer();
     const start = state.shapes.length;
@@ -1660,6 +1694,12 @@
       layer.cymaticaShapeIds = placed.map(shape => shape.id);
     }
     if (pattern) {
+      if (pattern.id === 'vesica') {
+        layer.name = 'Vesica construction';
+        layer.guide = true;
+        const extras = addLinkedVesica(placed, layer);
+        extras.forEach((_, index) => indices.push(start + placed.length + index));
+      }
       rememberLassoGroup(placed);
       linkStarterCircles(pattern.id, placed);
       setTool('lasso', { redraw: false });
@@ -3685,14 +3725,21 @@
     edge: { property: 'c', label: 'Center on circle edge' },
     center: { property: 'c', label: 'Center at intersection' },
     start: { property: 'a', label: 'Start at intersection' },
-    end: { property: 'b', label: 'End at intersection' }
+    end: { property: 'b', label: 'End at intersection' },
+    vesicaArc: { property: 'shape', label: 'Vesica arc' },
+    vesicaChord: { property: 'shape', label: 'Common chord' },
+    vesicaAxis: { property: 'shape', label: 'Line between centers' }
   };
   const usesIntersection = kind => ['center', 'start', 'end'].includes(kind);
-  const linkSources = link => usesIntersection(link.kind) ? [link.source, link.second] : [link.source];
+  const vesicaLink = kind => ['vesicaArc', 'vesicaChord', 'vesicaAxis'].includes(kind);
+  const usesTwoCircles = kind => usesIntersection(kind) || vesicaLink(kind);
+  const linkSources = link => usesTwoCircles(link.kind) ? [link.source, link.second] : [link.source];
   const lineLinks = ['start', 'end', 'joinStart', 'joinEnd'];
   function validLinkTypes(kind, target, source) {
     if (!target || !source || target === source) return false;
     if (kind === 'array') return true;
+    if (vesicaLink(kind)) return source.type === 'circle' &&
+      (kind === 'vesicaArc' ? target.type === 'path' && Boolean(target.arcDirection) : target.type === 'line');
     return source.type === (linkKinds[kind].source || 'circle') &&
       target.type === (lineLinks.includes(kind) ? 'line' : 'circle');
   }
@@ -3705,6 +3752,47 @@
     return rotatedShape(invertedShape(source, center), Math.PI, center);
   }
   let linkDialogShapeId = null;
+  const staleLinkedGeometry = new Map();
+  const vesicaMemo = new WeakMap();
+
+  function vesicaGeometry(first, second) {
+    let cached = vesicaMemo.get(first);
+    if (cached?.second === second) return cached.geometry;
+    const intervals = SectionGeometry.lens(first, second);
+    let geometry = null;
+    if (intervals) {
+      const arcs = [first, second].map((circle, index) => {
+        const arc = SectionGeometry.arc(circle);
+        return { c: circle.c, r: circle.r, arcDirection: 1,
+          points: intervals[index].map(t => SectionGeometry.at(arc, t)) };
+      });
+      const [a, b] = arcs[0].points;
+      // Use the very same crossing coordinates on both arcs and the chord.
+      arcs[1].points = [b, a];
+      geometry = { arcs, chord: { a, b } };
+    }
+    vesicaMemo.set(first, { second, geometry });
+    return geometry;
+  }
+
+  function addLinkedVesica([first, second], guides) {
+    const geometry = vesicaGeometry(first, second);
+    if (!geometry) return [];
+    const { color, width } = first;
+    const artwork = addLayer('Vesica lens', { redraw: false });
+    const shapes = [];
+    function add(kind, name, layerId, data, branch) {
+      const type = kind === 'vesicaArc' ? 'path' : 'line';
+      const shape = ensureShapeId({ type, name, layerId, color, width, ...data });
+      shapes.push(shape);
+      state.links.push({ kind, target: shape.id, source: first.id, second: second.id, branch });
+    }
+    add('vesicaAxis', 'Center line', guides.id, { a: first.c, b: second.c });
+    add('vesicaChord', 'Common chord', guides.id, geometry.chord);
+    geometry.arcs.forEach((arc, index) => add('vesicaArc', 'Vesica arc', artwork.id, arc, index));
+    state.shapes.push(...shapes);
+    return shapes;
+  }
 
   function geometryLinkOrder(links) {
     const byTarget = new Map();
@@ -3728,13 +3816,39 @@
     return Array.from(byTarget.keys()).every(visit) ? ordered : null;
   }
   function updateLinkedGeometry() {
+    staleLinkedGeometry.clear();
     if (!state.links.length) return;
     const positions = new Map(state.shapes.map((shape, index) => [shape.id, index]));
     const ordered = geometryLinkOrder(state.links);
     if (!ordered) return;
     for (const link of ordered) {
       const index = positions.get(link.target), target = state.shapes[index], source = state.shapes[positions.get(link.source)];
-      if (!validLinkTypes(link.kind, target, source)) continue;
+      const second = state.shapes[positions.get(link.second)];
+      const property = linkKinds[link.kind].property;
+      const markStale = () => {
+        if (!target) return;
+        const points = vesicaLink(link.kind) ? target.points || [target.a, target.b] : [target[property]];
+        staleLinkedGeometry.set(target.id, [...(staleLinkedGeometry.get(target.id) || []), ...points.filter(point => point?.x !== undefined)]);
+      };
+      if (!validLinkTypes(link.kind, target, source) ||
+          (usesTwoCircles(link.kind) && second?.type !== 'circle') ||
+          linkSources(link).some(id => staleLinkedGeometry.has(id))) {
+        markStale();
+        continue;
+      }
+      if (vesicaLink(link.kind)) {
+        const geometry = link.kind === 'vesicaAxis' ? null : vesicaGeometry(source, second);
+        const next = link.kind === 'vesicaAxis' ? { a: source.c, b: second.c }
+          : link.kind === 'vesicaChord' ? geometry?.chord : geometry?.arcs[link.branch];
+        if (!next) markStale();
+        else if (next.points
+          ? target.r !== next.r || target.arcDirection !== next.arcDirection || dist(target.c, next.c) > 1e-8 ||
+            dist(target.points[0], next.points[0]) > 1e-8 || dist(target.points.at(-1), next.points[1]) > 1e-8
+          : dist(target.a, next.a) > 1e-8 || dist(target.b, next.b) > 1e-8) {
+          state.shapes[index] = { ...target, ...next };
+        }
+        continue;
+      }
       if (link.kind === 'array') {
         const prior = arrayMemo.get(link);
         if (prior?.source !== source || prior?.target !== target) {
@@ -3744,7 +3858,6 @@
         }
         continue;
       }
-      const property = linkKinds[link.kind].property;
       let value;
       if (link.kind === 'radius') value = source.r;
       else if (link.kind === 'edge') value = polar(source.r, link.angle, source.c);
@@ -3754,10 +3867,9 @@
       else if (link.kind === 'joinStart') value = source.b;
       else if (link.kind === 'joinEnd') value = source.a;
       else {
-        const second = state.shapes[positions.get(link.second)];
-        if (second?.type !== 'circle') continue;
         const intersections = circleIntersections(source, second);
-        value = intersections[link.branch] || intersections[0];
+        value = intersections[link.branch];
+        if (!value) markStale();
       }
       if (property === 'r' && target.r !== value) state.shapes[index] = { ...target, r: value };
       else if (property !== 'r' && target[property] && value && dist(target[property], value) > 1e-8) {
@@ -3769,8 +3881,15 @@
     if (!Array.isArray(data)) return [];
     const byId = new Map(state.shapes.map(shape => [shape.id, shape]));
     const links = data.slice(0, 1000).filter(link => {
-      if (!link || !Object.hasOwn(linkKinds, link.kind) ||
-          !validLinkTypes(link.kind, byId.get(link.target), byId.get(link.source))) return false;
+      if (!link || !Object.hasOwn(linkKinds, link.kind)) return false;
+      const target = byId.get(link.target), source = byId.get(link.source), second = byId.get(link.second);
+      if (vesicaLink(link.kind)) {
+        return typeof link.source === 'string' && typeof link.second === 'string' &&
+          link.source !== link.second && link.source !== link.target && link.second !== link.target &&
+          validLinkTypes(link.kind, target, source || { type: 'circle' }) && (!second || second.type === 'circle') &&
+          (link.kind !== 'vesicaArc' || [0, 1].includes(link.branch));
+      }
+      if (!validLinkTypes(link.kind, target, source)) return false;
       if (link.kind === 'array') return ['radial','linear','mirror'].includes(link.mode) &&
         [link.x,link.y,link.step].every(Number.isFinite) &&
         (link.group === undefined || (typeof link.group === 'string' && Number.isInteger(link.order) && link.order >= 1 && link.order <= 35));
@@ -3796,7 +3915,7 @@
     if (index >= 0) state.shapes[index] = { ...state.shapes[index], r: shape.r };
   }
   function linkStarterCircles(pattern, placed) {
-    if (!['seed', 'vesica'].includes(pattern) || placed.some(shape => shape.type !== 'circle')) return;
+    if (pattern !== 'seed' || placed.some(shape => shape.type !== 'circle')) return;
     const [center, ...surrounding] = placed;
     if (!center) return;
     surrounding.forEach(circle => {
@@ -3805,9 +3924,18 @@
     });
   }
   function linkUnavailable(link) {
-    const source = state.shapes.find(s=>s.id===link.source);
-    const second = state.shapes.find(s=>s.id===link.second);
-    return !source || Boolean(usesIntersection(link.kind) && (!second || !circleIntersections(source,second).length));
+    return staleLinkedGeometry.has(link.target);
+  }
+  function drawStaleIntersections() {
+    if (state.exporting || !staleLinkedGeometry.size) return;
+    const points = state.shapes.filter(shapeIsVisible).flatMap(shape => staleLinkedGeometry.get(shape.id) || []);
+    for (const point of uniquePoints(points, .01)) {
+      ctx.save();
+      ctx.strokeStyle = '#ffb17f'; ctx.lineWidth = 2 / state.zoom;
+      ctx.beginPath(); ctx.arc(point.x, point.y, 5 / state.zoom, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      drawCanvasTag(point, 'Stale · last position', '#ffb17f', false);
+    }
   }
   function drawLinkHighlights() {
     if (state.exporting) return;
@@ -3828,7 +3956,7 @@
       !state.multiSelected.length && (indices.length>1 || links.length>0);
     $('#geometryInspectBar').hidden=!show;
     if (!show) return;
-    const status = links.some(linkUnavailable) ? 'Link conflict' : links.length ? 'Linked' : 'Free';
+    const status = links.some(linkUnavailable) ? 'Stale link · last position' : links.length ? 'Linked' : 'Free';
     const detail = indices.length>1 ? `Stroke ${indices.indexOf(state.selected)+1} of ${indices.length}` :
       links.map(link=>linkKinds[link.kind].label).join(' · ');
     if ($('#geometryInspectTitle').textContent !== status) $('#geometryInspectTitle').textContent=status;
@@ -3904,9 +4032,7 @@
       const show = document.createElement('button');
       row.className = 'geometry-link-row';
       const first = state.shapes.find(shape => shape.id === link.source);
-      const second = state.shapes.find(shape => shape.id === link.second);
-      const paused = !first || (usesIntersection(link.kind) && (!second || !circleIntersections(first, second).length));
-      label.textContent = linkKinds[link.kind].label + (paused ? ' · source unavailable' : '');
+      label.textContent = linkKinds[link.kind].label + (linkUnavailable(link) ? ' · stale' : '');
       button.type = 'button'; button.textContent = 'Unlink'; button.setAttribute('aria-label', `Unlink: ${linkKinds[link.kind].label}`);
       button.onclick = () => { snapshot(); state.links = state.links.filter(item => item !== link); updateGeometryLinkList(); scheduleSave(); draw(); };
       show.type='button'; show.textContent='Show source'; show.disabled=!first;
@@ -3928,7 +4054,7 @@
     linkDialogShapeId = shape.id;
     $('#selectionMore').open = false;
     $('#geometryLinkShape').textContent = shapeDescription(shape);
-    $('#geometryLinkKind').innerHTML = Object.entries(linkKinds).filter(([kind]) => kind !== 'array' &&
+    $('#geometryLinkKind').innerHTML = Object.entries(linkKinds).filter(([kind]) => kind !== 'array' && !vesicaLink(kind) &&
       (shape.type === 'circle' ? !lineLinks.includes(kind) : shape.type === 'line' && lineLinks.includes(kind)))
       .map(([kind, details]) => `<option value="${kind}">${details.label}</option>`).join('');
     $('#geometryLinkStatus').textContent = 'Linked points follow their sources. Unlink a relationship to move it freely.';
@@ -5046,6 +5172,14 @@
   function outputShapes(includeGuides = false) {
     return visibleShapes().filter(shape => includeGuides || layerForShape(shape)?.guide !== true);
   }
+  function staleExportWarning(shapes) {
+    const count = shapes.filter(shape => staleLinkedGeometry.has(shape.id)).length;
+    return count ? `Stale linked geometry: ${count} affected ${count === 1 ? 'shape uses its' : 'shapes use their'} last valid position.` : '';
+  }
+  function confirmStaleExport(shapes) {
+    const warning = staleExportWarning(shapes);
+    return !warning || window.confirm(warning + ' Continue with this output?');
+  }
   function vectorShapes(includeGuides = $('#exportGuides').checked) {
     return outputShapes(includeGuides).filter(shape => !['image', 'fill', 'measure'].includes(shape.type));
   }
@@ -5348,12 +5482,16 @@
       height: Math.max(1, bounds.bottom - bounds.top + 2 * padding)
     };
   }
+  function printShapes() {
+    const construction = $('#printMode').value === 'construction';
+    return outputShapes(construction).filter(shape => construction
+      ? !['image', 'fill'].includes(shape.type) : shape.type !== 'measure');
+  }
   function updatePrintPreview() {
     const construction = $('#printMode').value === 'construction', actual = $('#printScale').value === 'actual';
     const page = printPapers[$('#printPaper').value];
     const [width, height] = $('#printOrientation').value === 'landscape' ? [...page].reverse() : page;
-    const shapes = outputShapes(construction).filter(shape => construction
-      ? !['image', 'fill'].includes(shape.type) : shape.type !== 'measure');
+    const shapes = printShapes();
     const showCalibration = $('#printCalibration').checked, margin = 38.4, footer = showCalibration ? 114 : 0;
     const availableWidth = width - 2 * margin, availableHeight = height - 2 * margin - footer;
     const bounds = shapes.length ? artworkBounds(shapes) : null;
@@ -5388,6 +5526,7 @@
         (!fits ? 'Does not fit at exact scale. Try landscape, larger paper, or Fit to Page.'
           : `Fits the selected page. ${scaleSummary} In the print dialog, select Actual Size (100%).` +
             (showCalibration ? ' On paper, measure the artwork and the separate 1 in (25.4 mm) calibration square.' : ''));
+    $('#printStaleWarning').textContent = staleExportWarning(shapes);
     $('#printNowBtn').disabled = !fits;
     $('#printNowBtn').hidden = Boolean(window.SynergyAndroid);
     $('#printDownloadBtn').disabled = !fits;
@@ -5454,7 +5593,7 @@
   }
   for (const input of $$('.print-options select, .print-options input')) input.onchange = updatePrintPreview;
   $('#printNowBtn').onclick = () => {
-    if (!printMarkup) return;
+    if (!printMarkup || !confirmStaleExport(printShapes())) return;
     const [w, h] = printPapers[$('#printPaper').value];
     const landscape = $('#printOrientation').value === 'landscape';
     const sheet = $('#printPreview').cloneNode();
@@ -5465,7 +5604,7 @@
     window.print();
   };
   $('#printDownloadBtn').onclick = () => {
-    if (printMarkup) download(printMarkup, 'image/svg+xml', 'forma-sacra-stencil.svg');
+    if (printMarkup && confirmStaleExport(printShapes())) download(printMarkup, 'image/svg+xml', 'forma-sacra-stencil.svg');
   };
   $('#printDialog').addEventListener('close', () => {
     if (printPreviewUrl) URL.revokeObjectURL(printPreviewUrl);
@@ -5524,16 +5663,19 @@
       download(vectorPdf([square], { minX: 0, minY: 0, width: 192, height: 192 }), 'application/pdf', 'forma-sacra-scale-test.pdf');
     }
     else if (type === 'svg' || type === 'scaled-svg') {
+      const includeGuides = $('#exportGuides').checked;
+      if (!confirmStaleExport(type === 'scaled-svg' ? vectorShapes(includeGuides) : outputShapes(includeGuides))) return;
       const svg = svgMarkup(type === 'scaled-svg', $('#vectorUnit').value, $('#exportGuides').checked);
       if (svg) download(svg, 'image/svg+xml', 'forma-sacra.svg');
     } else if (type === 'pdf' || type === 'dxf') {
       const shapes = vectorShapes();
-      if (!shapes.length) return;
+      if (!shapes.length || !confirmStaleExport(shapes)) return;
       const unit = $('#vectorUnit').value;
       if (type === 'pdf') download(vectorPdf(shapes), 'application/pdf', 'forma-sacra.pdf');
       else download(dxfMarkup(shapes, unit), 'image/vnd.dxf', 'forma-sacra.dxf');
     }
     else {
+      if (!confirmStaleExport(outputShapes())) return;
       return exportPng().catch(error => {
         console.error('Could not export PNG', error);
         return false;
@@ -7767,6 +7909,7 @@
   $('#imageOpacity').onchange = scheduleSave;
   function updateVectorPreflight() {
     const shapes = vectorShapes(), unit = $('#vectorUnit').value;
+    $('#vectorStaleWarning').textContent = staleExportWarning(outputShapes($('#exportGuides').checked));
     const available = shapes.length > 0;
     $('[data-export="svg"]').disabled = !outputShapes($('#exportGuides').checked).length;
     $$('[data-export="scaled-svg"], [data-export="pdf"], [data-export="dxf"]').forEach(button => { button.disabled = !available; });

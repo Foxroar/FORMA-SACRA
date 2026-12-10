@@ -24,3 +24,18 @@ Run `python3 tests/vesica_release.py --chromium /usr/bin/chromium` with Python P
 - Begin a dimension edit and close Safari before applying it. Reopen the drawing and confirm the saved geometry is intact. Apply a dimension change and confirm the updated drawing saves and reopens. If a recovery copy is offered, open it as a separate project and verify the original is still in Projects.
 - In Print & vector export, confirm the artwork dimensions, units, guide setting, and page fit. Leave the stencil on Actual Size and keep the calibration square checked. Print the US Letter sheet using Actual Size (100%) in the print dialog. For the automated fixture, measure the artwork between the extreme stroke centerlines, aiming for 2.5 × 2 in (63.5 × 50.8 mm). Measure the separate square, aiming for 1 × 1 in (25.4 × 25.4 mm). Record both measurements and the printer settings.
 - Repeat the Erase checks above with a finger and Apple Pencil on that build.
+
+## Linked Vesica and dense pen checks
+
+Choose the Vesica Piscis starter, set Starter scale to 4 in, and place it. Starter scale is the source-circle diameter. The construction layer contains the two source circles, center line, and common chord. The artwork layer contains the two linked circular arcs. Select a source circle on its outer edge and use Dimensions to change its diameter. Try 5 in to move the crossings, 9 in to make the crossings stale, then 4 in to restore them. Stale crossings retain their last positions and exports that include affected shapes ask for confirmation.
+
+Run the Chromium checks from this directory:
+
+```sh
+python3 tests/linked_vesica.py --chromium /usr/bin/chromium
+python3 tests/pen_snap_benchmark.py --chromium /usr/bin/chromium
+```
+
+On a physical iPad, repeat the dimension edits and check the stale markers and export warning in Safari. On a dense drawing, compare Apple Pencil responsiveness and target choice at the same zoom before and after the index change. The Chromium benchmark measures synchronous handler time for simulated pen events and does not measure Apple Pencil input-to-display latency.
+
+To print the linked fixture, add `--stencil /path/to/stencil.svg` to the linked Vesica test. Print the US Letter sheet at Actual Size (100%) and measure the artwork between extreme stroke centerlines (2 × 3.464 in) and the calibration square (1 × 1 in).
