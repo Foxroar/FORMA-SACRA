@@ -597,6 +597,23 @@
     const geometryLock = snapToGeometryAnchor(point, excludeIndex);
     return geometryLock || snapToGrid(point);
   }
+  function snapToShapeEdge(point) {
+    if (!state.snap || snapsBypassed()) return null;
+    let closest = null;
+    let distance = 18 / state.zoom;
+    for (const shape of state.shapes) {
+      if (!shapeIsVisible(shape) || !isCopyable(shape)) continue;
+      for (const edge of sectionEdges(shape)) {
+        const near = SectionGeometry.nearest(edge, point);
+        if (near.distance < distance) {
+          distance = near.distance;
+          closest = { ...SectionGeometry.at(edge, near.t), snapped: true,
+            snapKind: 'shape edge lock', kind: 'edge' };
+        }
+      }
+    }
+    return closest;
+  }
   let linePointer = null;
   function drawingPoint(raw) {
     if (snapChoice?.scope === 'point' && dist(raw, snapChoice.raw) > 12 / state.zoom) snapChoice = null;
@@ -607,7 +624,7 @@
       linePointer = raw;
       const mode = state.lineSnapMode;
       if (mode === 'grid') return snapToGrid(raw);
-      if (mode === 'vertices') return snapToGeometryAnchor(raw, -1, 8) || snapToRuler(raw) || { ...raw, snapped: false };
+      if (mode === 'vertices') return snapToGeometryAnchor(raw) || snapToShapeEdge(raw) || snapToRuler(raw) || { ...raw, snapped: false };
       return { ...raw, snapped: false };
     }
     const point = snapPoint(raw);

@@ -1,11 +1,11 @@
-const CACHE_NAME = 'forma-sacra-shell-v134-balanced-section-move.1';
+const CACHE_NAME = 'forma-sacra-shell-v135-geometry-line.1';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=134-balanced-panels.1',
+  './style.css?v=135-geometry-line.1',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './app.js?v=133-section-move.1',
+  './app.js?v=135-geometry-line.1',
   './manual.js?v=133',
   './constructions.js?v=133',
   './cymatics.js?v=133',

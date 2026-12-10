@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=134-balanced-panels.1" />
+  <link rel="stylesheet" href="style.css?v=135-geometry-line.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -150,7 +150,7 @@
           Line snap
           <select id="lineSnapMode" aria-label="Line snap">
             <option value="grid" selected>Grid</option>
-            <option value="vertices">Vertices</option>
+            <option value="vertices">Geometry</option>
             <option value="off">Off</option>
           </select>
         </label>
@@ -460,12 +460,12 @@
             <label class="grid-toggle"><input id="gridEnabled" type="checkbox" role="switch" checked /> Show grid</label>
             <label class="grid-toggle"><input id="gridSnapEnabled" type="checkbox" role="switch" /> Snap to grid</label>
             <label class="grid-toggle"><input id="geometrySnapEnabled" type="checkbox" role="switch" checked /> Snap to geometry</label>
-            <details class="grid-more"><summary>More grid options</summary>
+            <details class="grid-more"><summary>More grid options</summary><div class="grid-more-content">
             <label class="grid-toggle"><input id="bypassSnap" type="checkbox" role="switch" /> Bypass snapping</label>
             <label class="grid-toggle"><input id="showCoordinates" type="checkbox" role="switch" /> Show X/Y coordinates</label>
             <label class="grid-toggle"><input id="touchMagnifierEnabled" type="checkbox" role="switch" /> Touch magnifier</label>
             <button class="tool-guide" data-manual-chapter="precision" type="button">Snapping guide</button>
-            </details>
+            </div></details>
           </div>
           <div class="field-grid grid-fields">
             <label><span>Pattern</span><select id="gridType"><option value="square">Square</option><option value="iso">Isometric</option><option value="dot">Dot matrix</option></select></label>
@@ -727,6 +727,6 @@
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=133-section-move.1"></script>
+  <script src="app.js?v=135-geometry-line.1"></script>
 </body>
 </html>

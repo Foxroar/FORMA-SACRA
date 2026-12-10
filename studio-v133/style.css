@@ -1881,3 +1881,8 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
   .inspector .grid-toggle { min-height: 20px; }
   .inspector .canvas-size-hint { margin-top: 2px; }
 }
+
+.inspector .grid-more { position: relative; }
+.inspector .grid-more[open] { display: block; }
+.inspector .grid-more-content { position: absolute; z-index: 12; top: 100%; right: 0; width: max(165px, 100%); display: grid; gap: 2px; padding: 8px; border: 1px solid rgba(195,167,255,.38); border-radius: 9px; background: #211a2e; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
+.inspector .grid-more-content .grid-toggle { min-height: 27px; }
