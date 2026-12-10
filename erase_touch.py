@@ -1,128 +1,120 @@
-"""Verify Erase through real Chromium input dispatch for touch and pen pointers."""
-
-import argparse
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+"""Exercise exact triangles, edit gestures, undo, and editable-file round trips."""
+import json
+import math
 from pathlib import Path
-from threading import Thread
+from shutil import which
 
 from playwright.sync_api import expect, sync_playwright
 
-HINT = "Erase · tap highlighted shape again"
-SHAPES = """() => JSON.parse(
-  localStorage.getItem('electro-princess-sacred-guidance-v1') || '{}'
-).shapes || []"""
+from select_touch import BASE, serve
 
 
-def tap_pen(session, point):
-    for event, buttons in [("mousePressed", 1), ("mouseReleased", 0)]:
-        session.send("Input.dispatchMouseEvent", {
-            "type": event, **point, "pointerType": "pen", "button": "left",
-            "buttons": buttons, "clickCount": 1,
-        })
+def run(browser, multitouch):
+    context = browser.new_context(viewport={"width": 1280, "height": 850},
+                                  has_touch=True, service_workers="block")
+    page = context.new_page()
+    page.route(BASE + "**", serve)
+    page.goto(BASE)
+    canvas = page.locator("#drawingCanvas")
+    session = context.new_cdp_session(page) if multitouch else None
 
+    def tool(name):
+        page.locator(f'[data-tool="{name}"]').tap()
 
-def check_erase(browser, url, input_type):
-    context = browser.new_context(viewport={"width": 1180, "height": 820}, has_touch=True)
-    try:
-        page = context.new_page()
-        response = page.goto(url)
-        assert response and response.ok
-        canvas = page.locator("#drawingCanvas")
-        expect(canvas).to_be_visible()
-        page.locator('[data-tool="line"]').click()
-        bounds = canvas.bounding_box()
-        x = round(bounds["x"] + bounds["width"] / 2)
-        y = round(bounds["y"] + bounds["height"] / 2)
-        for offset in [-65, 65]:
-            page.mouse.click(x - 110, y + offset)
-            page.mouse.click(x + 110, y + offset)
-        page.wait_for_function(f"() => ({SHAPES})().length === 2")
-        original = page.evaluate(SHAPES)
-        a, b = [{"x": x, "y": y + offset} for offset in [-65, 65]]
-        session = context.new_cdp_session(page)
+    def backup():
+        page.locator("#exportBtn").click()
+        with page.expect_download() as download:
+            page.locator('[data-export="project"]').click()
+        assert download.value.suggested_filename.endswith(".formasacra")
+        return json.loads(Path(download.value.path()).read_bytes())
 
-        def touch(event, *points):
-            session.send("Input.dispatchTouchEvent", {
-                "type": event,
-                "touchPoints": [{**point, "id": index} for index, point in enumerate(points)],
-            })
+    def screen_edge(document):
+        a, b = document["shapes"][1]["points"][:2]
+        box = canvas.bounding_box()
+        view = document["view"]
+        return tuple(round(box[axis] + box[size] / 2 + view["pan"][axis] +
+                           view["zoom"] * (a[axis] + b[axis]) / 2)
+                     for axis, size in [("x", "width"), ("y", "height")])
 
-        def tap(point):
-            if input_type == "pen":
-                tap_pen(session, point)
-            else:
-                touch("touchStart", point)
-                touch("touchEnd")
+    def send(event, *points):
+        session.send("Input.dispatchTouchEvent", {"type": event, "touchPoints": [
+            {"id": i + 1, "x": x, "y": y} for i, (x, y) in enumerate(points)]})
 
-        def highlighted(point):
-            return canvas.evaluate("""(canvas, point) => {
-              const rect = canvas.getBoundingClientRect();
-              const x = Math.round((point.x - rect.left) * canvas.width / rect.width);
-              const y = Math.round((point.y - rect.top) * canvas.height / rect.height);
-              const pixels = canvas.getContext('2d').getImageData(x - 2, y - 2, 5, 5).data;
-              for (let i = 0; i < pixels.length; i += 4) {
-                if (pixels[i] > 180 && pixels[i + 1] < 165 && pixels[i + 2] > pixels[i + 1] + 20) return true;
-              }
-              return false;
-            }""", point)
+    tool("triangle")
+    canvas.tap(position={"x": 290, "y": 350})
+    page.locator('#dimensionUnit').select_option("in")
+    page.locator('[data-triangle-preset="60,60"]').tap()
+    page.locator('#dimensionValue').fill("2")
+    page.get_by_role("button", name="Place exact").tap()
+    page.locator("#repeatPreviewBtn").tap()
+    expect(page.locator("#repeatCount")).to_contain_text("1 placed")
+    page.locator("#repeatDoneBtn").tap()
+    project = backup()
+    original, copy = project["document"]["shapes"]
+    for shape in (original, copy):
+        vertices = shape["points"]
+        for a, b in zip(vertices, vertices[1:] + vertices[:1]):
+            assert math.isclose(math.hypot(a["x"] - b["x"], a["y"] - b["y"]), 192)
 
-        page.locator('[data-tool="eraser"]').click()
-        status = page.locator("#canvasStatus")
-        tap(a)
-        expect(status).to_have_text(HINT, timeout=2000)
-        assert highlighted(a) and not highlighted(b)
-        assert page.evaluate(SHAPES) == original
-        tap(b)
-        expect(status).to_have_text(HINT)
-        assert highlighted(b) and not highlighted(a)
-        assert page.evaluate(SHAPES) == original
-        tap(b)
-        page.wait_for_function(f"() => ({SHAPES})().length === 1")
-        assert page.evaluate(SHAPES) == original[:1]
-        page.locator("#undoBtn").click()
-        page.wait_for_function(f"() => ({SHAPES})().length === 2")
-        assert page.evaluate(SHAPES) == original
+    x, y = screen_edge(project["document"])
+    tool("eraser")
+    page.touchscreen.tap(x, y)
+    assert backup()["document"]["shapes"] == [original]
+    page.locator("#undoBtn").tap()
+    restored = backup()
+    assert restored["document"]["shapes"] == [original, copy]
+    page.locator("#newCanvasBtn").tap()
+    assert not backup()["document"]["shapes"]
+    page.locator("#importInput").set_input_files(dict(name="triangles.formasacra",
+        mimeType="application/json", buffer=json.dumps(restored).encode()))
+    page.wait_for_function("!document.querySelector('#importInput').value")
+    reopened = backup()["document"]
+    assert reopened["shapes"] == [original, copy]
+    for key in ("view", "layers", "units", "links"):
+        assert reopened[key] == restored["document"][key]
 
-        # Cancel and pinch while a confirmation is pending. Neither may
-        # delete, and the next tap must arm a new confirmation.
-        tap(a)
-        touch("touchStart", a)
-        touch("touchCancel")
-        expect(status).not_to_have_text(HINT)
-        assert highlighted(a) is False
-        tap(a)
-        expect(status).to_have_text(HINT)
-        touch("touchStart", a)
-        touch("touchStart", a, {"x": x + 25, "y": y + 5})
-        touch("touchMove", a, {"x": x + 50, "y": y + 20})
-        touch("touchEnd")
-        expect(status).not_to_have_text(HINT)
-        assert page.evaluate(SHAPES) == original
-        tap(a)
-        expect(status).to_have_text(HINT)
-        assert page.evaluate(SHAPES) == original
-        print(f"{input_type}: highlight, retarget, delete, Undo, cancel and pinch passed")
-    finally:
-        context.close()
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--directory", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--chromium", help="Path to system Chromium")
-    args = parser.parse_args()
-    handler = partial(SimpleHTTPRequestHandler, directory=str(args.directory))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(executable_path=args.chromium)
-                for input_type in ["touch", "pen"]:
-                    check_erase(browser, f"http://127.0.0.1:{server.server_port}/", input_type)
-        finally:
-            server.shutdown()
+    for name in ("eraser", "segment-eraser"):
+        tool(name)
+        before = backup()
+        x, y = screen_edge(before["document"])
+        if multitouch:
+            send("touchStart", (x, y))
+            expect(page.locator("#coordinatePill")).to_contain_text("Lift to")
+            send("touchMove", (x + 25, y))
+            send("touchMove", (x, y))
+            send("touchEnd")
+            send("touchStart", (x, y))
+            send("touchCancel")
+            send("touchStart", (x, y))
+            send("touchStart", (x, y), (x - 75, y + 40))
+            send("touchMove", (x + 12, y), (x - 95, y + 50))
+            send("touchEnd")
+            after = backup()
+            assert after["document"]["shapes"] == [original, copy]
+            assert after["history"] == before["history"]
+            assert after["document"]["view"]["zoom"] > before["document"]["view"]["zoom"]
+            x, y = screen_edge(after["document"])
+        page.touchscreen.tap(x, y)
+        survivors = backup()["document"]["shapes"]
+        assert survivors[0] == original
+        if name == "eraser":
+            assert len(survivors) == 1
+        else:
+            assert [s["type"] for s in survivors[1:]] == ["line", "line"]
+        page.locator("#undoBtn").tap()
+        assert backup()["document"]["shapes"] == [original, copy]
+    tool("eraser")
+    x, y = screen_edge(backup()["document"])
+    page.mouse.click(x, y)
+    assert backup()["document"]["shapes"] == [original]
+    context.close()
 
 
 if __name__ == "__main__":
-    main()
+    with sync_playwright() as p:
+        for name in ("chromium", "webkit"):
+            engine = getattr(p, name)
+            browser = engine.launch(executable_path=which("chromium")) if name == "chromium" else engine.launch()
+            run(browser, name == "chromium")
+            browser.close()
+            print(f"{name} passed", flush=True)
