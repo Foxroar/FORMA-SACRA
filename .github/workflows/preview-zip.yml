@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/forma-sacra-tests/bin/python"
-          for test in mobile_settings erase_touch vesica_release linked_vesica pen_snap_benchmark; do
+          for test in mobile_settings erase_touch vesica_release linked_vesica section_move pen_snap_benchmark; do
             "$python" "studio-v133/tests/$test.py"
           done
 

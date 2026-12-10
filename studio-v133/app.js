@@ -486,27 +486,35 @@
     return clusterAnchors(points.slice(0, 1600), Math.max(.05 / state.zoom, .00001));
   }
 
-  function snapShapeGroup(shapes, dx, dy, excludedIndices = new Set()) {
+  function snapShapeGroup(shapes, dx, dy, excludedIndices = new Set(), sectionRemainders = null) {
     let moved = shapes.map(shape => translatedShape(shape, dx, dy));
     if (!moved.length) return { shapes: moved, matches: [] };
     if (snapsBypassed()) return { shapes: moved, matches: [] };
     const fixedShapes = state.shapes.filter((shape, index) => !excludedIndices.has(index) && shapeIsVisible(shape));
-    const fixed = state.snap ? groupAnchors(fixedShapes, true) : [];
+    const stationary = sectionRemainders ? fixedShapes.flatMap(shape => sectionRemainders.get(shape) ?? [shape]) : fixedShapes;
+    const fixed = state.snap ? groupAnchors(stationary, true) : [];
     const ownerCoverage = shapes.length > 1 ? Math.min(3, shapes.length) : 1;
     const center = boundsCenter(shapeGroupBounds(moved));
-    const scope = state.tool === 'paste' ? 'paste' : touchLens && state.multiDrag ? 'group-drag' : '';
+    const scope = sectionRemainders ? 'section-move' :
+      state.tool === 'paste' ? 'paste' : touchLens && state.multiDrag ? 'group-drag' : '';
     let moving = [];
     if (fixed.length) {
       if (scope) {
         if (pasteAnchorCache?.shapes !== shapes || pasteAnchorCache.zoom !== state.zoom) {
           pasteAnchorCache = { shapes, zoom: state.zoom, anchors: groupAnchors(shapes, true) };
         }
-        // A paste preview only translates its originals. Its internal crossings move with it.
+        // The preview only translates its originals, so its internal crossings move with it.
         moving = pasteAnchorCache.anchors.map(point => ({ ...point, x: point.x + dx, y: point.y + dy }));
       } else moving = groupAnchors(moved);
     }
     const best = bestGroupTranslation(moving, fixed, 16 / state.zoom, shapes.length > 1 ? 2 : 1, ownerCoverage, scope ? center : null, scope);
     if (!best) {
+      // A cut endpoint can lock to a midpoint or an intersection even when the group cannot register.
+      const match = sectionRemainders && bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
+      if (match) {
+        moved = moved.map(shape => translatedShape(shape, match.target.x - match.source.x, match.target.y - match.source.y));
+        return { shapes: moved, matches: [{ ...match.target, snapped: true }] };
+      }
       const anchor = bestAnchorMatch([center], fixed, 14 / state.zoom, .25 / state.zoom, scope)?.target;
       const target = anchor ? { ...anchor, snapped: true } : snapToGrid(center);
       if (!target.snapped) return { shapes: moved, matches: [] };
@@ -736,7 +744,7 @@
       line: state.draft ? 'Line · tap end or enter length' : 'Line · tap start',
       measure: state.draft ? 'Measure · tap second point' : 'Measure · tap first point',
       reveal: 'Fill · tap an enclosed area', region: 'Region · tap inside a shape',
-      section: 'Section · tap a stroke', paste: 'Copy · tap or choose Place',
+      section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke', paste: 'Copy · tap or choose Place',
       repeat: pencilMode ? 'Repeat · use Pencil or Place' : 'Repeat · tap a new center',
       'copy-pick': 'Repeat · tap the source shape',
       eraser: highlightedEraseShape ? 'Erase · tap highlighted shape again' : state.eraseHover >= 0 ? 'Erase · highlighted shape' : 'Erase · tap a stroke',
@@ -771,6 +779,7 @@
       if (start && state.draft) state.draft.a = { x: state.hover.x, y: state.hover.y };
     } else if (choice.scope === 'repeat') updateRepeatGhost(choice.raw);
     else if (choice.scope === 'paste') updatePasteGhost(pasteAim = choice.pointer);
+    else if (choice.scope === 'section-move') aimSectionPlacement(choice.pointer);
     else state.hover = drawingPoint(choice.raw);
     draw();
   }
@@ -781,6 +790,7 @@
     choice.pinned = choice.selected.target;
     if (choice.scope === 'repeat') { updateRepeatGhost(choice.raw); placeRepeatCopy(); }
     else if (choice.scope === 'paste') placeClipboard(choice.pointer);
+    else if (choice.scope === 'section-move') sectionTap(choice.pointer);
     else {
       state.hover = drawingPoint(choice.raw);
       ensureWritableLayer();
@@ -1233,7 +1243,7 @@
     updateLinkedGeometry();
     if (state.tool === 'section') {
       const valid = sections.filter(s => state.shapes.includes(s.source) && isCopyable(s.source));
-      if (valid.length !== sections.length) { sections = valid; sectionPlacement = null; }
+      if (valid.length !== sections.length) { sections = valid; cancelSectionPlacement(); }
     }
     if (partSelection) syncParts();
     if (shapeEdit && !canKeepShapeEdit()) closeShapeEdit();
@@ -1302,7 +1312,7 @@
     const canChoose = !state.exporting && !pinchGesture && !state.dragging && !state.shapeDrag &&
       (!state.multiDrag || touchLens) && !state.rulerDrag;
     if (canChoose && choice?.candidates.length > 1 && activeSnap?.snapped && dist(activeSnap, choice.selected.target) < .1 / state.zoom) {
-      recentSnapChoice = { ...choice, pointer: pasteAim };
+      recentSnapChoice = { ...choice, pointer: choice.scope === 'section-move' ? sectionPlacement?.raw : pasteAim };
     } else if (touchLens) recentSnapChoice = null;
     const shown = recentSnapChoice;
     $('#snapChooser').hidden = !canChoose || !shown;
@@ -1530,26 +1540,61 @@
   }
   function beginSectionPlacement(mode) {
     if (!sections.length) return;
-    const anchor = boundsCenter(shapeGroupBounds(sections.map(s=>s.piece)));
-    sectionPlacement = {mode,anchor,aim:anchor}; sectionMessage=''; draw();
+    const pieces = sections.map(section => section.piece);
+    const anchor = boundsCenter(shapeGroupBounds(pieces));
+    const remainders = new Map();
+    if (mode === 'move') {
+      for (const source of new Set(sections.map(section => section.source))) {
+        remainders.set(source, sectionRemainder(source, sections.filter(section => section.source === source)));
+      }
+    }
+    state.snapTargets = [];
+    recentSnapChoice = snapChoice = null;
+    sectionPlacement = { mode, anchor, aim: anchor, pieces, remainders };
+    sectionMessage = '';
+    draw();
+  }
+  function aimSectionPlacement(raw) {
+    const placement = sectionPlacement;
+    if (placement.mode !== 'move') {
+      placement.aim = drawingPoint(raw);
+      return;
+    }
+    const { anchor, pieces, remainders } = placement;
+    const result = snapShapeGroup(pieces, raw.x - anchor.x, raw.y - anchor.y, undefined, remainders);
+    placement.raw = raw;
+    placement.preview = result.shapes;
+    placement.aim = boundsCenter(shapeGroupBounds(result.shapes));
+    state.snapTargets = result.matches;
+    recentSnapChoice = null;
+    if (!result.matches.length) snapChoice = null;
+  }
+  function cancelSectionPlacement() {
+    sectionPlacement = null;
+    state.snapTargets = [];
+    recentSnapChoice = snapChoice = null;
   }
   function finishSections(mode, aim) {
     if (!sections.length || sections.some(s=>!state.shapes.includes(s.source) || !isCopyable(s.source))) return;
     const delta = aim ? {x:aim.x-sectionPlacement.anchor.x,y:aim.y-sectionPlacement.anchor.y} : {x:0,y:0};
-    if (mode==='move' && Math.hypot(delta.x,delta.y)<1e-9) { sectionPlacement=null; draw(); return; }
+    if (mode==='move' && Math.hypot(delta.x,delta.y)<1e-9) { cancelSectionPlacement(); draw(); return; }
     const changed = new Set(sections.map(s=>s.source.id));
     const next = state.shapes.flatMap(shape => {
       if (mode==='copy' || !changed.has(shape.id)) return [shape];
       return sectionRemainder(shape,sections.filter(s=>s.source===shape)).map(ensureShapeId);
     });
-    if (mode!=='erase') for (const s of sections) next.push(ensureShapeId(translatedShape(s.piece,delta.x,delta.y)));
+    if (mode !== 'erase') {
+      const placed = sectionPlacement.preview ?? sections.map(section => translatedShape(section.piece, delta.x, delta.y));
+      next.push(...placed.map(ensureShapeId));
+    }
     snapshot();
     if (mode!=='copy') state.links=state.links.filter(link=>![link.target,...linkSources(link)].some(id=>changed.has(id)));
     state.shapes=next; setTool('select'); scheduleSave();
   }
   function sectionTap(raw) {
-    if (sectionPlacement) finishSections(sectionPlacement.mode,drawingPoint(raw));
-    else pickSection(raw);
+    if (!sectionPlacement) { pickSection(raw); return; }
+    aimSectionPlacement(raw);
+    finishSections(sectionPlacement.mode, sectionPlacement.aim);
   }
   function drawSections() {
     if (state.tool!=='section' || state.exporting) return;
@@ -1562,9 +1607,9 @@
       ctx.stroke();
     }
     if (sectionPlacement) {
-      const {aim,anchor}=sectionPlacement;
-      ctx.translate(aim.x-anchor.x,aim.y-anchor.y);
-      for (const s of sections) renderShape({...s.piece,color:'#9fffd7'},true,-1,true);
+      const { aim, anchor, pieces, preview } = sectionPlacement;
+      if (!preview) ctx.translate(aim.x - anchor.x, aim.y - anchor.y);
+      for (const piece of preview ?? pieces) renderShape({ ...piece, color: '#9fffd7' }, true, -1, true);
     }
     ctx.restore();
   }
@@ -1576,7 +1621,7 @@
       count ? count + (count===1?' section selected':' sections selected') : 'Pick section';
     const ids=new Set(sections.map(s=>s.source.id));
     const linked=state.links.some(l=>[l.target,...linkSources(l)].some(id=>ids.has(id)));
-    const hint=mode ? 'Tap the new center to place.' : sectionMessage || 'Tap between crossings or corners. Tap again to remove.';
+    const hint=mode === 'move' ? 'Tap or drag to place. Mint markers show geometry locks.' : mode ? 'Tap the new center to place.' : sectionMessage || 'Tap between crossings or corners. Tap again to remove.';
     $('#sectionHint').textContent=hint+(linked && mode!=='copy'?' Cutting releases links to the edited shapes.':'');
     for (const button of [$('#sectionMove'),$('#sectionCopy'),$('#sectionErase')]) {
       button.disabled=!count; button.hidden=!!mode;
@@ -2731,12 +2776,12 @@
       return;
     }
     if (event.pointerType === 'touch') {
-      recentSnapChoice = snapChoice = null;
+      if (sectionPlacement?.mode !== 'move') recentSnapChoice = snapChoice = null;
       if (state.repeatMode || ['paste', 'line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool)) {
         updateTouchLens(event.clientX, event.clientY);
       }
     }
-    if (!state.repeatMode && state.tool !== 'paste') {
+    if (!state.repeatMode && state.tool !== 'paste' && sectionPlacement?.mode !== 'move') {
       state.hover = event.pointerType === 'touch' && state.tool === 'circle' ? circleTouchPoint(raw) : drawingPoint(raw);
     }
     if (state.spaceDown || state.tool === 'pan') { state.dragging = true; state.dragOrigin = { client: { x: event.clientX, y: event.clientY }, pan: { ...state.pan } }; canvas.style.cursor = 'grabbing'; return; }
@@ -2754,7 +2799,10 @@
       return;
     }
     if (state.tool==='section') {
-      if (event.pointerType==='touch') touchPlacementCandidate={mode:'section',pointerId:event.pointerId,startX:event.clientX,startY:event.clientY};
+      if (event.pointerType === 'touch') {
+        touchPlacementCandidate = { mode: 'section', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
+        if (sectionPlacement?.mode === 'move') { aimSectionPlacement(raw); draw(); }
+      }
       else sectionTap(raw);
       return;
     }
@@ -2920,7 +2968,7 @@
         if (Math.hypot(event.clientX - touchPlacementCandidate.startX, event.clientY - touchPlacementCandidate.startY) > 12) touchPlacementCandidate.moved = true;
         const candidate = touchPlacementCandidate;
         if (candidate.mode==='section') {
-          if (sectionPlacement) { sectionPlacement.aim=drawingPoint(screenToWorld(event.clientX,event.clientY)); draw(); }
+          if (sectionPlacement) { aimSectionPlacement(lastCanvasPoint); draw(); }
           return;
         }
         if (['reveal','parts','region'].includes(candidate.mode)) return;
@@ -2964,7 +3012,7 @@
     }
     if (state.dragging) { state.pan.x = state.dragOrigin.pan.x + event.clientX - state.dragOrigin.client.x; state.pan.y = state.dragOrigin.pan.y + event.clientY - state.dragOrigin.client.y; draw(); return; }
     if (state.tool==='section') {
-      if (sectionPlacement) { sectionPlacement.aim=drawingPoint(screenToWorld(event.clientX,event.clientY)); draw(); }
+      if (sectionPlacement) { aimSectionPlacement(lastCanvasPoint); draw(); }
       return;
     }
     if (state.rulerDrag) {
@@ -4003,6 +4051,7 @@
     state.snapTargets=[]; recentSnapChoice=snapChoice=null;
     if (state.repeatMode && repeatAim) updateRepeatGhost(repeatAim);
     if (state.tool==='paste' && state.pasteLastRaw) updatePasteGhost(state.pasteLastRaw);
+    if (sectionPlacement?.raw) aimSectionPlacement(sectionPlacement.raw);
     draw();
   };
   function geometrySourceOptions() {
@@ -7325,6 +7374,7 @@
     state.hover = { ...state.hover, snapped: false };
     if (state.repeatGhost && repeatAim) updateRepeatGhost(repeatAim);
     if (state.pasteGhosts.length && pasteAim) updatePasteGhost(pasteAim);
+    if (sectionPlacement?.raw) aimSectionPlacement(sectionPlacement.raw);
     scheduleSave(); draw();
   }
   $('#gridSnapEnabled').onchange = event => {
@@ -7570,7 +7620,7 @@
   $('#sectionMove').onclick=()=>beginSectionPlacement('move');
   $('#sectionCopy').onclick=()=>beginSectionPlacement('copy');
   $('#sectionErase').onclick=()=>finishSections('erase');
-  $('#sectionCancel').onclick=()=>{sectionPlacement=null; draw();};
+  $('#sectionCancel').onclick = () => { cancelSectionPlacement(); draw(); };
   $('#sectionDone').onclick=()=>setTool('select');
   $('#pickPartsBtn').onclick = () => {
     const first = state.shapes[state.selected];
@@ -8022,7 +8072,7 @@
         setExportMenu(false); $('#exportBtn').focus(); return;
       }
       if (state.tool==='section') {
-        if (sectionPlacement) {sectionPlacement=null; draw();} else setTool('select');
+        if (sectionPlacement) { cancelSectionPlacement(); draw(); } else setTool('select');
         return;
       }
       if (partSelection) { setTool('select'); return; }
