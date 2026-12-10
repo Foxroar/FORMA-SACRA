@@ -1911,7 +1911,7 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 .header-work-actions { display: contents; }
 @media (min-width: 801px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 20px; }
-  .header-work-actions { display: flex; justify-content: center; align-items: center; gap: 24px; }
+  .header-work-actions { display: flex; justify-content: center; align-items: center; gap: clamp(24px, 5vw, 72px); }
   .header-left-actions { gap: 8px; }
   .topbar .new-canvas-button { margin: 0; }
 }
