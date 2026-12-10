@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=136-header.1" />
+  <link rel="stylesheet" href="style.css?v=137-header.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -31,8 +31,6 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10M10.5 11h6m-6 4h6"/></svg>
             <span>Projects</span>
           </button>
-          <button class="icon-button history-button" id="undoBtn" title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
-          <button class="icon-button history-button" id="redoBtn" title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo" data-mobile-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H9a5 5 0 0 0-5 5v3"/></svg></button>
         </div>
       </div>
       <button class="new-canvas-button" id="newCanvasBtn" type="button" aria-label="New canvas" title="Start a new drawing">
@@ -41,6 +39,8 @@
       </button>
       <div class="top-actions">
         <input id="importInput" type="file" accept=".formasacra,.synergy,.cymatica,.dxf,application/json,image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
+        <button class="icon-button history-button" id="undoBtn" title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
+        <button class="icon-button history-button" id="redoBtn" title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo" data-mobile-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H9a5 5 0 0 0-5 5v3"/></svg></button>
         <button class="import-button header-import" id="importBtn" type="button" aria-label="Open Forma Sacra project or import sketch" title="Open / import" data-mobile-label="Open / import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v2M3 18l3-7h15a1 1 0 0 1 1 1.4L19.4 19H5a2 2 0 0 1-2-1z"/></svg><span>Open / import</span></button>
         <div class="export-wrap">
           <button class="button" id="exportBtn" aria-expanded="false" aria-controls="exportMenu">Export</button>
@@ -729,6 +729,6 @@
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=136-header.1"></script>
+  <script src="app.js?v=137-header.1"></script>
 </body>
 </html>

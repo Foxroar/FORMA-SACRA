@@ -1891,6 +1891,8 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 .header-left-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .header-left-actions .history-button { width: 40px; height: 40px; color: #e9e2f3; background: #1b1625; border: 1px solid rgba(255,255,255,.13); }
 .header-left-actions .history-button:disabled { color: #746b84; }
+.top-actions .history-button { width: 40px; height: 40px; color: #e9e2f3; background: #1b1625; border: 1px solid rgba(255,255,255,.13); }
+.top-actions .history-button:disabled { color: #746b84; }
 @media (max-width: 1100px) { .header-left { gap: 5px; } .header-left-actions { gap: 3px; } .header-left-actions .history-button { width: 36px; height: 40px; } }
 @media (max-width: 700px) and (orientation: portrait), (max-width: 800px) and (orientation: landscape) and (max-height: 520px) {
   .header-left { display: contents; }
