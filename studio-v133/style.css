@@ -1114,7 +1114,6 @@ main.inspector-collapsed > .inspector { display: none; }
   }
   .toolrail, .inspector {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     align-content: start;
     gap: 5px;
@@ -1129,7 +1128,6 @@ main.inspector-collapsed > .inspector { display: none; }
   .toolrail .starter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .toolrail .open-library { min-height: 34px; }
   .toolrail .open-library small { display: none; }
-  .inspector { --layers-height: 84px; }
   .inspector .panel { padding: 4px 6px; }
   .inspector .field-grid label > span { line-height: 1.1; }
   .inspector .field-grid input, .inspector .field-grid select { min-height: 25px; }
@@ -1796,7 +1794,11 @@ main.inspector-collapsed > .inspector { display: none; }
   background: linear-gradient(currentColor, currentColor) center/10px 1px no-repeat,
               linear-gradient(currentColor, currentColor) center/1px 10px no-repeat;
 }
-.knowledge { grid-column:1 / -1; justify-self:end; max-width:100%; display:flex; align-items:center; gap:6px; min-height:44px; padding:3px 9px; color:#e3f6e7; background:radial-gradient(ellipse at 25% 65%,#32473b,#17221f 72%); border:1px solid #749482; border-radius:10px; text-align:left; font-weight:650 }
+.knowledge { grid-column:1 / -1; width:100%; display:flex; align-items:center; gap:6px; min-height:44px; padding:3px 9px; color:#e3f6e7; background:radial-gradient(ellipse at 25% 65%,#32473b,#17221f 72%); border:1px solid #749482; border-radius:10px; text-align:left; font-weight:650 }
+.inspector.mobile-open { grid-template-columns: minmax(0, 1fr); overflow: hidden auto; touch-action: pan-y; }
+.inspector.mobile-open .layer-list { max-block-size: none; overflow: visible; }
+.inspector.mobile-open .grid-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.inspector.mobile-open .grid-fields > :first-child { grid-column: 1 / -1; }
 .knowledge small { display:block; color:#c4d6ca; font-size:10px; font-weight:450 }
 .knowledge svg { width:34px; height:34px }
 .knowledge-petals { fill:#97e3b91a; stroke:#b3ead0; stroke-width:1.35; transform-origin:center; animation:knowledge-bloom 5s ease-in-out infinite alternate }
