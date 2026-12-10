@@ -4,10 +4,6 @@ on:
   push:
     branches-ignore:
       - main
-    paths:
-      - 'AGENTS.md'
-      - 'studio-v133/**'
-      - '.github/workflows/preview-zip.yml'
 
 permissions:
   contents: read
