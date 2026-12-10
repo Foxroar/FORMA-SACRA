@@ -60,7 +60,7 @@ def check_release(browser, url, stencil_path):
         coach.click()
         expect(page.locator("#lessonCoach")).to_be_hidden()
         name = "Vesica Piscis · Drawing"
-        expect(page.locator("#activeProjectName")).to_have_text(name)
+        expect(page.locator("#activeProjectName")).to_have_value(name)
         drawing = saved_drawing(page)
         assert len(drawing["shapes"]) == 6
         editable = json.loads(export_file(page, '[data-export="project"]').read_text())
@@ -71,7 +71,7 @@ def check_release(browser, url, stencil_path):
         page.close()
         page = context.new_page()
         assert page.goto(url).ok
-        expect(page.locator("#activeProjectName")).to_have_text(name)
+        expect(page.locator("#activeProjectName")).to_have_value(name)
         expect(page.locator("#lessonCoach")).to_be_hidden()
         assert saved_drawing(page)["shapes"] == drawing["shapes"]
         start_lesson(page)
@@ -140,14 +140,14 @@ def check_release(browser, url, stencil_path):
         assert page.reload().ok
         expect(page.locator("#recoveryDialog")).to_be_visible()
         expect(page.locator("#recoveryDescription")).to_contain_text("separate project")
-        expect(page.locator("#activeProjectName")).to_have_text(name)
+        expect(page.locator("#activeProjectName")).to_have_value(name)
         assert saved_drawing(page)["shapes"] == revised["shapes"]
         page.get_by_role("button", name="Close recovery").click()
         page.locator("#exportBtn").click()
         page.locator('[data-export="recovery"]').click()
         page.locator("#openRecoveryCopy").click()
         expect(page.locator("#recoveryDialog")).to_be_hidden()
-        expect(page.locator("#activeProjectName")).to_have_text(name + " · Recovered copy")
+        expect(page.locator("#activeProjectName")).to_have_value(name + " · Recovered copy")
         copy = saved_drawing(page)
         assert copy["shapes"][0]["r"] == 120
         assert page.evaluate("(key) => JSON.parse(localStorage.getItem(key)).id", ACTIVE) != original_id
