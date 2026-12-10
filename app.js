@@ -6,25 +6,24 @@
   const RECOVERY_KEY = 'synergy-recovery-v1';
   const PROJECT_FORMAT = 'synergy-project';
   const PROJECT_VERSION = 1;
-  const WORKSPACE_DEFAULTS_KEY = 'forma-sacra-workspace-defaults-v1';
-  const unitFactors = { units: 1, mm: 25.4 / 96, cm: 2.54 / 96, in: 1 / 96 };
+  const unitFactors = { units: 1, mm: 0.264583, cm: 0.0264583, in: 0.0104167 };
   const exactTools = ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon'];
   const state = {
-    tool: 'select', grid: true, gridSnap: false, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
-    stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'in',
-    shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
+    tool: 'select', grid: true, snap: true, gridType: 'square', gridValue: 24, gridUnit: 'units', gridSize: 24,
+    stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'units',
+    shapes: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
     undo: [], redo: [], draft: null, hover: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, zoom: 1,
     dragging: false, dragOrigin: null, shapeDrag: null, snapTargets: [], selected: -1, spaceDown: false, copyPanelOpen: false,
     lastCopyId: null,
     repeatMode: false, repeatSourceId: null, repeatGhost: null, repeatCount: 0, copyPickHover: -1, phaseConflict: false,
-    ruler: { visible: false, c: { x: 0, y: 0 }, angle: 0, length: 1152, lengthValue: 12, unit: 'in', lengthCustomized: false }, rulerDrag: null,
+    ruler: { visible: false, c: { x: 0, y: 0 }, angle: 0, length: 384, lengthValue: 4, unit: 'in' }, rulerDrag: null,
     canvasPreset: 'infinite', canvasWidth: 12, canvasHeight: 12, canvasUnit: 'in',
-    dimensionMemory: {}, lastDimensionMode: { line: 'length', circle: 'radius', triangle: 'angles', square: 'radius', rectangle: 'size', polygon: 'radius' },
+    dimensionMemory: {}, lastDimensionMode: { line: 'length', circle: 'radius', triangle: 'angles', square: 'radius', rectangle: 'size', polygon: 'radius' }, lastDimensionUnit: 'units',
     recentShapes: [], lassoGroups: [], eraseHover: -1, segmentEraseHover: null,
     multiSelected: [], lassoStart: null, lassoCurrent: null, multiDrag: null,
-    clipboardShapes: [], pasteShapes: [], pastePattern: null, pasteGhosts: [], pasteCount: 0, pasteExcludedIndices: new Set(), pasteLastRaw: null,
+    clipboardShapes: [], pasteGhosts: [], pasteCount: 0, pasteExcludedIndices: new Set(), pasteLastRaw: null, pasteSingle: false, pasteLabel: '',
     starterSize: 2, starterUnit: 'in', fillOpacity: .42,
-    recentFillColors: [], exporting: false
+    exporting: false
   };
   const patternCatalog = [
     { id: 'vesica', name: 'Vesica Piscis', category: 'circle', icon: '◒', detail: 'Two equal circles, each centered on the other.' },
@@ -86,8 +85,8 @@
   };
   const LEARNING_KEY = 'sacred-guidance-guided-path-v1';
   const learningLevels = [
-    { id: 'foundations', number: 'I', title: 'Foundations', subtitle: 'Compass, point & line', ornament: '⊙', description: 'Start with the center, the line, and the measured interval. These three ideas give you the tools to build every construction that follows.', lessons: [
-      { id: 'first-circle', icon: '○', title: 'The first circle', minutes: 4, description: 'Place a center, choose a radius, and watch how that single distance defines the whole circle.', hint: 'Choose a center, then place the circumference. The live readout carries your radius.', action: { kind: 'tool', value: 'circle', target: 'circle' } },
+    { id: 'foundations', number: 'I', title: 'Foundations', subtitle: 'Compass, point & line', ornament: '⊙', description: 'Learn the three gestures beneath every construction: locating a center, carrying a radius, and measuring without approximation.', lessons: [
+      { id: 'first-circle', icon: '○', title: 'The first circle', minutes: 4, description: 'Place a center, open the compass, and understand radius as a living interval.', hint: 'Choose a center, then place the circumference. The live readout carries your radius.', action: { kind: 'tool', value: 'circle', target: 'circle' } },
       { id: 'line-between-points', icon: '／', title: 'The line between points', minutes: 4, description: 'Use exact endpoints and mint locks to establish a clean geometric axis.', hint: 'Place a line between two existing anchors. Wait for the mint ring before committing.', action: { kind: 'tool', value: 'line', target: 'line' } },
       { id: 'measure-interval', icon: '↔', title: 'Measure an interval', minutes: 3, description: 'Read any distance in units, millimeters, centimeters, or inches.', hint: 'Open the ruler, choose its unit, then place two measurement points.', action: { kind: 'tool', value: 'measure', target: 'measure' } }
     ]},
@@ -99,7 +98,7 @@
     { id: 'living-patterns', number: 'III', title: 'Living Patterns', subtitle: 'Lattices & emergent form', ornament: '❉', description: 'Let a single interval propagate. Learn how flowers, fruits, cubes, and hidden regions emerge from consistent repetition.', lessons: [
       { id: 'flower-of-life', icon: '❉', title: 'Flower of Life', minutes: 10, description: 'Extend the hexagonal circle lattice into a complete nineteen-circle field.', hint: 'Position the Flower preview, then tap once. Every circle remains editable afterward.', action: { kind: 'template', value: 'flower', target: 'flower' } },
       { id: 'metatrons-cube', icon: '◇', title: "Metatron's Cube", minutes: 11, description: 'Connect the thirteen Fruit of Life centers to reveal a multidimensional line matrix.', hint: 'Place the construction and inspect how its centers become the vertices of every line.', action: { kind: 'template', value: 'metatron', target: 'metatron' } },
-      { id: 'revealed-petals', icon: '◒', title: 'Reveal the hidden petals', minutes: 5, description: 'Use translucent color to bring an enclosed lens or petal forward without obscuring its construction.', hint: 'Choose a color, then tap inside any fully enclosed region of your geometry.', action: { kind: 'tool', value: 'reveal', target: 'fill' } }
+      { id: 'revealed-petals', icon: '◒', title: 'Imbue the hidden petals', minutes: 5, description: 'Use translucent color to bring an enclosed lens or petal forward without obscuring its construction.', hint: 'Choose a color, then tap inside any fully enclosed region of your geometry.', action: { kind: 'tool', value: 'reveal', target: 'fill' } }
     ]},
     { id: 'proportion', number: 'IV', title: 'Proportion & Rhythm', subtitle: 'φ, π & sequence', ornament: 'φ', description: 'Study the mathematical rhythms that organize growth: golden proportion, Fibonacci accumulation, and the circle constant.', lessons: [
       { id: 'golden-rectangle', icon: 'φ', title: 'Golden rectangle', minutes: 8, description: 'See how a square gives birth to a self-similar rectangle governed by φ.', hint: 'Place the golden rectangle, then scale it to see the proportion remain unchanged.', action: { kind: 'template', value: 'golden-rectangle', target: 'golden-rectangle' } },
@@ -112,13 +111,15 @@
       { id: 'yin-yang', icon: '☯', title: 'Yin Yang balance', minutes: 8, description: 'Construct dynamic equilibrium with an exact outer circle, S-curve, and paired centers.', hint: 'Place the symbol, then reveal opposite regions with two complementary colors.', action: { kind: 'template', value: 'yin-yang', target: 'yin-yang' } }
     ]},
     { id: 'master-practice', number: 'VI', title: 'Master Practice', subtitle: 'Compose your own language', ornament: '∞', description: 'Move from following constructions to composing them. Combine precision, selection, transformation, color, and rhythm into an original seal.', lessons: [
-      { id: 'lasso-transform', icon: '⬚', title: 'Transform a motif', minutes: 8, description: 'Lasso several elements, then move, scale, rotate, and copy them as one coherent unit.', hint: 'Drag a lasso around several shapes. Use the floating controls to scale, rotate, or copy the motif.', action: { kind: 'tool', value: 'lasso', target: 'lasso' } },
+      { id: 'lasso-transform', icon: '⬚', title: 'Transform a motif', minutes: 8, description: 'Lasso several elements, then move, scale, invert, and copy them as one coherent unit.', hint: 'Drag a lasso around several shapes. Use the floating controls to scale, invert, or copy the motif.', action: { kind: 'tool', value: 'lasso', target: 'lasso' } },
       { id: 'radial-composition', icon: '✺', title: 'Radial composition', minutes: 12, description: 'Repeat a chosen motif around a shared center while preserving exact anchor relationships.', hint: 'Select any motif, choose Copy + place, and let the mint locks establish its next exact position.', action: { kind: 'tool', value: 'select', target: 'copy' } },
       { id: 'original-seal', icon: '✦', title: 'Create an original seal', minutes: 20, description: 'Combine at least three forms, one measured interval, and one revealed region into a personal construction.', hint: 'There is no single answer. Compose freely, then mark this final practice complete when the symbol feels resolved.', action: { kind: 'tool', value: 'circle', target: 'manual' } }
     ]}
   ];
   const allLessons = learningLevels.flatMap(level => level.lessons.map(lesson => ({ ...lesson, levelId: level.id, levelTitle: level.title })));
-  let learning = { selectedLevel: 'foundations', completed: [], activeLessonId: null, knowledge: {}, capstone: [] };
+  let learning = { selectedLevel: 'foundations', completed: [], activeLessonId: null };
+  const FIRST_DRAWING_KEY = 'synergy-first-drawing-seen';
+  let firstDrawing = null;
   const $ = q => document.querySelector(q);
   const $$ = q => [...document.querySelectorAll(q)];
   const escapeHTML = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -167,7 +168,7 @@
   }
   function updateGridSize() {
     state.gridUnit = safeUnit(state.gridUnit);
-    state.gridValue = positiveNumber(state.gridValue, 1);
+    state.gridValue = positiveNumber(state.gridValue, 24);
     state.gridSize = Math.max(.001, Math.min(1e6, toWorldUnits(state.gridValue, state.gridUnit)));
   }
   function activeLayer() { return state.layers.find(layer => layer.id === state.activeLayerId) || state.layers[0]; }
@@ -459,7 +460,6 @@
     const best = bestGroupTranslation(moving, fixed, 16 / state.zoom, shapes.length > 1 ? 2 : 1, ownerCoverage);
     if (!best) {
       const center = boundsCenter(shapeGroupBounds(moved)), grid = snapToGrid(center);
-      if (!grid.snapped) return { shapes: moved, matches: [] };
       moved = moved.map(shape => translatedShape(shape, grid.x - center.x, grid.y - center.y));
       return { shapes: moved, matches: [{ ...grid, kind: grid.snapKind, snapped: true }] };
     }
@@ -494,7 +494,6 @@
     return { x: best.target.x, y: best.target.y, snapped: true, snapKind: best.target.kind || 'exact vertex lock' };
   }
   function snapToGrid(point) {
-    if (!state.gridSnap) return { ...point, snapped: false };
     const spacing = Math.max(.001, state.gridSize);
     if (state.gridType !== 'iso') return { x: Math.round(point.x / spacing) * spacing, y: Math.round(point.y / spacing) * spacing, snapped: true, snapKind: 'grid lock' };
     const height = spacing * .8660254038, rowGuess = Math.round(point.y / height), columnGuess = Math.round(point.x / spacing - rowGuess / 2);
@@ -512,17 +511,15 @@
   }
   let linePointer = null;
   function drawingPoint(raw) {
-    const guided = practiceAim(raw);
-    if (guided) return guided;
     if (state.tool === 'line') {
       linePointer = raw;
-      const mode = state.lineSnapMode;
+      const mode = $('#lineSnapMode').value;
       if (mode === 'grid') return snapToGrid(raw);
       if (mode === 'vertices') return snapToGeometryAnchor(raw, -1, 8) || snapToRuler(raw) || { ...raw, snapped: false };
       return { ...raw, snapped: false };
     }
     const point = snapPoint(raw);
-    return state.tool === 'measure' && (!point.snapped || point.snapKind?.includes('grid')) ? snapToRuler(raw) || point : point;
+    return !point.snapped && state.tool === 'measure' ? snapToRuler(raw) || point : point;
   }
 
   function sacredCircleTargets(circle, excludeIndex) {
@@ -574,7 +571,6 @@
     if (!best) best = bestAnchorMatch(shapeAnchors(moved), fixed, 12 / state.zoom, .25 / state.zoom);
     if (!best) {
       const grid = snapToGrid(primary);
-      if (!grid.snapped) return { shape: moved, matches: [] };
       moved = translatedShape(moved, grid.x - primary.x, grid.y - primary.y);
       return { shape: moved, matches: [{ ...grid, kind: grid.snapKind, snapped: true }], phaseConflict: false };
     }
@@ -595,29 +591,6 @@
     ctx.shadowColor = '#9fffd7'; ctx.shadowBlur = 9 / state.zoom;
     ctx.beginPath(); ctx.arc(point.x, point.y, radius, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(point.x, point.y, 2 / state.zoom, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  }
-  function snapLabel(point) {
-    const kind = point?.snapKind || point?.kind || '';
-    if (kind.includes('grid')) return 'Grid';
-    if (kind.includes('intersection') || kind.includes('dual')) return 'Intersection';
-    if (kind === 'center') return 'Center';
-    if (kind.startsWith('sacred')) return 'Circle lattice';
-    if (kind.includes('ruler')) return 'Ruler';
-    if (kind === 'edge angle') return 'Edge angle';
-    return kind === 'midpoint' ? 'Midpoint' : 'Anchor';
-  }
-  function drawSnapLabel(point) {
-    if (!point?.snapped || state.exporting) return;
-    const scale = 1 / state.zoom, at = worldToScreen(point), label = snapLabel(point);
-    ctx.save();
-    ctx.font = `${12 * scale}px system-ui`;
-    const width = ctx.measureText(label).width + 12 * scale;
-    const x = point.x + (at.x + width / scale + 14 > canvas.clientWidth ? -width - 12 * scale : 12 * scale);
-    const y = point.y + (at.y < 29 ? 12 : -29) * scale;
-    ctx.fillStyle = '#151321'; ctx.fillRect(x, y, width, 20 * scale);
-    ctx.fillStyle = '#baffdf'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + 6 * scale, y + 10 * scale);
-    ctx.restore();
   }
   function liveValue(value, unit = state.units) {
     const converted = Math.abs(fromWorldUnits(value, unit));
@@ -706,18 +679,6 @@
     ctx.beginPath(); ctx.moveTo(left, 0); ctx.lineTo(right, 0); ctx.moveTo(0, top); ctx.lineTo(0, bottom); ctx.stroke();
   }
 
-  function renderRecentFillColors() {
-    const palette = $('#recentFillColors');
-    palette.hidden = !state.recentFillColors.length;
-    palette.replaceChildren(...state.recentFillColors.map(color => {
-      const button = document.createElement('button');
-      button.type = 'button'; button.style.backgroundColor = color;
-      button.setAttribute('aria-label', `Use recent fill color ${color}`);
-      button.title = color;
-      button.onclick = () => { state.stroke = color; syncRailColor(); syncColorStudio(color); scheduleSave(); draw(); };
-      return button;
-    }));
-  }
   function setRevealStatus(message, tone = '') {
     const status = $('#revealStatus'); status.textContent = message; status.className = tone;
   }
@@ -776,9 +737,8 @@
     maskContext.putImageData(pixels, 0, 0);
     const left = (minX - width / 2 - state.pan.x) / state.zoom, top = (minY - height / 2 - state.pan.y) / state.zoom, worldWidth = cropWidth / state.zoom, worldHeight = cropHeight / state.zoom;
     ensureWritableLayer(); snapshot(); const fill = ensureShapeId({ type: 'fill', name: 'Imbued accent', c: { x: left + worldWidth / 2, y: top + worldHeight / 2 }, w: worldWidth, h: worldHeight, src: mask.toDataURL('image/png'), opacity: 1, color: state.stroke, layerId: state.activeLayerId });
-    state.recentFillColors = [state.stroke, ...state.recentFillColors.filter(color => color !== state.stroke)].slice(0, 8);
-    renderRecentFillColors();
     state.shapes.push(fill); state.selected = -1; state.multiSelected = []; scheduleSave(); setRevealStatus('Region filled. Tap another enclosed area to continue.', 'success'); draw();
+    notifyLearningAction('shape', 'fill');
   }
 
   function polygonPath(shape) {
@@ -819,10 +779,7 @@
     ctx.globalAlpha = preview ? .72 : 1;
     const selected = index >= 0 && index === state.selected;
     const eraseHovered = index >= 0 && index === state.eraseHover;
-    if (!state.exporting && (selected || state.multiSelected.includes(index))) {
-      ctx.strokeStyle = '#9fffd7'; ctx.shadowColor = '#9fffd7';
-      ctx.shadowBlur = 12 / state.zoom; ctx.lineWidth = Math.max(ctx.lineWidth, 2.2 / state.zoom);
-    }
+    if (selected || state.multiSelected.includes(index)) { ctx.shadowBlur = 10 / state.zoom; ctx.shadowColor = state.multiSelected.includes(index) ? '#9fffd7' : shape.color; }
     const isRepeatSource = index >= 0 && state.repeatMode && shape.id === state.repeatSourceId;
     const isCopyPickHover = index >= 0 && state.tool === 'copy-pick' && index === state.copyPickHover;
     if (isRepeatSource || isCopyPickHover) { ctx.strokeStyle = '#9fffd7'; ctx.fillStyle = '#9fffd7'; ctx.shadowBlur = 13 / state.zoom; ctx.shadowColor = '#9fffd7'; ctx.lineWidth = Math.max(ctx.lineWidth, 2.2 / state.zoom); }
@@ -866,11 +823,9 @@
     const cosine = Math.cos(state.ruler.angle), sine = Math.sin(state.ruler.angle);
     return { x: state.ruler.c.x + point.x * cosine - point.y * sine, y: state.ruler.c.y + point.x * sine + point.y * cosine };
   }
-  const rulerHeight = 30;
   function rulerGrips() {
-    const half = state.ruler.length / 2, scale = 1 / state.zoom;
-    const center = { x: 0, y: -23 * scale };
-    return half / scale >= 70 ? [center, { x: -half, y: 15 * scale }, { x: half, y: 15 * scale }] : [center];
+    const half = state.ruler.length / 2, padding = 24 / state.zoom;
+    return [{ x: -half, y: 21 / state.zoom }, { x: half, y: 21 / state.zoom }, { x: 0, y: -padding }];
   }
   function drawRotationGrip(x, y, radius = 10) {
     ctx.save();
@@ -883,55 +838,27 @@
   }
   function drawRuler() {
     if (!state.ruler.visible || state.exporting) return;
-    const length = state.ruler.length, scale = 1 / state.zoom, height = rulerHeight * scale, left = -length / 2;
+    const length = state.ruler.length, height = 42 / state.zoom;
     const rulerUnit = safeUnit(state.ruler.unit, 'in');
     const tickValue = rulerUnit === 'in' ? .25 : rulerUnit === 'cm' ? .5 : rulerUnit === 'mm' ? 5 : Math.max(.25, state.ruler.lengthValue / 16);
-    const tickStep = toWorldUnits(tickValue, rulerUnit);
-    const tickStride = Math.max(1, 4 ** Math.ceil(Math.log(Math.max(1, 4 * scale / tickStep, length / (240 * tickStep))) / Math.log(4)));
-    const majorStride = Math.max(4, tickStride, 4 ** Math.ceil(Math.log(Math.max(1, 28 * scale / tickStep)) / Math.log(4)));
-    const count = Math.floor(length / tickStep);
-    ctx.save();
-    ctx.translate(state.ruler.c.x, state.ruler.c.y);
-    ctx.rotate(state.ruler.angle);
-    const glass = ctx.createLinearGradient(0, 0, 0, height);
-    glass.addColorStop(0, 'rgba(25,68,72,.93)');
-    glass.addColorStop(1, 'rgba(13,22,38,.95)');
-    ctx.fillStyle = glass;
-    ctx.strokeStyle = 'rgba(124,233,228,.46)';
-    ctx.lineWidth = scale;
-    ctx.beginPath();
-    ctx.roundRect(left, 0, length, height, Math.min(6 * scale, height / 2, length / 2));
-    ctx.fill(); ctx.stroke();
-
-    // The luminous upper edge is the exact zero line used for snapping.
-    ctx.strokeStyle = '#81f5e5';
-    ctx.shadowColor = '#63d9e3'; ctx.shadowBlur = 9;
-    ctx.beginPath(); ctx.moveTo(left, 0); ctx.lineTo(-left, 0); ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#cbfffa'; ctx.textAlign = 'center';
-    ctx.font = `${9 * scale}px ui-monospace, monospace`;
-    for (let index = 0; index <= count; index += tickStride) {
-      const x = left + index * tickStep, major = index % majorStride === 0;
-      const tickHeight = (major ? 11 : index % 2 === 0 ? 8 : 5) * scale;
-      ctx.strokeStyle = major ? '#b8fcf0' : 'rgba(138,225,230,.55)';
-      ctx.beginPath(); ctx.moveTo(x, scale); ctx.lineTo(x, tickHeight); ctx.stroke();
-      if (major && index > 0 && -left - x > 12 * scale) {
-        ctx.fillText(String(Number((index * tickValue).toFixed(2))), x, 24 * scale);
-      }
+    const tickStep = toWorldUnits(tickValue, rulerUnit), count = Math.min(240, Math.floor(length / tickStep));
+    ctx.save(); ctx.translate(state.ruler.c.x, state.ruler.c.y); ctx.rotate(state.ruler.angle);
+    ctx.fillStyle = 'rgba(246,213,138,.13)'; ctx.strokeStyle = 'rgba(246,213,138,.88)'; ctx.lineWidth = 1.25 / state.zoom;
+    ctx.shadowBlur = 12 / state.zoom; ctx.shadowColor = 'rgba(246,213,138,.34)';
+    ctx.beginPath(); ctx.rect(-length / 2, 0, length, height); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(246,213,138,.72)'; ctx.fillStyle = 'rgba(246,213,138,.92)'; ctx.textAlign = 'center'; ctx.font = `${8 / state.zoom}px DM Sans, sans-serif`;
+    for (let index = 0; index <= count; index++) {
+      const x = -length / 2 + index * tickStep, major = index % 4 === 0, tickHeight = (major ? 19 : index % 2 === 0 ? 13 : 8) / state.zoom;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, tickHeight); ctx.stroke();
+      if (major && index > 0 && index < count) ctx.fillText(`${Number(fromWorldUnits(index * tickStep, rulerUnit).toFixed(2))}`, x, 30 / state.zoom);
     }
-    if (length > 43 * scale) {
-      ctx.fillStyle = '#90c9ce'; ctx.textAlign = 'right';
-      ctx.fillText(rulerUnit, -left - 6 * scale, 24 * scale);
-    }
-    ctx.strokeStyle = 'rgba(129,245,229,.6)';
-    ctx.beginPath(); ctx.moveTo(0, -13 * scale); ctx.lineTo(0, 0); ctx.stroke();
     ctx.restore();
-    rulerGrips().map(rulerWorld).forEach(grip => drawRotationGrip(grip.x, grip.y, 8));
+    rulerGrips().map(rulerWorld).forEach(grip => drawRotationGrip(grip.x, grip.y));
   }
   function hitRuler(point) {
     if (!state.ruler.visible) return null;
-    const local = rulerLocal(point), height = rulerHeight / state.zoom;
-    if (rulerGrips().some(grip => dist(local, grip) <= 17 / state.zoom)) return 'rotate';
+    const local = rulerLocal(point), height = 42 / state.zoom;
+    if (rulerGrips().some(grip => dist(local, grip) <= 20 / state.zoom)) return 'rotate';
     if (local.x >= -state.ruler.length / 2 && local.x <= state.ruler.length / 2 && local.y >= -5 / state.zoom && local.y <= height + 5 / state.zoom) return 'move';
     return null;
   }
@@ -952,35 +879,19 @@
   }
   function syncRulerLength() {
     state.ruler.unit = safeUnit(state.ruler.unit, 'in');
-    state.ruler.lengthValue = positiveNumber(state.ruler.lengthValue, 12);
+    state.ruler.lengthValue = positiveNumber(state.ruler.lengthValue, 4);
     state.ruler.length = Math.max(24, Math.min(100000, toWorldUnits(state.ruler.lengthValue, state.ruler.unit)));
   }
   function rulerSnapCandidates() {
     const half = state.ruler.length / 2;
     return [rulerWorld({ x: -half, y: 0 }), { ...state.ruler.c }, rulerWorld({ x: half, y: 0 })];
   }
-  function rulerAngleLock(angle) {
-    let nearest = 6 * Math.PI / 180, match = null;
-    for (const shape of state.shapes) {
-      if (!shapeIsVisible(shape) || ['image', 'fill', 'measure'].includes(shape.type)) continue;
-      for (const { a, b } of shapeSegments(shape)) {
-        if (dist(a, b) < 1 || segmentDistance(state.ruler.c, a, b) > 24 / state.zoom) continue;
-        const heading = Math.atan2(b.y - a.y, b.x - a.x);
-        const delta = heading - angle - Math.round((heading - angle) / Math.PI) * Math.PI;
-        if (Math.abs(delta) < nearest) {
-          nearest = Math.abs(delta);
-          match = { angle: angle + delta, points: [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, a, b] };
-        }
-      }
-    }
-    return match;
-  }
   function snapRulerPosition() {
     const fixed = clusterAnchors(anchors());
     const best = bestAnchorMatch(rulerSnapCandidates(), fixed, 6 / state.zoom, .25 / state.zoom);
     if (!best) { state.snapTargets = []; return; }
     state.ruler.c.x += best.target.x - best.source.x; state.ruler.c.y += best.target.y - best.source.y;
-    state.snapTargets = [{ ...best.target, snapped: true, kind: best.target.kind || 'ruler lock' }];
+    state.snapTargets = [{ ...best.target, snapped: true, kind: 'ruler lock' }];
   }
   function toggleRuler(force) {
     state.ruler.visible = typeof force === 'boolean' ? force : !state.ruler.visible;
@@ -1001,7 +912,6 @@
     updateRulerUI(); scheduleSave(); draw();
   }
   function draw() {
-    updateLinkedGeometry();
     if (shapeEdit && !canKeepShapeEdit()) closeShapeEdit();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); setTransform(); drawArtboard(); drawGrid();
     state.shapes.forEach((shape, index) => { if (shape.type === 'fill' && shapeIsVisible(shape)) renderShape(shape, false, index); });
@@ -1014,7 +924,6 @@
       }
       else renderShape(shape, false, index);
     });
-    drawPracticeGuide();
     let draftPreview = null;
     if (state.draft) {
       const a = state.draft.a, b = state.hover; let preview;
@@ -1047,14 +956,10 @@
     const grip = selectedRotationGrip();
     if (grip && !state.exporting && !pinchGesture && !state.rulerDrag) drawRotationGrip(grip.x, grip.y, 12);
     state.snapTargets.forEach(drawSnapMarker);
-    const activeSnap = state.snapTargets[0] || (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool) ? state.hover : null);
-    drawSnapLabel(activeSnap);
     drawLasso();
     drawSegmentEraseHover();
     updateSelectionUI();
     $('#linePlacement').hidden = state.tool !== 'line';
-    $('#measureControls').hidden = state.tool !== 'measure';
-    if (state.tool === 'measure' || state.ruler.visible) refreshMeasurementReadout();
     const width = currentStrokeWidth();
     if (Number($('#strokeWidth').value) !== width) syncStrokeWidthControl(width);
   }
@@ -1128,11 +1033,7 @@
     const indices = state.multiSelected.filter(index => isCopyable(state.shapes[index]));
     const bounds = selectionBounds(indices); if (!bounds) return;
     snapshot(); const origin = boundsCenter(bounds);
-    indices.forEach(index => { state.shapes[index] = mode === 'rotate' ? rotatedShape(state.shapes[index], factor, origin) : scaledShape(state.shapes[index], factor, origin); });
-    if (mode === 'rotate' && state.links.length) {
-      const ids = new Set(indices.map(index => state.shapes[index].id));
-      state.links = state.links.map(link => link.kind === 'edge' && ids.has(link.target) && ids.has(link.source) ? { ...link, angle: link.angle + factor } : link);
-    }
+    indices.forEach(index => { state.shapes[index] = mode === 'invert' ? invertedShape(state.shapes[index], origin) : scaledShape(state.shapes[index], factor, origin); });
     scheduleSave(); draw();
   }
   function copySelectionForPlacement(startPlacement = true) {
@@ -1144,77 +1045,52 @@
     const bounds = shapeGroupBounds(shapes);
     const center = boundsCenter(bounds);
     state.clipboardShapes = shapes.map(shape => { const copy = translatedShape(shape, -center.x, -center.y); delete copy.id; return copy; });
+    state.pasteSingle = false; state.pasteLabel = '';
     if (!startPlacement) { draw(); return; }
-    startPasteMode({ suggestion: { x: center.x + Math.max(state.gridSize, (bounds.right - bounds.left) / 2), y: center.y } });
+    startPasteMode({ x: center.x + Math.max(state.gridSize, (bounds.right - bounds.left) / 2), y: center.y }); notifyLearningAction('tool', 'copy');
   }
-  function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null } = {}) {
-    if (!shapes.length) return;
-    setTool('paste', { redraw: false });
-    state.selected = -1; state.copyPanelOpen = false;
-    state.pasteShapes = shapes; state.pastePattern = pattern;
-    $('#pasteToolbar').classList.toggle('is-starter', Boolean(pattern));
-    $('#pasteCount').textContent = pattern ? '' : '0 placed';
-    $('#pasteToolbar b').textContent = pattern ? `Place ${pattern.name}` : 'Place copies';
-    $('#pasteToolbar small').textContent = pattern ? `Tap to place or drag and release · ${state.starterSize} ${state.starterUnit}` : 'Tap to place or drag and release';
-    $('#pastePreviewBtn').textContent = pattern ? 'Place starter' : 'Place preview';
-    $('#cancelPasteBtn').textContent = pattern ? 'Cancel' : 'Done';
+  function startPasteMode(suggestion) {
+    if (!state.clipboardShapes.length) return;
+    touchPlacementCandidate = null;
+    state.selected = -1; state.multiSelected = []; state.tool = 'paste'; state.pasteGhosts = []; state.snapTargets = []; state.copyPanelOpen = false; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null;
+    $('#pasteCount').textContent = '0 placed';
+    if (!state.pasteSingle) { $('#pasteToolbar b').textContent = 'Place copies'; $('#pasteToolbar small').textContent = 'Aim on the canvas or place the preview'; }
+    $('#cancelPasteBtn').textContent = state.pasteSingle ? 'Cancel' : 'Done';
     const rect = canvas.getBoundingClientRect();
-    if (suggestion) {
-      const preview = shapeGroupBounds(shapes);
-      const halfWidth = (preview.right - preview.left) / 2;
-      const halfHeight = (preview.bottom - preview.top) / 2;
-      const start = screenToWorld(rect.left, rect.top), end = screenToWorld(rect.right, rect.bottom);
-      const fit = (value, low, high, half) => low + half < high - half
-        ? Math.max(low + half, Math.min(high - half, value))
-        : (low + high) / 2;
-      suggestion = { x: fit(suggestion.x, start.x, end.x, halfWidth), y: fit(suggestion.y, start.y, end.y, halfHeight) };
-    }
     updatePasteGhost(suggestion || screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2));
-    draw();
+    $$('.tool[data-tool]').forEach(button => button.classList.remove('active')); $('#toolBadge').textContent = 'Paste'; canvas.style.cursor = 'crosshair'; draw();
   }
-  let pasteAim;
   function updatePasteGhost(raw) {
-    if (state.tool !== 'paste' || !state.pasteShapes.length) return;
-    pasteAim = raw;
     if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) { state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; }
-    const result = snapShapeGroup(state.pasteShapes, raw.x, raw.y, state.pasteExcludedIndices);
+    const result = snapShapeGroup(state.clipboardShapes, raw.x, raw.y, state.pasteExcludedIndices);
     state.pasteGhosts = result.shapes; state.snapTargets = result.matches;
   }
   function placeClipboard(raw) {
-    if (state.tool !== 'paste' || !state.pasteShapes.length) return;
-    if (raw) updatePasteGhost(raw);
+    if (!state.clipboardShapes.length) return;
+    if (!state.pasteGhosts.length && raw) updatePasteGhost(raw);
     if (!state.pasteGhosts.length) return;
-    const pattern = state.pastePattern;
     const position = boundsCenter(shapeGroupBounds(state.pasteGhosts));
-    if (!pattern && state.pasteLastRaw && dist(position, state.pasteLastRaw) < .1 / state.zoom) {
+    if (!state.pasteSingle && state.pasteLastRaw && dist(position, state.pasteLastRaw) < .1 / state.zoom) {
       $('#pasteCount').textContent = 'Aim at another point';
       return;
     }
-    snapshot();
-    const layer = pattern ? addLayer(pattern.name, { redraw: false }) : ensureWritableLayer();
-    const start = state.shapes.length;
-    const placed = state.pasteGhosts.map(source => {
-      const shape = JSON.parse(JSON.stringify(source));
-      shape.layerId = layer.id;
-      delete shape.id;
-      return ensureShapeId(shape);
-    });
-    state.shapes.push(...placed);
-    const indices = placed.map((_, index) => start + index);
-    if (pattern) {
-      rememberLassoGroup(placed);
-      linkStarterCircles(pattern.id, placed);
-      setTool('lasso', { redraw: false });
-      state.multiSelected = indices;
-      state.copyPanelOpen = false;
-      renderLayers(); scheduleSave(); draw();
+    ensureWritableLayer(); snapshot(); const start = state.shapes.length;
+    state.pasteGhosts.forEach(source => { const shape = JSON.parse(JSON.stringify(source)); shape.layerId = state.activeLayerId; delete shape.id; ensureShapeId(shape); state.shapes.push(shape); });
+    state.pasteCount += 1; $('#pasteCount').textContent = `${state.pasteCount} placed`;
+    if (state.pasteSingle) {
+      const placedPatternId = patternCatalog.find(pattern => pattern.name === state.pasteLabel)?.id;
+      const indices = Array.from({ length: state.shapes.length - start }, (_, offset) => start + offset);
+      const placedShapes = indices.map(index => state.shapes[index]); rememberLassoGroup(placedShapes);
+      state.selected = -1; state.multiSelected = indices; state.tool = 'lasso'; state.pasteGhosts = []; state.snapTargets = []; state.clipboardShapes = [];
+      state.pasteSingle = false; state.pasteLabel = ''; state.copyPanelOpen = false;
+      $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === 'lasso'));
+      $('#toolBadge').textContent = 'Lasso'; canvas.style.cursor = 'crosshair'; scheduleSave(); draw();
+      if (placedPatternId) notifyLearningAction('template', placedPatternId);
       return;
     }
-    state.pasteCount++;
-    $('#pasteCount').textContent = `${state.pasteCount} placed`;
-    state.pasteExcludedIndices = new Set(indices);
-    state.pasteLastRaw = position;
-    state.pasteGhosts = []; state.snapTargets = [];
+    state.pasteExcludedIndices = new Set(state.shapes.map((shape, index) => index).slice(start)); state.pasteLastRaw = position;
+    state.selected = -1; state.multiSelected = []; state.pasteGhosts = []; state.snapTargets = [];
+    canvas.style.cursor = 'crosshair';
     scheduleSave(); draw();
   }
   function drawLasso() {
@@ -1252,14 +1128,9 @@
     $('#selectionLabel').textContent = visible ? `${shapeName} ${selected === shape ? 'selected' : 'ready to copy'}` : 'Select a shape to copy';
     const dimensions = state.tool === 'select' && isCopyable(selected) ? exactShapeDimensions(selected) : null;
     $('#editShapeBtn').hidden = !hasEditableDimensions(dimensions);
-    if (selected?.type === 'circle' && dimensions) {
-      const unit = state.units;
-      $('#selectionLabel').textContent = `Circle · R ${liveValue(selected.r, unit)} ${unit}`;
-    }
     $('#selectionMore').hidden = !isTransformable(selected);
     if ($('#selectionActions').hidden || $('#selectionMore').hidden) $('#selectionMore').open = false;
     $('#transformControls').hidden = !isTransformable(selected);
-    $('#linkGeometryBtn').hidden = !isCopyable(selected) || !['circle', 'line'].includes(selected.type);
     $('#centerMarkBtn').hidden = !isTransformable(selected);
     $('#centerMarkBtn').classList.toggle('active', Boolean(selected?.centerMark));
     $('#centerMarkBtn').setAttribute('aria-pressed', String(Boolean(selected?.centerMark)));
@@ -1275,7 +1146,7 @@
   function isTransformable(shape) { return isCopyable(shape) && shape.type !== 'measure'; }
   function selectedRotationGrip() {
     const shape = state.shapes[state.selected];
-    if (state.tool !== 'select' || shapeEdit || !isTransformable(shape)) return null;
+    if (state.tool !== 'select' || shapeEdit || !state.copyPanelOpen || !isTransformable(shape)) return null;
     const center = shapeAnchor(shape), rect = canvas.getBoundingClientRect();
     const points = shape.points || (shape.type === 'line' ? [shape.a, shape.b] :
       ['rectangle', 'image', 'fill'].includes(shape.type) ? boxCorners(shape) : []);
@@ -1295,16 +1166,15 @@
     const dx = point.x - center.x, dy = point.y - center.y, cosine = Math.cos(radians), sine = Math.sin(radians);
     return { x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine };
   }
-  function rotatedShape(shape, radians, pivot = shapeAnchor(shape)) {
-    const center = shapeAnchor(shape), rotatedCenter = rotatedPoint(center, pivot, radians);
-    const transformed = translatedShape(shape, rotatedCenter.x - center.x, rotatedCenter.y - center.y);
+  function rotatedShape(shape, radians) {
+    const transformed = JSON.parse(JSON.stringify(shape)), center = shapeAnchor(transformed);
     if (transformed.type === 'polygon') transformed.angle = (transformed.angle || 0) + radians;
-    if (transformed.points) transformed.points = transformed.points.map(point => rotatedPoint(point, rotatedCenter, radians));
+    if (transformed.points) transformed.points = transformed.points.map(point => rotatedPoint(point, center, radians));
     if (transformed.type === 'line') {
-      transformed.a = rotatedPoint(transformed.a, rotatedCenter, radians);
-      transformed.b = rotatedPoint(transformed.b, rotatedCenter, radians);
+      transformed.a = rotatedPoint(transformed.a, center, radians);
+      transformed.b = rotatedPoint(transformed.b, center, radians);
     }
-    if (transformed.snapPoints) transformed.snapPoints = transformed.snapPoints.map(point => rotatedPoint(point, rotatedCenter, radians));
+    if (transformed.snapPoints) transformed.snapPoints = transformed.snapPoints.map(point => rotatedPoint(point, center, radians));
     transformed.rotation = ((transformed.rotation || 0) + radians) % (2 * Math.PI);
     return transformed;
   }
@@ -1353,7 +1223,7 @@
     if (!isCopyable(source) || state.tool !== 'select') return;
     const dimensions = exactShapeDimensions(source);
     if (!hasEditableDimensions(dimensions)) return;
-    const unit = state.units;
+    const unit = state.lastDimensionUnit || state.units;
     shapeEdit = { source, index: state.selected, dimensions, unit, preview: null };
     $('#selectionMore').open = false;
     $('#shapeEditTitle').textContent = `Edit ${source.name || (source.type === 'polygon' ? 'polygon' : source.type)}`;
@@ -1414,7 +1284,6 @@
     if (!shapeEdit) return;
     const changed = editedShape();
     shapeEdit.preview = changed === shapeEdit.source ? null : changed;
-    $('#shapeEditError').textContent = 'Enter a positive size and a valid rotation.';
     $('#shapeEditError').hidden = Boolean(changed);
     $('#applyShapeEdit').disabled = !shapeEdit.preview;
     draw();
@@ -1432,8 +1301,6 @@
       }
     }
     shapeEdit.unit = unit;
-    setMeasurementUnit(unit); scheduleSave();
-    window.getSelection()?.removeAllRanges();
     updateShapeEditPreview();
   }
 
@@ -1442,8 +1309,7 @@
     if (apply && canKeepShapeEdit()) {
       const changed = editedShape();
       if (!changed || changed === shapeEdit.source) return;
-      if (!canReviseLinkedRadius(changed)) { $('#shapeEditError').textContent = 'Unlock the source circle before changing the linked radius.'; $('#shapeEditError').hidden = false; return; }
-      snapshot(); reviseLinkedRadius(changed);
+      snapshot();
       state.shapes[shapeEdit.index] = changed;
       rememberCopySource(changed);
       state.snapTargets = [];
@@ -1457,10 +1323,8 @@
   function transformSelected(mode, degrees) {
     const source = state.shapes[state.selected]; if (!isTransformable(source)) return;
     if (mode === 'rotate' && (!Number.isFinite(degrees) || degrees % 360 === 0)) return;
-    if (mode === 'scale' && !canReviseLinkedRadius(source)) return;
     snapshot(); const center = shapeAnchor(source);
     const transformed = mode === 'scale' ? scaledShape(source, degrees, center) : mode === 'invert' ? invertedShape(source, center) : rotatedShape(source, degrees * Math.PI / 180);
-    if (mode === 'scale') reviseLinkedRadius(transformed);
     state.shapes[state.selected] = transformed; rememberCopySource(transformed);
     state.snapTargets = []; scheduleSave(); draw();
   }
@@ -1490,14 +1354,17 @@
   function stopRepeatMode() {
     if (!state.repeatMode) return;
     if (state.selected < 0) state.selected = state.shapes.indexOf(repeatSource());
-    setTool('select', { redraw: false });
-    state.copyPanelOpen = Boolean(copySource());
-    draw();
+    touchPlacementCandidate = null;
+    state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null; state.snapTargets = []; state.phaseConflict = false; state.tool = 'select'; state.copyPanelOpen = Boolean(copySource());
+    $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === 'select')); $('#copyToolBtn').classList.remove('active');
+    $('#toolBadge').textContent = 'Select'; canvas.style.cursor = 'default'; draw();
   }
   function startRepeatMode(sourceOverride) {
     const source = sourceOverride || copySource(); if (!source) return;
-    setTool('repeat', { redraw: false });
-    state.repeatMode = true; state.repeatSourceId = source.id; state.repeatCount = 0; state.selected = -1;
+    touchPlacementCandidate = null;
+    state.repeatMode = true; state.repeatSourceId = source.id; state.repeatGhost = null; state.repeatCount = 0; state.selected = -1; state.tool = 'repeat'; state.shapeDrag = null; state.draft = null; state.snapTargets = []; state.phaseConflict = false;
+    $$('.tool[data-tool]').forEach(button => button.classList.remove('active'));
+    $('#copyToolBtn').classList.remove('active');
     $('#repeatLabel').textContent = `Repeat ${shapeDescription(source)}`; $('#repeatCount').textContent = '0 placed'; $('#toolBadge').textContent = 'Repeat';
     canvas.style.cursor = 'crosshair'; hideDimensionPopover();
     // Enter repeat with a visible, precision-snapped preview instead of an
@@ -1516,39 +1383,16 @@
   }
   function startCopyPicker() {
     if (!state.shapes.some(isCopyable)) return;
-    setTool('copy-pick', { redraw: false });
-    state.selected = -1; state.copyPanelOpen = false;
-    $('#copyToolBtn').classList.add('active');
-    $('#toolBadge').textContent = 'Choose shape'; canvas.style.cursor = 'pointer'; draw();
+    touchPlacementCandidate = null;
+    state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null; state.repeatCount = 0;
+    state.tool = 'copy-pick'; state.selected = -1; state.copyPickHover = -1; state.copyPanelOpen = false; state.shapeDrag = null; state.draft = null; state.snapTargets = [];
+    $$('.tool[data-tool]').forEach(button => button.classList.remove('active')); $('#copyToolBtn').classList.add('active');
+    $('#toolBadge').textContent = 'Choose shape'; canvas.style.cursor = 'pointer'; hideDimensionPopover(); draw();
   }
-  function snapRepeatedCircle(source, raw) {
-    const anchor = source.c;
-    const rowHeight = source.r * Math.sqrt(3) / 2;
-    const phaseTargets = sacredCircleTargets({ ...source, c: raw }, -1).targets.filter(target => {
-      const row = Math.round((target.y - anchor.y) / rowHeight);
-      const column = Math.round((target.x - anchor.x) / source.r - row / 2);
-      // Use the source circle's lattice, even when the drawing already
-      // contains circles placed off phase.
-      return Math.hypot(
-        target.x - (anchor.x + (column + row / 2) * source.r),
-        target.y - (anchor.y + row * rowHeight)
-      ) < 1e-7 * source.r;
-    });
-    const best = bestAnchorMatch([raw], phaseTargets, 20 / state.zoom, .25 / state.zoom);
-    const target = best?.target || snapToGrid(raw);
-    const shape = translatedShape(source, target.x - anchor.x, target.y - anchor.y);
-    shape.c = { x: target.x, y: target.y };
-    const matches = best || target.snapped ? [{ x: target.x, y: target.y, kind: target.kind || target.snapKind, snapped: true }] : [];
-    return { shape, matches };
-  }
-  let repeatAim;
   function updateRepeatGhost(raw) {
-    repeatAim = raw;
     const source = repeatSource(); if (!source) { stopRepeatMode(); return; }
     const anchor = shapeAnchor(source);
-    const result = state.snap && source.type === 'circle' && source.r > 0
-      ? snapRepeatedCircle(source, raw)
-      : snapTranslatedShape(source, raw.x - anchor.x, raw.y - anchor.y, -1);
+    const result = snapTranslatedShape(source, raw.x - anchor.x, raw.y - anchor.y, -1);
     state.repeatGhost = result.shape; state.snapTargets = result.matches; state.phaseConflict = Boolean(result.phaseConflict);
   }
   function placeRepeatCopy() {
@@ -1562,6 +1406,7 @@
     snapshot(); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
     if (duplicate.type === 'circle') duplicate.centerMark = true;
     state.shapes.push(duplicate); state.selected = state.shapes.length - 1; rememberCopySource(duplicate); state.repeatCount++;
+    if (firstDrawing?.step === 'copy' && state.repeatSourceId === firstDrawing.circleId) setFirstDrawingStep('export');
     state.repeatGhost = null; state.snapTargets = [];
     $('#repeatCount').textContent = `${state.repeatCount} placed`; scheduleSave(); draw();
   }
@@ -1582,7 +1427,7 @@
     scheduleSave(); draw();
   }
 
-  function historyState() { return { shapes: state.shapes, links: state.links, layers: state.layers, activeLayerId: state.activeLayerId }; }
+  function historyState() { return { shapes: state.shapes, layers: state.layers, activeLayerId: state.activeLayerId }; }
   function restoreHistory(raw) {
     const data = JSON.parse(raw);
     if (Array.isArray(data)) state.shapes = data.map(ensureShapeId);
@@ -1591,45 +1436,31 @@
       state.activeLayerId = data.activeLayerId && state.layers.some(layer => layer.id === data.activeLayerId) ? data.activeLayerId : state.layers[0].id;
       state.shapes = Array.isArray(data.shapes) ? data.shapes.map(shape => ensureShapeId({ ...shape, layerId: shape.layerId || state.layers[0].id })) : [];
     }
-    state.links = parseGeometryLinks(data.links);
   }
   function snapshot() { state.undo.push(JSON.stringify(historyState())); if (state.undo.length > 50) state.undo.shift(); state.redo = []; }
   function commit(shape) {
-    if (!validatePracticeShape(shape)) return;
     snapshot(); shape.layerId = state.activeLayerId; ensureShapeId(shape); state.shapes.push(shape); state.selected = state.shapes.length - 1; state.multiSelected = []; state.draft = null;
     rememberCopySource(shape);
+    if (shape.type === 'circle' && firstDrawing?.step === 'circle') {
+      firstDrawing.circleId = shape.id;
+      setFirstDrawingStep('copy');
+    }
     state.copyPanelOpen = true;
     if (shape.type !== 'measure') rememberShape(shape);
-    hideDimensionPopover(); scheduleSave();
-    if (finishPracticeStep()) return;
+    hideDimensionPopover(); scheduleSave(); notifyLearningAction('shape', shape.type === 'polygon' && shape.sides === 3 ? 'triangle' : shape.type);
     if (shape.type === 'measure' || shape.type === 'line') draw(); else startRepeatMode(shape);
   }
-  function refreshAfterHistory() {
-    const placement = ['repeat', 'paste', 'copy-pick'].includes(state.tool);
-    setTool(currentPracticeStep()?.type || (placement ? 'select' : state.tool), { redraw: false });
-    state.selected = -1; state.copyPanelOpen = false;
-    renderLayers();
-    if (practiceSession) renderLessonCoach();
-    scheduleSave(); draw();
-  }
-  function undo() {
-    if (!state.undo.length) return;
-    state.redo.push(JSON.stringify(historyState())); restoreHistory(state.undo.pop()); refreshAfterHistory();
-  }
-  function redo() {
-    if (!state.redo.length) return;
-    state.undo.push(JSON.stringify(historyState())); restoreHistory(state.redo.pop()); refreshAfterHistory();
-  }
+  function undo() { if (!state.undo.length) return; state.redo.push(JSON.stringify(historyState())); restoreHistory(state.undo.pop()); state.selected = -1; state.multiSelected = []; renderLayers(); scheduleSave(); draw(); }
+  function redo() { if (!state.redo.length) return; state.undo.push(JSON.stringify(historyState())); restoreHistory(state.redo.pop()); state.selected = -1; state.multiSelected = []; renderLayers(); scheduleSave(); draw(); }
   function savedState() {
     return {
-      shapes: state.shapes, links: state.links, layers: state.layers, activeLayerId: state.activeLayerId,
-      grid: state.grid, gridSnap: state.gridSnap, gridType: state.gridType, gridValue: state.gridValue, gridUnit: state.gridUnit,
-      lineSnapMode: state.lineSnapMode, sides: state.sides, units: state.units, dimensionMemory: state.dimensionMemory, recentShapes: state.recentShapes, lassoGroups: state.lassoGroups,
-      lastDimensionMode: state.lastDimensionMode, lastDimensionUnit: state.units, measurementUnit: state.units,
+      shapes: state.shapes, layers: state.layers, activeLayerId: state.activeLayerId,
+      gridType: state.gridType, gridValue: state.gridValue, gridUnit: state.gridUnit,
+      units: state.units, dimensionMemory: state.dimensionMemory, recentShapes: state.recentShapes, lassoGroups: state.lassoGroups,
+      lastDimensionMode: state.lastDimensionMode, lastDimensionUnit: state.lastDimensionUnit,
       lastCopyId: state.lastCopyId, canvasPreset: state.canvasPreset, canvasWidth: state.canvasWidth,
       canvasHeight: state.canvasHeight, canvasUnit: state.canvasUnit, ruler: state.ruler,
       starterSize: state.starterSize, starterUnit: state.starterUnit, stroke: state.stroke, strokeWidth: state.strokeWidth, fillOpacity: state.fillOpacity,
-      recentFillColors: state.recentFillColors,
       view: { pan: state.pan, zoom: state.zoom }
     };
   }
@@ -1644,23 +1475,12 @@
   }
   function persistState() {
     clearTimeout(saveTimer);
-    updateLinkedGeometry();
-    const next = JSON.stringify(savedState()), sequence = ++projectSaveSequence;
-    let mirrored = false;
     try {
-      const previous = localStorage.getItem(STORAGE_KEY);
-      if (!practiceSession && previous && previous !== next && Date.now() - lastRecoveryAt > 60000) {
-        archiveRecoverySnapshot(previous); lastRecoveryAt = Date.now();
-      }
-      localStorage.setItem(STORAGE_KEY, next); mirrored = true; mirrorSavedAt = Date.now();
-    } catch (error) { console.warn('Could not update the browser recovery copy', error); }
-    indexActiveProject();
-    saveGalleryProject(false, next).then(() => {
-      if (sequence === projectSaveSequence) $('#saveState').lastChild.textContent = ' Saved locally';
-    }).catch(error => {
-      console.warn('Could not save this project', error);
-      if (sequence === projectSaveSequence) $('#saveState').lastChild.textContent = mirrored ? ' Recovery copy saved · gallery unavailable' : ' Storage unavailable · export a copy';
-    });
+      const next = JSON.stringify(savedState()), previous = localStorage.getItem(STORAGE_KEY);
+      if (previous && previous !== next && Date.now() - lastRecoveryAt > 60000) { archiveRecoverySnapshot(previous); lastRecoveryAt = Date.now(); }
+      localStorage.setItem(STORAGE_KEY, next);
+      $('#saveState').lastChild.textContent = ' Saved locally';
+    } catch (error) { console.warn('Could not save drawing', error); $('#saveState').lastChild.textContent = ' Storage full · export a copy'; }
   }
   function scheduleSave() {
     $('#saveState').lastChild.textContent = ' Saving…'; clearTimeout(saveTimer);
@@ -1671,43 +1491,29 @@
       if (data.layers?.length) state.layers = data.layers;
       if (data.activeLayerId && state.layers.some(layer => layer.id === data.activeLayerId)) state.activeLayerId = data.activeLayerId;
       if (data.shapes) state.shapes = data.shapes.map(shape => ensureShapeId({ ...shape, layerId: shape.layerId || state.layers[0].id }));
-      state.links = parseGeometryLinks(data.links);
-      if (['square', 'iso', 'dot'].includes(data.gridType)) state.gridType = data.gridType;
-      state.lineSnapMode = ['vertices', 'grid', 'off'].includes(data.lineSnapMode) ? data.lineSnapMode : 'vertices';
-      state.sides = Number.isInteger(data.sides) && data.sides >= 3 && data.sides <= 24 ? data.sides : 6;
-      state.gridValue = positiveNumber(data.gridValue, positiveNumber(data.gridSize, 1));
-      state.gridUnit = data.gridValue ? safeUnit(data.gridUnit) : data.gridSize ? 'units' : 'in';
-      state.units = safeUnit(data.measurementUnit, safeUnit(data.lastDimensionUnit, safeUnit(data.units, state.units)));
+      if (data.gridType) state.gridType = data.gridType;
+      if (data.gridValue) state.gridValue = data.gridValue; else if (data.gridSize) state.gridValue = data.gridSize;
+      if (data.gridUnit) state.gridUnit = safeUnit(data.gridUnit);
+      if (data.units) state.units = safeUnit(data.units);
       if (data.dimensionMemory) state.dimensionMemory = data.dimensionMemory;
       if (Array.isArray(data.recentShapes)) state.recentShapes = data.recentShapes.slice(0, 8);
       if (Array.isArray(data.lassoGroups)) state.lassoGroups = data.lassoGroups;
       if (data.lastDimensionMode) state.lastDimensionMode = { ...state.lastDimensionMode, ...data.lastDimensionMode };
+      if (data.lastDimensionUnit) state.lastDimensionUnit = safeUnit(data.lastDimensionUnit);
       if (data.lastCopyId) state.lastCopyId = data.lastCopyId;
       if (data.canvasPreset) state.canvasPreset = data.canvasPreset;
       if (data.canvasWidth > 0) state.canvasWidth = data.canvasWidth;
       if (data.canvasHeight > 0) state.canvasHeight = data.canvasHeight;
       if (data.canvasUnit) state.canvasUnit = safeUnit(data.canvasUnit, 'in');
-      if (data.ruler) {
-        const savedRuler = data.ruler;
-        const legacyDefault = savedRuler.lengthCustomized === undefined && savedRuler.unit === 'in' && savedRuler.lengthValue === 4;
-        state.ruler = {
-          ...state.ruler, ...savedRuler,
-          c: { ...state.ruler.c, ...(savedRuler.c || {}) },
-          lengthValue: legacyDefault ? 12 : savedRuler.lengthValue,
-          lengthCustomized: savedRuler.lengthCustomized === true,
-          visible: false
-        };
-      }
+      if (data.ruler) state.ruler = { ...state.ruler, ...data.ruler, c: { ...state.ruler.c, ...(data.ruler.c || {}) }, visible: false };
       if (data.starterSize > 0) state.starterSize = data.starterSize;
       if (data.starterUnit) state.starterUnit = safeUnit(data.starterUnit, 'in');
       if (/^#[0-9a-f]{6}$/i.test(data.stroke || '')) state.stroke = data.stroke;
       if (data.strokeWidth > 0) state.strokeWidth = Math.min(12, data.strokeWidth);
-      state.recentFillColors = Array.isArray(data.recentFillColors) ? data.recentFillColors.filter(color => /^#[0-9a-f]{6}$/i.test(color)).slice(0, 8) : [];
       if (data.fillOpacity > 0) state.fillOpacity = Math.min(1, data.fillOpacity);
       if (restoreView && data.view?.pan && Number.isFinite(data.view.pan.x) && Number.isFinite(data.view.pan.y)) state.pan = { x: data.view.pan.x, y: data.view.pan.y };
       if (restoreView && Number.isFinite(data.view?.zoom)) state.zoom = clampZoom(data.view.zoom);
-      state.grid = data.grid !== false; state.gridSnap = data.gridSnap === true;
-      state.snap = true; syncRulerLength();
+      state.grid = true; state.snap = true; syncRulerLength();
       if (!state.lastCopyId && state.shapes.length) rememberCopySource(state.shapes.at(-1));
       return true;
   }
@@ -1719,7 +1525,7 @@
   }
   function shapeDescription(shape) {
     if (shape.recallLabel) return shape.recallLabel;
-    const unit = state.units;
+    const unit = state.lastDimensionUnit || state.units;
     const value = number => Number(fromWorldUnits(number, unit).toFixed(3));
     if (shape.type === 'circle') return `Circle · Ø ${value(shape.r * 2)} ${unit}`;
     if (shape.type === 'line') return `Line · ${value(dist(shape.a, shape.b))} ${unit}`;
@@ -1888,29 +1694,20 @@
     scheduleSave(); draw();
   }
 
-  function addLayer(name, { redraw = true } = {}) {
+  function addLayer(name) {
     const id = `layer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     state.layers.push({ id, name: name || `Geometry ${state.layers.length + 1}`, visible: true, locked: false }); state.activeLayerId = id;
-    if (redraw) { renderLayers(); scheduleSave(); draw(); }
-    return state.layers.at(-1);
+    renderLayers(); scheduleSave(); draw(); return state.layers.at(-1);
   }
   function ensureWritableLayer() { return activeLayer()?.locked ? addLayer() : activeLayer(); }
   function renderLayers() {
-    const list = $('#layerList');
-    list.innerHTML = state.layers.map(layer => `
+    $('#layerList').innerHTML = state.layers.map(layer => `
       <div class="layer-row ${layer.id === state.activeLayerId ? 'active' : ''}" data-layer-id="${layer.id}">
         <button class="visibility ${layer.visible ? 'on' : ''}" data-action="visibility" aria-label="${layer.visible ? 'Hide' : 'Show'} ${layer.name}">${layer.visible ? '◉' : '○'}</button>
         <button class="lock ${layer.locked ? 'locked' : ''}" data-action="lock" aria-label="${layer.locked ? 'Unlock' : 'Lock'} ${layer.name}">${layer.locked ? '◆' : '◇'}</button>
         <input value="${escapeHTML(layer.name)}" aria-label="Layer name" />
         <button class="remove-layer" data-action="remove" aria-label="Remove ${layer.name}">×</button>
       </div>`).join('');
-    const activeRow = list.querySelector('.active');
-    if (activeRow && list.scrollHeight > list.clientHeight) {
-      const viewport = list.getBoundingClientRect();
-      const row = activeRow.getBoundingClientRect();
-      if (row.top < viewport.top) list.scrollTop += row.top - viewport.top;
-      else if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom;
-    }
   }
 
   function showDimensionPopover(isTouch) {
@@ -1927,7 +1724,7 @@
     const defaultMode = state.tool === 'line' ? 'length' : isRectangle ? 'size' : isTriangle ? 'angles' : 'radius';
     const rememberedMode = state.lastDimensionMode[state.tool];
     mode.value = [...mode.options].some(option => option.value === rememberedMode) ? rememberedMode : defaultMode;
-    $('#dimensionUnit').value = state.units;
+    $('#dimensionUnit').value = state.lastDimensionUnit || state.units;
     const memoryKey = `${state.tool}:${mode.value}:${$('#dimensionUnit').value}`;
     $('#dimensionValue').value = state.dimensionMemory[memoryKey] ?? Number(fromWorldUnits(state.gridSize, $('#dimensionUnit').value).toFixed(3));
     $('#dimensionValue2').hidden = !(isRectangle || isTriangle);
@@ -1962,7 +1759,7 @@
     const unit = $('#dimensionUnit').value;
     const value = Number($('#dimensionValue').value);
     state.lastDimensionMode[state.tool] = mode;
-    if (unit !== state.units) setMeasurementUnit(unit);
+    state.lastDimensionUnit = unit;
     if (value > 0) state.dimensionMemory[`${state.tool}:${mode}:${unit}`] = value;
     if (state.tool === 'rectangle' && Number($('#dimensionValue2').value) > 0) state.dimensionMemory[`${state.tool}:height:${unit}`] = Number($('#dimensionValue2').value);
     if (state.tool === 'triangle') {
@@ -1986,8 +1783,6 @@
     commit({ type: 'circle', c: state.draft.a, r: radius, color: state.stroke, width: state.strokeWidth });
   }
   function circleTouchPoint(raw) {
-    const guided = practiceAim(raw);
-    if (guided) return guided;
     const anchor = state.draft?.a;
     if (!state.snap) return raw;
     const point = snapToGeometryAnchor(raw, -1, 10) || snapToGrid(raw);
@@ -2020,25 +1815,20 @@
     }
   }
 
-  function setTool(tool, { redraw = true } = {}) {
+  function setTool(tool) {
     linePointer = null;
-    pasteAim = null;
-    touchDraftStarted = false;
     shapeRotation = null;
     touchPlacementCandidate = null;
-    state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null; state.phaseConflict = false;
-    state.tool = tool; state.draft = null; state.shapeDrag = null; state.multiDrag = null; state.snapTargets = []; state.eraseHover = -1; state.segmentEraseHover = null; state.copyPickHover = -1; state.lassoStart = null; state.lassoCurrent = null; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.pasteShapes = []; state.pastePattern = null; state.multiSelected = []; hideDimensionPopover();
+    state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null;
+    state.tool = tool; state.draft = null; state.shapeDrag = null; state.multiDrag = null; state.snapTargets = []; state.eraseHover = -1; state.segmentEraseHover = null; state.copyPickHover = -1; state.lassoStart = null; state.lassoCurrent = null; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.pasteSingle = false; state.pasteLabel = ''; state.multiSelected = []; hideDimensionPopover();
     $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === tool));
     $('#copyToolBtn').classList.remove('active');
-    $('#polygonPicker').open = tool === 'polygon';
     $('#toolBadge').textContent = tool[0].toUpperCase() + tool.slice(1); $('#sidesField').classList.toggle('visible', tool === 'polygon');
     $('#revealOptions').hidden = tool !== 'reveal';
     if (tool === 'reveal') setRevealStatus('Choose a color, then tap inside any fully enclosed petal, lens, or geometric region.');
-    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
-    if (redraw) draw();
+    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair'; draw();
   }
   function pointerDown(event) {
-    if (projectBusy) return;
     if (shapeEdit && !state.spaceDown) closeShapeEdit();
     canvas.setPointerCapture(event.pointerId); const raw = screenToWorld(event.clientX, event.clientY);
     if (!state.repeatMode && state.tool !== 'paste') state.snapTargets = [];
@@ -2064,21 +1854,8 @@
       else createRevealFill(event.clientX, event.clientY);
       return;
     }
-    if (state.repeatMode) {
-      updateRepeatGhost(raw);
-      if (event.pointerType === 'touch') touchPlacementCandidate = { pointerId: event.pointerId, mode: 'repeat', startX: event.clientX, startY: event.clientY, moved: false };
-      else placeRepeatCopy();
-      return;
-    }
-    if (state.tool === 'paste') {
-      if (event.pointerType === 'touch') {
-        updatePasteGhost(raw);
-        touchPlacementCandidate = { pointerId: event.pointerId, mode: 'paste', startX: event.clientX, startY: event.clientY, moved: false };
-      } else placeClipboard(raw);
-      return;
-    }
     const rulerHit = hitRuler(raw);
-    if (rulerHit && (!['line', 'measure'].includes(state.tool) || rulerHit === 'rotate')) {
+    if (rulerHit && (state.tool !== 'line' || rulerHit === 'rotate')) {
       state.rulerDrag = { mode: rulerHit, start: raw, c: { ...state.ruler.c }, startAngle: state.ruler.angle, pointerAngle: Math.atan2(raw.y - state.ruler.c.y, raw.x - state.ruler.c.x) };
       canvas.style.cursor = 'grabbing'; return;
     }
@@ -2089,15 +1866,23 @@
         angle: pointerAngle(raw, center), moved: false };
       state.shapeDrag = null; state.snapTargets = []; canvas.style.cursor = 'grabbing'; return;
     }
+    if (state.repeatMode) {
+      updateRepeatGhost(raw);
+      if (event.pointerType === 'touch') touchPlacementCandidate = { pointerId: event.pointerId, mode: 'repeat', startX: event.clientX, startY: event.clientY, moved: false };
+      else placeRepeatCopy();
+      return;
+    }
+    if (state.tool === 'paste') {
+      updatePasteGhost(raw);
+      if (event.pointerType === 'touch') touchPlacementCandidate = { pointerId: event.pointerId, mode: 'paste', startX: event.clientX, startY: event.clientY, moved: false };
+      else placeClipboard(raw);
+      return;
+    }
     if (state.tool === 'lasso') {
-      const indices = state.multiSelected.filter(index => isCopyable(state.shapes[index]));
-      const bounds = selectionBounds(indices);
-      if (bounds && raw.x >= bounds.left && raw.x <= bounds.right && raw.y >= bounds.top && raw.y <= bounds.bottom) {
-        state.multiDrag = { start: raw, origins: new Map(indices.map(index => [index, JSON.parse(JSON.stringify(state.shapes[index]))])), moved: false };
-        canvas.style.cursor = 'move';
-      } else {
-        state.selected = -1; state.multiSelected = []; state.lassoStart = raw; state.lassoCurrent = raw;
-      }
+      const target = hitTest(raw);
+      if (target >= 0 && state.multiSelected.includes(target)) {
+        state.multiDrag = { start: raw, origins: new Map(state.multiSelected.map(index => [index, JSON.parse(JSON.stringify(state.shapes[index]))])), moved: false }; canvas.style.cursor = 'move';
+      } else { state.selected = -1; state.multiSelected = []; state.lassoStart = raw; state.lassoCurrent = raw; }
       draw(); return;
     }
     if (state.tool === 'copy-pick') {
@@ -2133,7 +1918,7 @@
     if (starting) {
       touchDraftStarted = isTouch;
       state.draft = { a: { x: state.hover.x, y: state.hover.y } };
-      if (!practiceSession?.guides || currentPracticeStep()?.type !== state.tool) showDimensionPopover(isTouch);
+      showDimensionPopover(isTouch);
     }
     if (isTouch && state.tool === 'circle') {
       touchPlacementCandidate = { pointerId: event.pointerId, mode: 'circle', startX: event.clientX, startY: event.clientY, starting, draft: state.draft, moved: false };
@@ -2151,7 +1936,7 @@
     if (state.tool === 'polygon') commit({ type: 'polygon', c: a, r: dist(a, b), angle: Math.atan2(b.y - a.y, b.x - a.x), sides: state.sides, color: state.stroke, width: state.strokeWidth });
     if (state.tool === 'triangle' || state.tool === 'square') commit({ type: 'polygon', name: state.tool === 'triangle' ? 'Triangle' : 'Square', c: a, r: dist(a, b), angle: Math.atan2(b.y - a.y, b.x - a.x), sides: state.tool === 'triangle' ? 3 : 4, color: state.stroke, width: state.strokeWidth });
     if (state.tool === 'rectangle') commit({ type: 'rectangle', name: 'Rectangle', a, b, color: state.stroke, width: state.strokeWidth });
-    if (state.tool === 'measure') commit({ type: 'measure', a, b, color: state.stroke, width: 1 });
+    if (state.tool === 'measure') { commit({ type: 'measure', a, b, color: state.stroke, width: 1 }); updateMeasurement(a, b); }
   }
   function pointerMove(event) {
     if (event.pointerType === 'touch' && touchPointers.has(event.pointerId)) {
@@ -2197,22 +1982,19 @@
       const raw = screenToWorld(event.clientX, event.clientY);
       if (state.rulerDrag.mode === 'move') {
         state.ruler.c = { x: state.rulerDrag.c.x + raw.x - state.rulerDrag.start.x, y: state.rulerDrag.c.y + raw.y - state.rulerDrag.start.y };
-        snapRulerPosition();
+        state.snapTargets = [];
       } else {
         if (dist(raw, state.ruler.c) < 8 / state.zoom) return;
         let angle = state.rulerDrag.startAngle + dragAngle(raw, state.ruler.c, state.rulerDrag.pointerAngle, 0);
         if (event.shiftKey) angle = Math.round(angle / (Math.PI / 12)) * Math.PI / 12;
-        const lock = event.shiftKey ? null : rulerAngleLock(angle);
-        if (lock) angle = lock.angle;
-        state.ruler.angle = Math.atan2(Math.sin(angle), Math.cos(angle));
-        state.snapTargets = lock ? lock.points.map(point => ({ ...point, snapped: true, kind: 'edge angle' })) : [];
+        state.ruler.angle = Math.atan2(Math.sin(angle), Math.cos(angle)); state.snapTargets = [];
         updateRulerUI();
       }
       draw(); return;
     }
     if (state.repeatMode) {
       const raw = screenToWorld(event.clientX, event.clientY); state.hover = raw; updateRepeatGhost(raw);
-      $('#coordinatePill').innerHTML = `X ${clean(raw.x).toFixed(1)} &nbsp; Y ${clean(raw.y).toFixed(1)}${state.phaseConflict ? ' &nbsp; · phase conflict' : state.snapTargets.length ? ` &nbsp; · ${snapLabel(state.snapTargets[0])}` : ''}`;
+      $('#coordinatePill').innerHTML = `X ${clean(raw.x).toFixed(1)} &nbsp; Y ${clean(raw.y).toFixed(1)}${state.phaseConflict ? ' &nbsp; · phase conflict' : state.snapTargets.length ? ' &nbsp; · exact sacred lock' : ''}`;
       draw(); return;
     }
     if (state.tool === 'paste') {
@@ -2260,7 +2042,7 @@
     if (state.tool === 'eraser') $('#coordinatePill').textContent = state.eraseHover >= 0 ? `Crosshair · erase ${shapeDescription(state.shapes[state.eraseHover])}` : 'Crosshair · choose a shape';
     else if (state.tool === 'segment-eraser') $('#coordinatePill').textContent = state.segmentEraseHover ? 'Crosshair · erase highlighted segment' : 'Crosshair · choose a segment';
     else $('#coordinatePill').innerHTML = `X ${clean(state.hover.x).toFixed(1)} &nbsp; Y ${clean(state.hover.y).toFixed(1)}${state.hover.snapped ? ` &nbsp; · ${state.hover.snapKind}` : ''}`;
-    draw();
+    if (state.draft && state.tool === 'measure') updateMeasurement(state.draft.a, state.hover); draw();
   }
   function pointerUp(event) {
     if (event?.pointerType === 'touch') {
@@ -2289,11 +2071,11 @@
               }
             }
           }
-        } else if (event.type !== 'pointercancel') {
+        } else if (event.type !== 'pointercancel' && !candidate.moved) {
           const raw = screenToWorld(event.clientX, event.clientY);
-          if (candidate.mode === 'paste') placeClipboard(raw);
-          else if (!candidate.moved && candidate.mode === 'repeat') { updateRepeatGhost(raw); placeRepeatCopy(); }
-          else if (!candidate.moved && candidate.mode === 'reveal') createRevealFill(event.clientX, event.clientY);
+          if (candidate.mode === 'repeat') { updateRepeatGhost(raw); placeRepeatCopy(); }
+          else if (candidate.mode === 'reveal') createRevealFill(event.clientX, event.clientY);
+          else { updatePasteGhost(raw); placeClipboard(raw); }
         }
         touchDraftStarted = false; draw(); return;
       }
@@ -2315,6 +2097,7 @@
       const left = Math.min(state.lassoStart.x, state.lassoCurrent.x), right = Math.max(state.lassoStart.x, state.lassoCurrent.x), top = Math.min(state.lassoStart.y, state.lassoCurrent.y), bottom = Math.max(state.lassoStart.y, state.lassoCurrent.y);
       state.multiSelected = state.shapes.map((shape, index) => ({ index, center: boundsCenter(shapeBounds(shape)), shape })).filter(item => isCopyable(item.shape) && item.center.x >= left && item.center.x <= right && item.center.y >= top && item.center.y <= bottom).map(item => item.index);
       state.lassoStart = null; state.lassoCurrent = null; state.copyPanelOpen = false; draw();
+      if (state.multiSelected.length) notifyLearningAction('tool', 'lasso');
     }
     if (state.shapeDrag) {
       if (state.shapeDrag.moved) scheduleSave();
@@ -2373,7 +2156,6 @@
     if (preset === 'letter') { state.canvasWidth = 8.5; state.canvasHeight = 11; state.canvasUnit = 'in'; }
     if (preset === 'a4') { state.canvasWidth = 210; state.canvasHeight = 297; state.canvasUnit = 'mm'; }
     if (preset === 'square') { state.canvasWidth = 12; state.canvasHeight = 12; state.canvasUnit = 'in'; }
-    if (['letter', 'a4', 'square'].includes(preset)) setMeasurementUnit(state.canvasUnit);
     updateCanvasControls(); scheduleSave(); draw();
   }
   function fitCanvas() {
@@ -2400,36 +2182,11 @@
     state.pan = { x: -center.x * state.zoom, y: -center.y * state.zoom };
     zoomTarget = state.zoom; updateZoom(); scheduleSave(); draw();
   }
-  function formatDistance(value) {
-    const converted = fromWorldUnits(value, state.units);
-    return `${converted.toFixed(converted < 10 ? 2 : 1)} ${state.units}`;
-  }
-  function refreshMeasurementReadout() {
-    const pair = state.tool === 'measure' && state.draft
-      ? { a: state.draft.a, b: state.hover }
-      : state.shapes.findLast(shape => shape.type === 'measure' && shapeIsVisible(shape));
-    const distance = pair ? formatDistance(dist(pair.a, pair.b)) : '—';
-    let detail = 'Place two points to measure';
-    if (pair) {
-      const dx = fromWorldUnits(Math.abs(pair.b.x - pair.a.x), state.units), dy = fromWorldUnits(Math.abs(pair.b.y - pair.a.y), state.units);
-      const angle = Math.round(Math.atan2(pair.b.y - pair.a.y, pair.b.x - pair.a.x) * 180 / Math.PI);
-      detail = `ΔX ${dx.toFixed(dx < 10 ? 2 : 1)} · ΔY ${dy.toFixed(dy < 10 ? 2 : 1)} ${state.units} · ${angle}°`;
-    }
-    for (const [id, value] of [['#measureValue', distance], ['#activeMeasureValue', distance], ['#measureDetail', detail], ['#activeMeasureDetail', detail]]) {
-      const field = $(id);
-      if (field.textContent !== value) field.textContent = value;
-    }
-  }
-  function setMeasurementUnit(value) {
-    const unit = safeUnit(value, state.units);
-    state.units = unit;
-    $('#measureUnit').value = unit;
-    if (state.ruler.unit !== unit) {
-      state.ruler.lengthValue = fromWorldUnits(state.ruler.length, unit);
-      state.ruler.unit = unit;
-    }
-    updateRulerUI();
-    refreshMeasurementReadout();
+  function formatDistance(value) { const converted = fromWorldUnits(value, state.units); return `${converted.toFixed(converted < 10 ? 2 : 1)} ${state.units}`; }
+  function updateMeasurement(a, b) {
+    $('#measureValue').textContent = formatDistance(dist(a, b));
+    const dx = fromWorldUnits(Math.abs(b.x - a.x), state.units), dy = fromWorldUnits(Math.abs(b.y - a.y), state.units);
+    $('#measureDetail').textContent = `ΔX ${dx.toFixed(dx < 10 ? 2 : 1)} · ΔY ${dy.toFixed(dy < 10 ? 2 : 1)} ${state.units} · ${Math.round(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI)}°`;
   }
 
   function readFileAsDataURL(file) {
@@ -2452,29 +2209,6 @@
     const radius = Math.hypot(a.x - x, a.y - y);
     return Number.isFinite(radius) ? { x, y, radius } : null;
   }
-  function refineTraceCircle(seed, points) {
-    let circle = seed;
-    // Refit the radial residuals of both ink edges around the same center.
-    for (let pass = 0; pass < 4; pass++) {
-      let xx = 0, xy = 0, yy = 0, x = 0, y = 0, dx = 0, dy = 0, dr = 0, n = 0;
-      for (const point of points) {
-        const a = point.x - circle.x, b = point.y - circle.y, distance = Math.hypot(a, b);
-        if (!distance) continue;
-        const u = a / distance, v = b / distance, residual = distance - circle.radius;
-        xx += u * u; xy += u * v; yy += v * v;
-        x += u; y += v; dx += u * residual; dy += v * residual; dr += residual; n++;
-      }
-      if (!n) break;
-      xx -= x * x / n; xy -= x * y / n; yy -= y * y / n;
-      dx -= x * dr / n; dy -= y * dr / n;
-      const determinant = xx * yy - xy * xy;
-      if (determinant < 1e-6) break;
-      const stepX = (dx * yy - dy * xy) / determinant;
-      const stepY = (dy * xx - dx * xy) / determinant;
-      circle = { x: circle.x + stepX, y: circle.y + stepY, radius: circle.radius + (dr - x * stepX - y * stepY) / n };
-    }
-    return circle;
-  }
   function traceCircleDetections(sourcePoints, width, height, mode, random) {
     const settings = {
       precision: { tolerance: 1.75, coverage: .7, support: 32, density: 1.15, limit: 10 },
@@ -2484,7 +2218,7 @@
     let points = [...sourcePoints]; const circles = [], maximumRadius = Math.hypot(width, height) * .62;
     while (circles.length < settings.limit && points.length >= settings.support) {
       let best = null;
-      for (let trial = 0; trial < 520; trial++) {
+      for (let trial = 0; trial < 260; trial++) {
         const a = points[Math.floor(random() * points.length)], b = points[Math.floor(random() * points.length)], c = points[Math.floor(random() * points.length)];
         if (a === b || b === c || a === c) continue;
         const circle = traceCircumcircle(a, b, c);
@@ -2498,14 +2232,9 @@
         if (inliers.length >= minimumSupport && coverage >= settings.coverage && (!best || score > best.score)) best = { ...circle, inliers, coverage, score };
       }
       if (!best) break;
-      const band = Math.max(5.5, settings.tolerance * 2.6);
-      const nearStroke = points.filter(point => Math.abs(Math.hypot(point.x - best.x, point.y - best.y) - best.radius) <= band);
-      const fitted = refineTraceCircle(best, nearStroke);
-      const circle = fitted.radius > 0 && dist(fitted, best) <= band && Math.abs(fitted.radius - best.radius) <= band ? fitted : best;
-      const duplicate = circles.some(other => dist(other, circle) < 7 && Math.abs(other.radius - circle.radius) < 7);
-      if (!duplicate) circles.push({ type: 'circle', x: circle.x, y: circle.y, radius: circle.radius, confidence: Math.min(1, best.coverage * 1.35) });
-      const removed = new Set(best.inliers);
-      points = points.filter((point, index) => !removed.has(index) && Math.abs(Math.hypot(point.x - circle.x, point.y - circle.y) - circle.radius) > band);
+      const duplicate = circles.some(circle => Math.hypot(circle.x - best.x, circle.y - best.y) < 7 && Math.abs(circle.radius - best.radius) < 7);
+      if (!duplicate) circles.push({ type: 'circle', x: best.x, y: best.y, radius: best.radius, confidence: Math.min(1, best.coverage * 1.35) });
+      const removed = new Set(best.inliers); points = points.filter((point, index) => !removed.has(index));
     }
     return circles;
   }
@@ -2549,46 +2278,10 @@
     }
     return lines;
   }
-  function traceRaster(image) {
-    const scale = Math.min(1, 520 / Math.max(image.naturalWidth, image.naturalHeight));
-    const work = document.createElement('canvas');
-    work.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    work.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const context = work.getContext('2d', { willReadFrequently: true });
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, work.width, work.height);
-    context.drawImage(image, 0, 0, work.width, work.height);
-    return work;
-  }
-  function rectifyTrace(source, corners, aspect) {
-    const [a, b, c, d] = corners;
-    const cross = (p, q, r) => (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x);
-    if (corners.some((point, i) => cross(point, corners[(i + 1) % 4], corners[(i + 2) % 4]) < 10)) throw new Error('Mark the corners clockwise, starting at top left.');
-    const dx = b.x - c.x, dy = d.x - c.x, ex = b.y - c.y, ey = d.y - c.y;
-    const sx = a.x - b.x + c.x - d.x, sy = a.y - b.y + c.y - d.y;
-    const determinant = dx * ey - dy * ex;
-    const g = (sx * ey - dy * sy) / determinant, h = (dx * sy - sx * ex) / determinant;
-    const estimatedWidth = Math.max(dist(a, b), dist(c, d)), estimatedHeight = Math.max(dist(a, d), dist(b, c));
-    const ratio = aspect > 0 ? aspect : estimatedWidth / estimatedHeight;
-    const edge = Math.max(16, Math.min(520, Math.max(estimatedWidth, estimatedHeight)));
-    const work = document.createElement('canvas');
-    work.width = Math.max(2, Math.round(edge * Math.min(1, ratio)));
-    work.height = Math.max(2, Math.round(edge * Math.min(1, 1 / ratio)));
-    const context = work.getContext('2d'), output = context.createImageData(work.width, work.height);
-    const pixels = source.getContext('2d').getImageData(0, 0, source.width, source.height).data;
-    for (let y = 0; y < work.height; y++) for (let x = 0; x < work.width; x++) {
-      const u = x / (work.width - 1), v = y / (work.height - 1), denominator = 1 + g * u + h * v;
-      const px = Math.round((a.x + (b.x * (1 + g) - a.x) * u + (d.x * (1 + h) - a.x) * v) / denominator);
-      const py = Math.round((a.y + (b.y * (1 + g) - a.y) * u + (d.y * (1 + h) - a.y) * v) / denominator);
-      const index = (y * work.width + x) * 4;
-      const input = (Math.max(0, Math.min(source.height - 1, py)) * source.width + Math.max(0, Math.min(source.width - 1, px))) * 4;
-      output.data.set(pixels.subarray(input, input + 4), index);
-    }
-    context.putImageData(output, 0, 0);
-    return work;
-  }
-  function buildTraceEdges(work, sensitivity, mode) {
-    const context = work.getContext('2d', { willReadFrequently: true });
+  function buildTraceEdges(image, sensitivity, mode) {
+    const maximumEdge = 520, scale = Math.min(1, maximumEdge / Math.max(image.naturalWidth, image.naturalHeight));
+    const work = document.createElement('canvas'); work.width = Math.max(1, Math.round(image.naturalWidth * scale)); work.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = work.getContext('2d', { willReadFrequently: true }); context.fillStyle = '#fff'; context.fillRect(0, 0, work.width, work.height); context.drawImage(image, 0, 0, work.width, work.height);
     const pixels = context.getImageData(0, 0, work.width, work.height).data, grey = new Float32Array(work.width * work.height);
     for (let index = 0; index < grey.length; index++) grey[index] = pixels[index * 4] * .299 + pixels[index * 4 + 1] * .587 + pixels[index * 4 + 2] * .114;
     const modeShift = mode === 'precision' ? 12 : mode === 'faithful' ? -10 : 0, threshold = Math.max(36, 205 - sensitivity * 1.85 + modeShift), points = [];
@@ -2609,97 +2302,25 @@
     context.fillStyle = '#09070d'; context.fillRect(0, 0, preview.width, preview.height); context.globalAlpha = .34; context.drawImage(source, 0, 0); context.globalAlpha = 1;
     context.lineCap = 'round'; context.lineJoin = 'round';
     detections.forEach(detection => {
-      context.globalAlpha = detection.excluded ? .28 : 1;
       context.strokeStyle = detection.type === 'circle' ? '#9fffd7' : '#f6d58a'; context.lineWidth = Math.max(1.4, preview.width / 420); context.shadowColor = context.strokeStyle; context.shadowBlur = 7;
       context.beginPath();
       if (detection.type === 'circle') context.arc(detection.x, detection.y, detection.radius, 0, Math.PI * 2);
-      else if (detection.type === 'line') { context.moveTo(detection.a.x, detection.a.y); context.lineTo(detection.b.x, detection.b.y); }
-      else {
-        detection.points.forEach(({ x, y }, index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
-        context.closePath();
-      }
+      else { context.moveTo(detection.a.x, detection.a.y); context.lineTo(detection.b.x, detection.b.y); }
       context.stroke(); context.shadowBlur = 0;
       if (detection.type === 'circle') {
         context.strokeStyle = 'rgba(159,255,215,.72)'; context.lineWidth = 1; const arm = Math.max(3, preview.width / 140);
         context.beginPath(); context.moveTo(detection.x - arm, detection.y); context.lineTo(detection.x + arm, detection.y); context.moveTo(detection.x, detection.y - arm); context.lineTo(detection.x, detection.y + arm); context.stroke();
       }
     });
-    context.globalAlpha = 1;
-  }
-  function reviewedTrace() {
-    const detections = traceSession.detections.flatMap((shape, index) => traceSession.excluded.has(index) ? [] : [{ ...shape, index }]);
-    if (!$('#traceEqualRadii').checked) return detections;
-    const circles = detections.filter(shape => shape.type === 'circle').sort((a, b) => a.radius - b.radius);
-    const groups = [];
-    for (const circle of circles) {
-      const group = groups.at(-1);
-      if (group && circle.radius <= group[0].radius * 1.05) group.push(circle);
-      else groups.push([circle]);
-    }
-    const radii = new Map();
-    for (const group of groups) {
-      const radius = group.reduce((sum, circle) => sum + circle.radius, 0) / group.length;
-      group.forEach(circle => radii.set(circle, radius));
-    }
-    return detections.map(shape => radii.has(shape) ? { ...shape, radius: radii.get(shape) } : shape);
-  }
-  function refreshTracePreview() {
-    if (!traceSession.previewImage) return;
-    const source = traceSession.pick === 'corners' ? traceSession.original : traceSession.previewImage;
-    const detections = reviewedTrace();
-    const excluded = traceSession.detections.flatMap((shape, index) => traceSession.excluded.has(index) ? [{ ...shape, excluded: true }] : []);
-    drawTracePreview(source, traceSession.pick === 'corners' ? [] : [...excluded, ...detections]);
-    const context = $('#tracePreview').getContext('2d');
-    const marks = traceSession.pick === 'corners' ? traceSession.corners : traceSession.pick === 'scale' || !traceSession.pick ? traceSession.calibration : traceSession.manualMarks;
-    $('#traceFinishOutline').hidden = traceSession.pick !== 'outline';
-    $('#traceFinishOutline').disabled = traceSession.manualMarks.length < 3;
-    $('#traceCancelMarks').hidden = !['circle', 'line', 'outline'].includes(traceSession.pick);
-    marks.forEach((point, index) => {
-      context.fillStyle = '#9fffd7';
-      context.font = 'bold 14px sans-serif';
-      context.fillText(String(index + 1), point.x + 5, point.y - 5);
-      context.beginPath(); context.arc(point.x, point.y, 3, 0, Math.PI * 2); context.fill();
-    });
-    if (traceSession.detections.length) {
-      const count = traceSession.detections.length;
-      $('#traceSummary').textContent = `${detections.length} of ${count} shapes selected. Tap an outline to include or exclude it.`;
-    }
-    $('#traceAcceptBtn').disabled = !detections.length || Boolean(traceSession.pick) || $('#traceAnalyzeBtn').disabled;
-  }
-  function renderTraceReview() {
-    const detections = traceSession.detections;
-    $('#traceReview').replaceChildren(...detections.map((shape, index) => {
-      const label = document.createElement('label'), checkbox = document.createElement('input');
-      checkbox.type = 'checkbox'; checkbox.checked = !traceSession.excluded.has(index);
-      checkbox.onchange = () => {
-        if (checkbox.checked) traceSession.excluded.delete(index);
-        else traceSession.excluded.add(index);
-        refreshTracePreview();
-      };
-      label.append(checkbox, `${shape.type === 'circle' ? 'Circle' : shape.type === 'line' ? 'Line' : 'Outline'} ${index + 1}`);
-      return label;
-    }));
-  }
-  function finishTraceMarks(shape) {
-    if (!shape) return;
-    traceSession.manual.push(shape);
-    traceSession.detections.push(shape);
-    traceSession.manualMarks = []; traceSession.pick = null;
-    $('#traceStatus').textContent = 'Review the overlay';
-    renderTraceReview(); refreshTracePreview();
   }
   async function analyzeTrace() {
     const imageShape = state.shapes[traceSession.imageIndex]; if (!imageShape || imageShape.type !== 'image') return closeTraceStudio();
-    if (traceSession.pick) return;
     const run = ++traceSession.run, mode = $('#traceMode').value, sensitivity = Number($('#traceSensitivity').value);
     $('#traceStatus').textContent = 'Finding geometric structure…'; $('#traceAcceptBtn').disabled = true; $('#traceAnalyzeBtn').disabled = true;
     await new Promise(resolve => requestAnimationFrame(resolve));
     try {
       const image = imageCache.get(imageShape.src) || await loadImageSource(imageShape.src); imageCache.set(imageShape.src, image);
-      if (run !== traceSession.run) return;
-      const original = traceSession.original || traceRaster(image);
-      const corrected = traceSession.corners.length === 4 ? rectifyTrace(original, traceSession.corners, Number($('#traceAspect').value)) : original;
-      const { work, points } = buildTraceEdges(corrected, sensitivity, mode);
+      const { work, points } = buildTraceEdges(image, sensitivity, mode); if (run !== traceSession.run) return;
       const random = traceRandom((work.width * 73856093) ^ (work.height * 19349663) ^ sensitivity);
       const detections = [], circleDetections = $('#traceCircles').checked ? traceCircleDetections(points, work.width, work.height, mode, random) : [];
       detections.push(...circleDetections);
@@ -2708,57 +2329,36 @@
         detections.push(...traceLineDetections(linePoints, work.width, work.height, mode, random));
       }
       if (run !== traceSession.run) return;
-      detections.push(...traceSession.manual);
-      traceSession = { ...traceSession, detections, sourceWidth: work.width, sourceHeight: work.height, previewImage: work, original, excluded: new Set(), run };
-      $('#traceResetCorners').hidden = traceSession.corners.length !== 4;
-      renderTraceReview();
-      $('#traceSummary').textContent = detections.length ? '' : 'No shapes selected.';
-      $('#traceStatus').textContent = detections.length ? 'Review the overlay' : 'No clear geometry found · adjust detection or add missing geometry';
+      traceSession = { ...traceSession, detections, sourceWidth: work.width, sourceHeight: work.height, previewImage: work, run };
+      drawTracePreview(work, detections);
+      const circles = detections.filter(item => item.type === 'circle').length, lines = detections.length - circles;
+      $('#traceSummary').innerHTML = `<b>${detections.length} editable forms suggested</b><small>${circles} circle${circles === 1 ? '' : 's'} · ${lines} line${lines === 1 ? '' : 's'}. Mint and gold show what will be added.</small>`;
+      $('#traceStatus').textContent = detections.length ? 'Review the overlay · adjust and analyze again if needed' : 'No clear geometry found · raise sensitivity or try Faithful trace';
+      $('#traceAcceptBtn').disabled = !detections.length;
     } catch (error) {
-      traceSession.detections = [];
-      $('#traceReview').replaceChildren();
-      console.warn('Trace analysis failed', error); $('#traceStatus').textContent = traceSession.corners.length === 4 ? 'Check the corner order or reset page correction' : 'Could not analyze this image'; $('#traceSummary').innerHTML = '<b>No reconstruction created</b><small>Keep the reference or try another image.</small>';
-    } finally { if (run === traceSession.run) { $('#traceAnalyzeBtn').disabled = false; refreshTracePreview(); } }
+      console.warn('Trace analysis failed', error); $('#traceStatus').textContent = 'Could not analyze this image'; $('#traceSummary').innerHTML = '<b>No reconstruction created</b><small>Keep the reference or try another image.</small>';
+    } finally { if (run === traceSession.run) $('#traceAnalyzeBtn').disabled = false; }
   }
   function openTraceStudio(index = state.selected) {
     const shape = state.shapes[index]; if (!shape || shape.type !== 'image') return;
-    traceSession = { imageIndex: index, detections: [], sourceWidth: 0, sourceHeight: 0, previewImage: null, run: traceSession.run + 1, corners: [], calibration: [], manual: [], manualMarks: [], excluded: new Set(), pick: null };
-    $('#traceReview').replaceChildren();
-    $('#traceCancelMarks').hidden = true; $('#traceFinishOutline').hidden = true;
-    $('#traceKnownWidth').value = '';
-    $('#traceAspect').value = '';
-    $('#traceEqualRadii').checked = false;
-    $('#traceResetCorners').hidden = true;
+    traceSession = { imageIndex: index, detections: [], sourceWidth: 0, sourceHeight: 0, previewImage: null, run: traceSession.run + 1 };
     $('#traceStudio').hidden = false; $('#traceSummary').innerHTML = '<b>Reading the sketch…</b><small>The original remains untouched on its reference layer.</small>'; $('#traceStatus').textContent = 'Preparing image…';
     analyzeTrace();
   }
   function closeTraceStudio() { traceSession.run++; $('#traceStudio').hidden = true; }
   function acceptTraceReconstruction() {
-    const imageShape = state.shapes[traceSession.imageIndex], detections = reviewedTrace();
+    const imageShape = state.shapes[traceSession.imageIndex], detections = traceSession.detections;
     if (!imageShape || imageShape.type !== 'image' || !detections.length || !traceSession.sourceWidth) return;
-    const knownDistance = Number($('#traceKnownWidth').value), knownUnit = $('#traceKnownUnit').value;
-    if (!$('#traceKnownWidth').reportValidity()) return;
-    if (traceSession.calibration.length === 2 && !(knownDistance > 0)) {
-      $('#traceStatus').textContent = 'Enter the known distance between the marks';
-      $('#traceKnownWidth').focus();
-      return;
-    }
-    const referenceDistance = traceSession.calibration.length === 2 ? dist(...traceSession.calibration) : traceSession.sourceWidth;
-    const scale = knownDistance > 0 ? toWorldUnits(knownDistance, knownUnit) / referenceDistance : imageShape.w / traceSession.sourceWidth;
     snapshot();
-    const width = traceSession.sourceWidth * scale, height = traceSession.sourceHeight * scale;
-    if (traceSession.corners.length === 4) layerForShape(imageShape).visible = false;
-    else { imageShape.w = width; imageShape.h = height; }
-    const layer = addLayer(`Reconstruction · ${imageShape.name || 'Sketch'}`);
-    const left = imageShape.c.x - width / 2, top = imageShape.c.y - height / 2;
-    const map = point => rotatedPoint({ x: left + point.x * scale, y: top + point.y * scale }, imageShape.c, imageShape.rotation || 0);
+    const knownWidth = Number($('#traceKnownWidth').value), knownUnit = $('#traceKnownUnit').value;
+    if (knownWidth > 0) { imageShape.w = toWorldUnits(knownWidth, knownUnit); imageShape.h = imageShape.w * traceSession.sourceHeight / traceSession.sourceWidth; }
+    const layer = addLayer(`Reconstruction · ${imageShape.name || 'Sketch'}`), left = imageShape.c.x - imageShape.w / 2, top = imageShape.c.y - imageShape.h / 2;
+    const map = point => ({ x: left + point.x / traceSession.sourceWidth * imageShape.w, y: top + point.y / traceSession.sourceHeight * imageShape.h });
     const created = detections.map(detection => detection.type === 'circle'
-      ? ensureShapeId({ type: 'circle', name: 'Traced circle', c: map({ x: detection.x, y: detection.y }), r: detection.radius * scale, color: state.stroke, width: state.strokeWidth, layerId: layer.id })
-      : detection.type === 'line'
-        ? ensureShapeId({ type: 'line', name: 'Traced line', a: map(detection.a), b: map(detection.b), color: state.stroke, width: state.strokeWidth, layerId: layer.id })
-        : ensureShapeId({ type: 'path', name: 'Traced outline', points: detection.points.map(map), closed: true, color: state.stroke, width: state.strokeWidth, layerId: layer.id }));
+      ? ensureShapeId({ type: 'circle', name: 'Traced circle', c: map({ x: detection.x, y: detection.y }), r: detection.radius / traceSession.sourceWidth * imageShape.w, color: state.stroke, width: state.strokeWidth, layerId: layer.id })
+      : ensureShapeId({ type: 'line', name: 'Traced line', a: map(detection.a), b: map(detection.b), color: state.stroke, width: state.strokeWidth, layerId: layer.id }));
     const firstIndex = state.shapes.length; state.shapes.push(...created); imageShape.opacity = Math.min(imageShape.opacity ?? .45, .28); state.selected = -1; state.multiSelected = created.map((shape, index) => firstIndex + index); state.snapTargets = [];
-    closeTraceStudio(); setTool('pan'); renderLayers(); scheduleSave(); draw();
+    closeTraceStudio(); renderLayers(); scheduleSave(); draw();
   }
   async function importSketch(file) {
     if (!file || !file.type.startsWith('image/')) return;
@@ -2772,7 +2372,6 @@
       const compressedSource = raster.toDataURL('image/webp', .86), stageRect = stage.getBoundingClientRect();
       const fit = Math.min((stageRect.width * .72 / state.zoom) / raster.width, (stageRect.height * .72 / state.zoom) / raster.height, 1);
       const target = screenToWorld(stageRect.left + stageRect.width / 2, stageRect.top + stageRect.height / 2);
-      setTool('select');
       snapshot(); const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Imported sketch'; const layer = addLayer(`Reference · ${cleanName}`);
       const shape = ensureShapeId({ type: 'image', name: cleanName, c: target, w: raster.width * fit, h: raster.height * fit, src: compressedSource, opacity: .45, layerId: layer.id });
       state.shapes.unshift(shape); state.selected = 0; state.copyPanelOpen = true; rememberCopySource(shape);
@@ -2781,387 +2380,6 @@
     } catch (error) { console.warn('Could not import sketch', error); $('#saveState').lastChild.textContent = ' Import failed'; }
     finally { $('#importInput').value = ''; }
   }
-
-  const linkKinds = {
-    radius: { property: 'r', label: 'Match circle radius' },
-    edge: { property: 'c', label: 'Center on circle edge' },
-    center: { property: 'c', label: 'Center at intersection' },
-    start: { property: 'a', label: 'Start at intersection' },
-    end: { property: 'b', label: 'End at intersection' }
-  };
-  const usesIntersection = kind => ['center', 'start', 'end'].includes(kind);
-  const linkSources = link => usesIntersection(link.kind) ? [link.source, link.second] : [link.source];
-  let linkDialogShapeId = null;
-
-  function geometryLinkOrder(links) {
-    const byTarget = new Map();
-    for (const link of links) {
-      if (!byTarget.has(link.target)) byTarget.set(link.target, []);
-      byTarget.get(link.target).push(link);
-    }
-    const pending = new Set(), visited = new Set(), ordered = [];
-    function visit(target) {
-      if (pending.has(target)) return false;
-      if (visited.has(target)) return true;
-      pending.add(target);
-      for (const link of byTarget.get(target) || []) {
-        if (!linkSources(link).every(visit)) return false;
-        ordered.push(link);
-      }
-      pending.delete(target); visited.add(target);
-      return true;
-    }
-    return Array.from(byTarget.keys()).every(visit) ? ordered : null;
-  }
-  function updateLinkedGeometry() {
-    if (!state.links.length) return;
-    const positions = new Map(state.shapes.map((shape, index) => [shape.id, index]));
-    const ordered = geometryLinkOrder(state.links);
-    if (!ordered) return;
-    for (const link of ordered) {
-      const index = positions.get(link.target), target = state.shapes[index], source = state.shapes[positions.get(link.source)];
-      if (!target || source?.type !== 'circle') continue;
-      const property = linkKinds[link.kind].property;
-      let value;
-      if (link.kind === 'radius') value = source.r;
-      else if (link.kind === 'edge') value = polar(source.r, link.angle, source.c);
-      else {
-        const second = state.shapes[positions.get(link.second)];
-        if (second?.type !== 'circle') continue;
-        const intersections = circleIntersections(source, second);
-        value = intersections[link.branch] || intersections[0];
-      }
-      if (property === 'r' && target.r !== value) state.shapes[index] = { ...target, r: value };
-      else if (property !== 'r' && target[property] && value && dist(target[property], value) > 1e-8) {
-        state.shapes[index] = { ...target, [property]: { x: value.x, y: value.y } };
-      }
-    }
-  }
-  function parseGeometryLinks(data) {
-    if (!Array.isArray(data)) return [];
-    const byId = new Map(state.shapes.map(shape => [shape.id, shape]));
-    const links = data.slice(0, 1000).filter(link => {
-      if (!link || !Object.hasOwn(linkKinds, link.kind) || byId.get(link.source)?.type !== 'circle') return false;
-      const type = byId.get(link.target)?.type;
-      if (link.target === link.source || (['start', 'end'].includes(link.kind) ? type !== 'line' : type !== 'circle')) return false;
-      return link.kind === 'edge' ? Number.isFinite(link.angle) : !usesIntersection(link.kind) ||
-        ((link.branch === 0 || link.branch === 1) && link.second !== link.target && link.second !== link.source && byId.get(link.second)?.type === 'circle');
-    });
-    return geometryLinkOrder(links) ? links : [];
-  }
-  function linkedRadiusSourceIndex(shape) {
-    if (shape.type !== 'circle' || !state.links.length) return -1;
-    const links = new Map(state.links.filter(link => link.kind === 'radius').map(link => [link.target, link.source]));
-    let sourceId = links.get(shape.id);
-    if (!sourceId) return -1;
-    while (links.has(sourceId)) sourceId = links.get(sourceId);
-    return state.shapes.findIndex(item => item.id === sourceId);
-  }
-  function canReviseLinkedRadius(shape) {
-    const index = linkedRadiusSourceIndex(shape);
-    return index < 0 || !layerForShape(state.shapes[index])?.locked;
-  }
-  function reviseLinkedRadius(shape) {
-    const index = linkedRadiusSourceIndex(shape);
-    if (index >= 0) state.shapes[index] = { ...state.shapes[index], r: shape.r };
-  }
-  function linkStarterCircles(pattern, placed) {
-    if (!['seed', 'vesica'].includes(pattern) || placed.some(shape => shape.type !== 'circle')) return;
-    const [center, ...surrounding] = placed;
-    if (!center) return;
-    surrounding.forEach(circle => {
-      state.links.push({ target: circle.id, kind: 'radius', source: center.id });
-      state.links.push({ target: circle.id, kind: 'edge', source: center.id, angle: Math.atan2(circle.c.y - center.c.y, circle.c.x - center.c.x) });
-    });
-  }
-  function geometrySourceOptions() {
-    const source = $('#geometryLinkSource'), second = $('#geometryLinkSecond');
-    const labels = state.shapes.flatMap((shape, index) => {
-      if (shape.type !== 'circle' || !shapeIsVisible(shape) || shape.id === linkDialogShapeId) return [];
-      const position = `X ${liveValue(shape.c.x, state.gridUnit)}, Y ${liveValue(shape.c.y, state.gridUnit)} ${state.gridUnit}`;
-      return [`<option value="${escapeHTML(shape.id)}">${escapeHTML(`Circle ${index + 1} · ${shapeDescription(shape).split(' · ')[1] || ''} · ${position}`)}</option>`];
-    }).join('');
-    source.innerHTML = labels;
-    second.innerHTML = labels;
-    second.selectedIndex = Math.min(1, second.options.length - 1);
-    syncGeometryLinkForm();
-  }
-  function syncGeometryLinkForm() {
-    const kind = $('#geometryLinkKind').value, intersections = usesIntersection(kind), second = $('#geometryLinkSecond');
-    $('#geometryLinkSecondField').hidden = !intersections;
-    for (const option of second.options) option.disabled = option.value === $('#geometryLinkSource').value;
-    if (second.selectedOptions[0]?.disabled) second.selectedIndex = Array.from(second.options).findIndex(option => !option.disabled);
-    $('#applyGeometryLink').disabled = !$('#geometryLinkSource').value || (intersections && !second.value);
-  }
-  function updateGeometryLinkList() {
-    $('#geometryLinksList').replaceChildren(...state.links.filter(link => link.target === linkDialogShapeId).map(link => {
-      const row = document.createElement('div'), label = document.createElement('span'), button = document.createElement('button');
-      row.className = 'geometry-link-row';
-      const first = state.shapes.find(shape => shape.id === link.source);
-      const second = state.shapes.find(shape => shape.id === link.second);
-      const paused = !first || (usesIntersection(link.kind) && (!second || !circleIntersections(first, second).length));
-      label.textContent = linkKinds[link.kind].label + (paused ? ' · source unavailable' : '');
-      button.type = 'button'; button.textContent = 'Unlink'; button.setAttribute('aria-label', `Unlink: ${linkKinds[link.kind].label}`);
-      button.onclick = () => { snapshot(); state.links = state.links.filter(item => item !== link); updateGeometryLinkList(); scheduleSave(); draw(); };
-      row.append(label, button);
-      return row;
-    }));
-  }
-  $('#linkGeometryBtn').onclick = () => {
-    const shape = state.shapes[state.selected];
-    if (!shape || !['circle', 'line'].includes(shape.type)) return;
-    linkDialogShapeId = shape.id;
-    $('#selectionMore').open = false;
-    $('#geometryLinkShape').textContent = shapeDescription(shape);
-    $('#geometryLinkKind').innerHTML = Object.entries(linkKinds).filter(([kind]) => shape.type === 'circle' ? !['start', 'end'].includes(kind) : ['start', 'end'].includes(kind))
-      .map(([kind, details]) => `<option value="${kind}">${details.label}</option>`).join('');
-    $('#geometryLinkStatus').textContent = 'Linked points follow their sources. Unlink a relationship to move it freely.';
-    geometrySourceOptions(); updateGeometryLinkList();
-    $('#geometryDialog').showModal();
-  };
-  $('#geometryDialog').addEventListener('close', () => $('#selectionMore summary').focus({ preventScroll: true }));
-  $('#geometryLinkKind').onchange = syncGeometryLinkForm;
-  $('#geometryLinkSource').onchange = syncGeometryLinkForm;
-  $('#geometryLinkForm').onsubmit = event => {
-    event.preventDefault();
-    const kind = $('#geometryLinkKind').value;
-    const link = { kind, target: linkDialogShapeId, source: $('#geometryLinkSource').value };
-    const target = state.shapes.find(shape => shape.id === link.target), source = state.shapes.find(shape => shape.id === link.source);
-    if (!target || !source) return;
-    const property = linkKinds[kind].property;
-    if (kind === 'edge') link.angle = Math.atan2(target.c.y - source.c.y, target.c.x - source.c.x);
-    if (usesIntersection(kind)) {
-      link.second = $('#geometryLinkSecond').value;
-      const second = state.shapes.find(shape => shape.id === link.second);
-      const intersections = second && circleIntersections(source, second);
-      if (!intersections?.length) { $('#geometryLinkStatus').textContent = 'Choose two circles that intersect.'; return; }
-      link.branch = intersections.length > 1 && dist(intersections[1], target[property]) < dist(intersections[0], target[property]) ? 1 : 0;
-    }
-    const updated = state.links.filter(item => item.target !== link.target || linkKinds[item.kind].property !== property).concat(link);
-    if (updated.length > 1000 || !geometryLinkOrder(updated)) { $('#geometryLinkStatus').textContent = 'This link would create a circular dependency or exceed the link limit.'; return; }
-    snapshot(); state.links = updated; scheduleSave(); draw();
-    $('#geometryLinkStatus').textContent = 'Linked. The geometry will follow its source.';
-    updateGeometryLinkList();
-  };
-
-  const PROJECT_INDEX_KEY = 'forma-sacra-active-project';
-  const draftProjectName = 'Untitled drawing';
-  const projectId = () => ensureShapeId({}).id.replace('shape-', 'drawing-');
-  let activeProjectId = projectId(), activeProjectName = draftProjectName, projectBusy = false, mirrorSavedAt = 0;
-  let practiceSession = null, projectDatabase, projectSaveSequence = 0;
-  const readActiveProject = () => {
-    try { return JSON.parse(localStorage.getItem(PROJECT_INDEX_KEY) || '{}') || {}; }
-    catch { return {}; }
-  };
-  function indexActiveProject() {
-    try { localStorage.setItem(PROJECT_INDEX_KEY, JSON.stringify({ id: activeProjectId, name: activeProjectName, practice: practiceSession, mirrorSavedAt })); }
-    catch { /* IndexedDB remains available when local storage is full. */ }
-  }
-  function openProjectDatabase() {
-    if (!projectDatabase) projectDatabase = new Promise((resolve, reject) => {
-      if (!window.indexedDB) { reject(new Error('Project storage is unavailable in this browser.')); return; }
-      const opening = indexedDB.open('forma-sacra-projects', 1);
-      opening.onupgradeneeded = () => opening.result.createObjectStore('drawings', { keyPath: 'id' });
-      opening.onsuccess = () => {
-        const database = opening.result;
-        database.onversionchange = () => { database.close(); projectDatabase = null; };
-        resolve(database);
-      };
-      opening.onerror = () => reject(opening.error);
-      opening.onblocked = () => reject(new Error('Close other Forma Sacra tabs and try again.'));
-    }).catch(error => { projectDatabase = null; throw error; });
-    return projectDatabase;
-  }
-  async function projectTransaction(mode, action) {
-    const database = await openProjectDatabase();
-    return new Promise((resolve, reject) => {
-      const transaction = database.transaction('drawings', mode);
-      const result = action(transaction.objectStore('drawings'));
-      transaction.oncomplete = () => resolve(result?.result);
-      transaction.onabort = () => reject(transaction.error || new Error('Project storage did not finish saving.'));
-    });
-  }
-  async function saveGalleryProject(checkpoint = false, document = JSON.stringify(savedState())) {
-    const id = activeProjectId, name = activeProjectName, lessonId = practiceSession?.lessonId || null;
-    const mode = practiceSession?.mode || null, practiceStep = practiceSession?.step;
-    await projectTransaction('readwrite', store => {
-      const current = store.get(id);
-      current.onsuccess = () => {
-        const prior = current.result;
-        if (prior?.document === document && prior.practiceStep === practiceStep) return;
-        const updated = Date.now(), versions = (prior?.versions || []).slice();
-        let checkpointAt = prior?.checkpointAt || updated;
-        if (prior && (!versions.length || checkpoint || updated - checkpointAt >= 60000)) {
-          versions.unshift({ updated: prior.updated, document: prior.document });
-          versions.length = Math.min(versions.length, 5);
-          checkpointAt = updated;
-        }
-        store.put({ id, name: prior?.name || name, lessonId, mode, practiceStep, document, updated, versions, checkpointAt });
-      };
-      return current;
-    });
-  }
-  function clearProjectInteraction() {
-    if (zoomAnimation) cancelAnimationFrame(zoomAnimation);
-    zoomAnimation = 0;
-    state.undo = []; state.redo = []; state.selected = -1; state.multiSelected = [];
-    state.lastCopyId = null; state.clipboardShapes = []; state.copyPanelOpen = false;
-    state.ruler.visible = false;
-    closeShapeEdit();
-    setTool('select');
-  }
-  function useGalleryProject(record, practice = null) {
-    clearTimeout(saveTimer);
-    clearProjectInteraction();
-    activeProjectId = record.id;
-    mirrorSavedAt = 0;
-    activeProjectName = record.name;
-    practiceSession = practice;
-    learning.activeLessonId = practice?.lessonId || null;
-    saveLearning();
-    restoreDocument(JSON.parse(record.document), true);
-    indexActiveProject();
-    syncDocumentUI();
-    const step = currentPracticeStep();
-    if (step) setTool(step.type);
-    else draw();
-  }
-  function blankProjectDocument(practice = false) {
-    const data = savedState();
-    const defaults = practice ? null : workspaceDefaults;
-    return JSON.stringify({ ...data, ...defaults?.settings, shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
-      lastCopyId: null, view: { pan: { x: 0, y: 0 }, zoom: practice ? Math.min(1, stage.clientWidth / 490, stage.clientHeight / 520) : defaults?.zoom ?? 1 },
-      ...(practice ? { canvasPreset: 'infinite', gridSnap: false } : {})
-    });
-  }
-  async function startGalleryCanvas() {
-    await saveGalleryProject(true);
-    const record = { id: projectId(), name: draftProjectName, document: blankProjectDocument() };
-    useGalleryProject(record);
-    applyWorkspaceOpening();
-    persistState();
-    $('#projectsDialog').close();
-    closeMobileTools(); dismissActionDrawer(false);
-  }
-  async function loadGalleryProject() {
-    const active = readActiveProject();
-    if (!active.id) return;
-    activeProjectId = active.id;
-    activeProjectName = active.name || draftProjectName;
-    practiceSession = active.practice?.lessonId && allLessons.some(lesson => lesson.id === active.practice.lessonId) ? active.practice : null;
-    const record = await projectTransaction('readonly', store => store.get(active.id));
-    const mirroredDocument = Number(active.mirrorSavedAt) > (record?.updated || 0) ? JSON.stringify(savedState()) : null;
-    if (record) useGalleryProject(mirroredDocument ? { ...record, document: mirroredDocument } : record, practiceSession);
-    else learning.activeLessonId = practiceSession?.lessonId || null;
-    if (mirroredDocument) persistState();
-  }
-  function formatProjectDate(date) {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-  }
-  function projectThumbnail(document) {
-    const shapes = document.shapes.filter(shape => !['image', 'fill', 'measure'].includes(shape.type)
-      && document.layers.find(layer => layer.id === shape.layerId)?.visible !== false).slice(0, 80);
-    if (!shapes.length) return 'forma-sacra-icon.svg';
-    const bounds = artworkBounds(shapes);
-    const graphic = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.minX} ${bounds.minY} ${bounds.width} ${bounds.height}">${shapes.map(shape => svgShapeMarkup(shape)).join('')}</svg>`;
-    return `data:image/svg+xml,${encodeURIComponent(graphic)}`;
-  }
-  async function renderProjectGallery() {
-    const drawings = await projectTransaction('readonly', store => store.getAll());
-    drawings.sort((a, b) => b.updated - a.updated);
-    $('#projectsList').innerHTML = drawings.map(record => {
-      const isActive = record.id === activeProjectId;
-      const versions = (record.versions || []).map((version, index) =>
-        `<button type="button" data-project-action="restore" data-version="${index}">${escapeHTML(formatProjectDate(version.updated))}</button>`).join('');
-      return `<article class="project-card" data-project-id="${escapeHTML(record.id)}" data-active="${isActive}">
-        <button type="button" data-project-action="open" aria-label="Open ${escapeHTML(record.name)}"><img alt="" src="${escapeHTML(projectThumbnail(JSON.parse(record.document)))}" /></button>
-        <form class="project-rename"><input class="project-name" aria-label="Project name" value="${escapeHTML(record.name)}" maxlength="80" /><button type="submit">Rename</button></form>
-        <small>${isActive ? 'Open now · ' : ''}${record.lessonId ? 'Practice · ' : ''}${escapeHTML(formatProjectDate(record.updated))}</small>
-        <div class="project-card-actions"><button type="button" data-project-action="open">Open</button><button type="button" data-project-action="duplicate">Duplicate</button><button type="button" data-project-action="checkpoint">Save version</button></div>
-        ${versions ? `<details><summary>Earlier versions</summary><div class="project-versions">${versions}</div></details>` : ''}
-      </article>`;
-    }).join('');
-    $('#projectsStatus').textContent = drawings.length ? '' : 'Create a drawing to begin your collection.';
-  }
-  async function runProjectAction(action, button) {
-    if (projectBusy) return;
-    projectBusy = true;
-    if (button) button.disabled = true;
-    try {
-      await action();
-    } catch (error) {
-      console.warn('Forma Sacra project action failed', error);
-      const message = 'Could not save or open this project. Your current drawing is still open.';
-      $('#projectsStatus').textContent = message;
-      $('#saveState').lastChild.textContent = ` ${message}`;
-      if (!$('#projectsDialog').open) $('#projectsDialog').showModal();
-    } finally {
-      if (button) button.disabled = false;
-      projectBusy = false;
-    }
-  }
-  async function openProjectGallery() {
-    setExportMenu(false); closeMobileTools(); closeMobileInspector();
-    if (!$('#projectsDialog').open) $('#projectsDialog').showModal();
-    $('#projectsStatus').textContent = 'Loading projects…';
-    await runProjectAction(async () => { await saveGalleryProject(); await renderProjectGallery(); });
-  }
-  $('#openProjectsBtn').onclick = openProjectGallery;
-  $('#galleryNewBtn').onclick = event => runProjectAction(startGalleryCanvas, event.currentTarget);
-  $('#projectsList').addEventListener('submit', event => {
-    const form = event.target.closest('.project-rename');
-    if (!form) return;
-    event.preventDefault();
-    const input = form.querySelector('input');
-    const card = form.closest('[data-project-id]'), id = card.dataset.projectId, name = input.value.trim() || draftProjectName;
-    runProjectAction(async () => {
-      await projectTransaction('readwrite', store => {
-        const current = store.get(id);
-        current.onsuccess = () => { if (current.result) store.put({ ...current.result, name }); };
-        return current;
-      });
-      if (id === activeProjectId) { activeProjectName = name; indexActiveProject(); }
-      input.value = name;
-      card.querySelector('button[data-project-action="open"]').setAttribute('aria-label', `Open ${name}`);
-      $('#projectsStatus').textContent = 'Project renamed.';
-    }, event.submitter);
-  });
-  $('#projectsList').addEventListener('click', event => {
-    const button = event.target.closest('[data-project-action]');
-    if (!button) return;
-    const id = button.closest('[data-project-id]').dataset.projectId;
-    runProjectAction(async () => {
-      await saveGalleryProject(true);
-      const record = await projectTransaction('readonly', store => store.get(id));
-      if (!record) throw new Error('Project is missing.');
-      const action = button.dataset.projectAction;
-      if (action === 'checkpoint') {
-        await projectTransaction('readwrite', store => {
-          const current = store.get(id);
-          current.onsuccess = () => {
-            const latest = current.result;
-            if (!latest) return;
-            const versions = [{ updated: Date.now(), document: latest.document }, ...latest.versions].slice(0, 5);
-            store.put({ ...latest, versions, checkpointAt: Date.now() });
-          };
-          return current;
-        });
-        await renderProjectGallery();
-        $('#projectsStatus').textContent = 'Version saved.';
-        return;
-      }
-      if (action === 'restore' || action === 'duplicate') {
-        const version = action === 'restore' ? record.versions[Number(button.dataset.version)] : null;
-        if (action === 'restore' && !version) throw new Error('Version is missing.');
-        useGalleryProject({ id: projectId(), name: `${record.name} · ${version ? 'restored' : 'copy'}`, document: version?.document || record.document });
-      } else if (record.lessonId) {
-        const returnId = practiceSession?.returnId || activeProjectId;
-        useGalleryProject(record, { lessonId: record.lessonId, returnId, guides: true, mode: record.mode || 'practice', step: record.practiceStep });
-      } else if (id !== activeProjectId) useGalleryProject(record);
-      persistState();
-      $('#projectsDialog').close();
-    }, button);
-  });
 
   function projectPayload() {
     return {
@@ -3189,10 +2407,7 @@
     $('#saveState').lastChild.textContent = ' Opening project…';
     try {
       const payload = validateProject(JSON.parse(await file.text())), documentState = payload.document;
-      await saveGalleryProject(true);
-      clearProjectInteraction();
-      activeProjectId = projectId(); activeProjectName = file.name.replace(/\.(formasacra|synergy|json)$/i, '');
-      practiceSession = null; learning.activeLessonId = null; saveLearning();
+      archiveRecoverySnapshot(JSON.stringify(savedState()));
       state.undo = []; state.redo = []; state.selected = -1; state.multiSelected = []; state.draft = null; state.repeatMode = false; state.pasteGhosts = []; state.snapTargets = [];
       restoreDocument(documentState, true);
       if (Array.isArray(payload.history?.undo)) state.undo = payload.history.undo.filter(item => typeof item === 'string').slice(-50);
@@ -3203,6 +2418,13 @@
       console.warn('Could not open drawing project', error);
       $('#saveState').lastChild.textContent = ` ${error.message || 'Project could not be opened'}`;
     } finally { $('#importInput').value = ''; }
+  }
+
+  function newCanvas() {
+    if (state.shapes.length && !confirm('Start a new canvas? Current geometry and layers will be cleared. Your grid and measurement settings will be kept.')) return;
+    state.shapes = []; state.layers = [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }]; state.activeLayerId = 'layer-1';
+    state.undo = []; state.redo = []; state.draft = null; state.selected = -1; state.multiSelected = []; state.lastCopyId = null; state.shapeDrag = null; state.multiDrag = null; state.clipboardShapes = []; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.snapTargets = [];
+    state.pan = { x: 0, y: 0 }; state.zoom = 1; hideDimensionPopover(); updateZoom(); renderLayers(); scheduleSave(); draw();
   }
 
   function polar(radius, angle, center = { x: 0, y: 0 }) { return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius }; }
@@ -3313,8 +2535,13 @@
     if (name === 'phyllotaxis') { const golden=Math.PI*(3-Math.sqrt(5)); for(let i=1;i<=100;i++){const p=polar(radius*.25*Math.sqrt(i),i*golden);circle(p.x,p.y,Math.max(1.7,radius*.045),{width:Math.max(.6,state.strokeWidth*.65)});} }
 
     if (!items.length) return;
-    $('#patternLibrary').hidden = true;
-    startPasteMode({ shapes: items, pattern });
+    const layer = addLayer(pattern.name);
+    state.clipboardShapes = items.map(item => { const copy = JSON.parse(JSON.stringify(item)); copy.layerId = layer.id; delete copy.id; return copy; });
+    state.pasteSingle = true; state.pasteLabel = pattern.name;
+    $('#pasteToolbar b').textContent = `Place ${pattern.name}`;
+    $('#pasteToolbar small').textContent = `Crosshair marks center · tap once to create at ${state.starterSize} ${state.starterUnit}`;
+    $('#patternLibrary').hidden = true; startPasteMode(); state.pasteSingle = true; state.pasteLabel = pattern.name;
+    scheduleSave(); renderLayers(); draw();
   }
 
   function cymaticHash(value) { return Math.abs(Math.sin(value * 12.9898 + 78.233) * 43758.5453) % 1; }
@@ -3348,10 +2575,8 @@
   }
 
   function visibleShapes() { return state.shapes.filter(shapeIsVisible).sort((first, second) => (first.type === 'fill' ? -1 : 0) - (second.type === 'fill' ? -1 : 0)); }
-  function vectorShapes() {
-    return visibleShapes().filter(shape => !['image', 'fill', 'measure'].includes(shape.type));
-  }
-  function svgBounds(shapes) {
+  function svgMarkup() {
+    const shapes = visibleShapes(); if (!shapes.length) return '';
     const points = shapes.flatMap(shape => {
       const { left, right, top, bottom } = shapeBounds(shape);
       return [{ x: left, y: top }, { x: right, y: bottom }];
@@ -3359,109 +2584,25 @@
     const xs = points.map(point => point.x), ys = points.map(point => point.y), artboard = canvasWorldSize();
     const minX = artboard ? -artboard.width / 2 : Math.min(...xs) - 30, minY = artboard ? -artboard.height / 2 : Math.min(...ys) - 30;
     const width = artboard ? artboard.width : Math.max(...xs) - Math.min(...xs) + 60, height = artboard ? artboard.height : Math.max(...ys) - Math.min(...ys) + 60;
-    return { minX, minY, width, height };
+    const elements = shapes.map(shape => {
+      const common = `fill="none" stroke="${shape.color}" stroke-width="${shape.width}"`;
+      if (shape.type === 'circle') return `<circle cx="${shape.c.x}" cy="${shape.c.y}" r="${shape.r}" ${common}/>`;
+      if (shape.type === 'line' || shape.type === 'measure') return `<line x1="${shape.a.x}" y1="${shape.a.y}" x2="${shape.b.x}" y2="${shape.b.y}" ${common}${shape.type === 'measure' ? ' stroke-dasharray="5 4"' : ''}/>`;
+      if (shape.type === 'polygon') {
+        const polygonPoints = Array.from({ length: shape.sides }, (_, i) => `${shape.c.x + Math.cos(shape.angle + i * Math.PI * 2 / shape.sides) * shape.r},${shape.c.y + Math.sin(shape.angle + i * Math.PI * 2 / shape.sides) * shape.r}`).join(' ');
+        return `<polygon points="${polygonPoints}" ${common}/>`;
+      }
+      if (shape.type === 'triangle') return `<polygon points="${shape.points.map(point => `${point.x},${point.y}`).join(' ')}" ${common}/>`;
+      if (shape.type === 'path') return `<polyline points="${shape.points.map(point => `${point.x},${point.y}`).join(' ')}" ${common}${shape.closed ? ' fill="none"' : ''}/>`;
+      if (shape.type === 'image' || shape.type === 'fill') {
+        const rotation = shape.rotation ? ` transform="rotate(${shape.rotation * 180 / Math.PI} ${shape.c.x} ${shape.c.y})"` : '';
+        return `<image href="${shape.src}" x="${shape.c.x - shape.w / 2}" y="${shape.c.y - shape.h / 2}" width="${shape.w}" height="${shape.h}" opacity="${shape.opacity ?? (shape.type === 'fill' ? 1 : .45)}"${rotation}/>`;
+      }
+      if (shape.type === 'rectangle') return `<polygon points="${boxCorners(shape).map(point => `${point.x},${point.y}`).join(' ')}" ${common}/>`;
+      return '';
+    }).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${width}" height="${height}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#0d0b13"/>${elements}</svg>`;
   }
-  function svgShapeMarkup(shape, construction = false) {
-    const color = construction ? "#252138" : normalizeHex(shape.color) || "#6b5874";
-    const common = `fill="none" stroke="${color}" stroke-width="${Number(shape.width) || 1}"`;
-    if (shape.type === 'circle') return `<circle cx="${Number(shape.c.x)}" cy="${Number(shape.c.y)}" r="${Number(shape.r)}" ${common}/>`;
-    if (shape.type === 'line' || shape.type === 'measure') return `<line x1="${Number(shape.a.x)}" y1="${Number(shape.a.y)}" x2="${Number(shape.b.x)}" y2="${Number(shape.b.y)}" ${common}${shape.type === 'measure' ? ' stroke-dasharray="5 4"' : ''}/>`;
-    if (shape.type === 'polygon') {
-      const polygonPoints = Array.from({ length: shape.sides }, (_, i) => `${Number(shape.c.x) + Math.cos(shape.angle + i * Math.PI * 2 / shape.sides) * shape.r},${Number(shape.c.y) + Math.sin(shape.angle + i * Math.PI * 2 / shape.sides) * shape.r}`).join(' ');
-      return `<polygon points="${polygonPoints}" ${common}/>`;
-    }
-    if (shape.type === 'triangle') return `<polygon points="${shape.points.map(point => `${Number(point.x)},${Number(point.y)}`).join(' ')}" ${common}/>`;
-    if (shape.type === 'path') return `<${shape.closed ? 'polygon' : 'polyline'} points="${shape.points.map(point => `${Number(point.x)},${Number(point.y)}`).join(' ')}" ${common}/>`;
-    if (shape.type === 'image' || shape.type === 'fill') {
-      if (typeof shape.src !== 'string' || !/^data:image\/(png|jpe?g|webp|gif|bmp|svg\+xml)(?:[;,])/i.test(shape.src)) return '';
-      const rotation = shape.rotation ? ` transform="rotate(${shape.rotation * 180 / Math.PI} ${Number(shape.c.x)} ${Number(shape.c.y)})"` : '';
-      return `<image href="${escapeHTML(shape.src)}" x="${shape.c.x - shape.w / 2}" y="${shape.c.y - shape.h / 2}" width="${Number(shape.w)}" height="${Number(shape.h)}" opacity="${Number(shape.opacity ?? (shape.type === 'fill' ? 1 : .45))}"${rotation}/>`;
-    }
-    if (shape.type === 'rectangle') return `<polygon points="${boxCorners(shape).map(point => `${Number(point.x)},${Number(point.y)}`).join(' ')}" ${common}/>`;
-    return '';
-  }
-  function svgMarkup(geometryOnly = false) {
-    const shapes = geometryOnly ? vectorShapes() : visibleShapes();
-    if (!shapes.length) return '';
-    const { minX, minY, width, height } = svgBounds(shapes);
-    const elements = shapes.map(shape => svgShapeMarkup(shape)).join('');
-    const dimensions = geometryOnly ? `width="${width / 96}in" height="${height / 96}in"` : `width="${width}" height="${height}"`;
-    const background = geometryOnly ? '' : `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#0d0b13"/>`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" ${dimensions}>${background}${elements}</svg>`;
-  }
-  const printPapers = { letter: [816, 1056], a4: [210 * 96 / 25.4, 297 * 96 / 25.4] };
-  let printMarkup = '', printPreviewUrl = '';
-  function artworkBounds(shapes, margin = 12) {
-    const bounds = shapeGroupBounds(shapes);
-    const padding = Math.max(margin, ...shapes.map(shape => (Number(shape.width) || 1) / 2 + 1));
-    return {
-      minX: bounds.left - padding, minY: bounds.top - padding,
-      width: Math.max(1, bounds.right - bounds.left + 2 * padding),
-      height: Math.max(1, bounds.bottom - bounds.top + 2 * padding)
-    };
-  }
-  function updatePrintPreview() {
-    const construction = $('#printMode').value === 'construction', actual = $('#printScale').value === 'actual';
-    const page = printPapers[$('#printPaper').value];
-    const [width, height] = $('#printOrientation').value === 'landscape' ? [...page].reverse() : page;
-    const shapes = construction ? visibleShapes().filter(shape => !['image', 'fill'].includes(shape.type)) : visibleShapes().filter(shape => shape.type !== 'measure');
-    const showCalibration = $('#printCalibration').checked, margin = 38.4, footer = showCalibration ? 114 : 0;
-    const availableWidth = width - 2 * margin, availableHeight = height - 2 * margin - footer;
-    const bounds = shapes.length ? artworkBounds(shapes) : null;
-    const fit = bounds ? Math.min(availableWidth / bounds.width, availableHeight / bounds.height) : 1;
-    const scale = actual ? 1 : fit;
-    const fits = Boolean(bounds) && (!actual || fit >= 1);
-    const x = bounds ? (width - bounds.width * scale) / 2 - bounds.minX * scale : 0;
-    const y = bounds ? margin + (availableHeight - bounds.height * scale) / 2 - bounds.minY * scale : 0;
-    const marks = showCalibration
-      ? `<g fill="none" stroke="#282431" stroke-width="1"><rect x="${margin}" y="${height - margin - 96}" width="96" height="96"/></g>
-         <text x="${margin + 112}" y="${height - margin - 48}" font-size="14" fill="#282431" font-family="sans-serif">1 in · 25.4 mm at 100%</text>` : '';
-    printMarkup = fits ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width / 96}in" height="${height / 96}in" viewBox="0 0 ${width} ${height}">
-      <rect width="${width}" height="${height}" fill="white"/>
-      <g transform="translate(${x} ${y}) scale(${scale})">${shapes.map(shape => svgShapeMarkup(shape, construction)).join('')}</g>${marks}</svg>` : '';
-    const preview = $('#printPreview');
-    if (printPreviewUrl) URL.revokeObjectURL(printPreviewUrl);
-    printPreviewUrl = printMarkup ? URL.createObjectURL(new Blob([printMarkup], { type: 'image/svg+xml' })) : '';
-    if (printPreviewUrl) preview.src = printPreviewUrl;
-    else preview.removeAttribute('src');
-    preview.hidden = !fits;
-    $('#printStatus').textContent = !bounds ? 'Add visible geometry to preview this sheet.'
-      : !fits ? 'The drawing is too large at actual size. Choose landscape, a larger page, or Fit to page.'
-      : `Drawing scale ${Number((scale * 100).toFixed(2))}% · In the print dialog, use Actual size or 100%.`;
-    $('#printNowBtn').disabled = !fits;
-    $('#printNowBtn').hidden = Boolean(window.SynergyAndroid);
-    $('#printDownloadBtn').disabled = !fits;
-    let pageStyle = $('#formaPrintPage');
-    if (!pageStyle) { pageStyle = document.createElement('style'); pageStyle.id = 'formaPrintPage'; document.head.append(pageStyle); }
-    pageStyle.textContent = `@page { size: ${width / 96}in ${height / 96}in; margin: 0; }`;
-  }
-  function openPrintPreview() {
-    updatePrintPreview();
-    $('#printDialog').showModal();
-  }
-  for (const input of $$('.print-options select, .print-options input')) input.onchange = updatePrintPreview;
-  $('#printNowBtn').onclick = () => {
-    if (!printMarkup) return;
-    const [w, h] = printPapers[$('#printPaper').value];
-    const landscape = $('#printOrientation').value === 'landscape';
-    const sheet = $('#printPreview').cloneNode();
-    sheet.removeAttribute('id');
-    sheet.style.width = `${(landscape ? h : w) / 96}in`;
-    sheet.style.height = `${(landscape ? w : h) / 96}in`;
-    $('#printSheet').replaceChildren(sheet);
-    window.print();
-  };
-  $('#printDownloadBtn').onclick = () => {
-    if (printMarkup) download(printMarkup, 'image/svg+xml', 'forma-sacra-print.svg');
-  };
-  $('#printDialog').addEventListener('close', () => {
-    if (printPreviewUrl) URL.revokeObjectURL(printPreviewUrl);
-    printPreviewUrl = '';
-    $('#printPreview').removeAttribute('src');
-    $('#printSheet').replaceChildren();
-  });
-  for (const button of $$('.studio-dialog-close')) button.onclick = () => button.closest('dialog').close();
-
   function download(content, type, name) { downloadBlob(new Blob([content], { type }), name); }
   function downloadBlob(blob, name) {
     if (typeof window.SynergyAndroid?.save === 'function') {
@@ -3504,25 +2645,30 @@
   function exportDrawing(type) {
     setExportMenu(false);
     if (type === 'project') download(JSON.stringify(projectPayload(), null, 2), 'application/vnd.synergy+json', 'drawing.formasacra');
-    else if (type === 'recovery') runProjectAction(restoreLatestRecovery);
-    else if (type === 'print') openPrintPreview();
-    else if (type === 'svg' || type === 'scaled-svg') { const svg = svgMarkup(type === 'scaled-svg'); if (svg) download(svg, 'image/svg+xml', 'forma-sacra.svg'); }
+    else if (type === 'recovery') restoreLatestRecovery();
+    else if (type === 'svg') { const svg = svgMarkup(); if (svg) download(svg, 'image/svg+xml', 'forma-sacra.svg'); }
     else {
-      return exportPng().catch(error => {
+      const lesson = firstDrawing;
+      return exportPng().then(exported => {
+        if (exported && firstDrawing === lesson && lesson?.step === 'export') setFirstDrawingStep('complete');
+      }).catch(error => {
         console.error('Could not export PNG', error);
-        return false;
+        if (firstDrawing === lesson && lesson?.step === 'export') $('#firstDrawingHint').textContent = 'PNG export failed. Try again or use the Export menu.';
       });
     }
   }
 
-  async function restoreLatestRecovery() {
-    const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
-    if (!entries.length) { $('#saveState').lastChild.textContent = ' No recovery snapshot yet'; return; }
-    const recovery = JSON.parse(entries[0].document);
-    if (!Array.isArray(recovery.shapes) || !recovery.layers?.length) throw new Error('Recovery snapshot is damaged.');
-    await saveGalleryProject(true);
-    useGalleryProject({ id: projectId(), name: 'Recovered drawing', document: entries[0].document });
-    persistState();
+  function restoreLatestRecovery() {
+    try {
+      const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
+      if (!entries.length) { $('#saveState').lastChild.textContent = ' No recovery snapshot yet'; return; }
+      const recovery = JSON.parse(entries[0].document);
+      if (state.shapes.length && !confirm(`Recover the autosave from ${new Date(entries[0].savedAt).toLocaleString()}? Your current canvas will become the next recovery snapshot.`)) return;
+      archiveRecoverySnapshot(JSON.stringify(savedState()));
+      state.undo = []; state.redo = []; state.selected = -1; state.multiSelected = []; state.draft = null;
+      restoreDocument(recovery, true); syncDocumentUI(); persistState(); draw();
+      $('#saveState').lastChild.textContent = ' Autosave recovered';
+    } catch (error) { console.warn('Could not recover autosave', error); $('#saveState').lastChild.textContent = ' Recovery snapshot is damaged'; }
   }
 
   function loadLearning() {
@@ -3531,10 +2677,7 @@
       if (saved && typeof saved === 'object') learning = {
         selectedLevel: learningLevels.some(level => level.id === saved.selectedLevel) ? saved.selectedLevel : 'foundations',
         completed: Array.isArray(saved.completed) ? saved.completed.filter(id => allLessons.some(lesson => lesson.id === id)) : [],
-        activeLessonId: allLessons.some(lesson => lesson.id === saved.activeLessonId) ? saved.activeLessonId : null,
-        knowledge: Object.fromEntries(allLessons.map(({ id }) => [id, Array.isArray(saved.knowledge?.[id])
-          ? [...new Set(saved.knowledge[id].filter(index => Number.isInteger(index) && courseLessons[id].checks[index]))] : []])),
-        capstone: Array.isArray(saved.capstone) ? [...new Set(saved.capstone.filter(index => Number.isInteger(index) && capstoneReview[index]))] : []
+        activeLessonId: allLessons.some(lesson => lesson.id === saved.activeLessonId) ? saved.activeLessonId : null
       };
     } catch (error) { console.warn('Could not restore learning progress', error); }
   }
@@ -3548,1284 +2691,95 @@
     if (lessonSymbolicMeanings[lesson.id]) return lessonSymbolicMeanings[lesson.id];
     return symbolicMeanings[lesson.action?.value] || symbolicMeanings[lesson.action?.target] || 'This practice invites reflection on relationship, proportion, and the way unity expresses itself through form.';
   }
-  const lessonConnections = {
-    'first-circle': {
-      observation: 'In an ideal ripple spreading across still water, the wavefront stays circular when the wave speed is the same in every direction. Its radius grows as speed × time.',
-      practice: 'Draw two circles from the same center with radii 1 in and 2 in. Imagine them as two snapshots of one ripple. What stays fixed as the boundary grows?',
-      mental: "Keep your attention on the center while changing the radius. Naming what stays fixed and what changes is a useful habit for reading more complex constructions.",
-      spiritual: "The circle can be contemplated as an image of wholeness. Every point on its boundary relates to one center, inviting you to reflect on what remains steady as your experience expands."
-    },
-    'line-between-points': {
-      observation: 'In a uniform medium, the straight segment between two points is the shortest route between them. In optics, a ray follows a straight path through material with a uniform refractive index.',
-      practice: 'Connect two existing centers and measure the interval. Consider how a single line changes two isolated points into a relationship.',
-      mental: "Decide what your two points represent before connecting them. Notice how the line guides your eye and can become an axis for everything you draw next.",
-      spiritual: "A line can stand for a relationship or a journey. Consider what changes when two separate points are joined, and what the space between them still holds."
-    },
-    'measure-interval': {
-      observation: 'Measurement compares an interval with a standard. An inch is exactly 25.4 mm, so switching between inches and millimeters changes the number while preserving the length.',
-      practice: 'Measure one interval in inches and millimeters. Ask what the choice of unit reveals about the way you describe the same form.',
-      mental: "Estimate the distance first, then measure it. Compare the two results and ask which visual cues made the interval seem longer or shorter.",
-      spiritual: "Treat measurement as a practice of discernment. Pause to see the relationship that is already present before choosing the proportion you want to impose."
-    },
-    'vesica-piscis': {
-      observation: 'The overlap resembles a lens in cross-section. In a real optical lens, refraction bends rays at the curved boundaries. The material and surface curvature determine how strongly the rays bend.',
-      practice: 'Join one intersection to both centers. You get an equilateral triangle. Look at the lens as a shared space made by two equal boundaries.',
-      mental: "Trace each complete circle before looking at the lens between them. Shifting your attention from the two forms to their overlap lets you study a third form with its own symmetry.",
-      spiritual: "In contemporary sacred-geometry practice, the lens can be read as a cosmic womb, an image of creation arising in shared space. An almond-shaped frame called a mandorla also appears around sacred figures in medieval Christian art.",
-      spiritualSource: ["Cleveland Museum of Art · Mandorla", "https://www.clevelandart.org/art/1966.237.c"]
-    },
-    'equilateral-triangle': {
-      observation: 'An ideal pin-jointed triangle stays rigid in its plane as long as its side lengths stay fixed. That property is used in trusses.',
-      practice: 'Compare a triangle and a square. Add a diagonal to the square, then consider what the new line does to the structure.',
-      mental: "Turn the triangle and see whether you can tell which corner was originally at the top. This is a way to recognize equal relationships even when the orientation changes.",
-      spiritual: "The three equal sides can serve as a symbol of balance among three related qualities. Try naming your own three, such as intention, action, and reflection, as you trace the sides."
-    },
-    'seed-of-life': {
-      observation: 'Six is the number of equal disks that can touch one equal disk in a plane without overlapping one another. The Seed uses the same 60° arrangement of centers, with closer spacing so its circles overlap.',
-      practice: 'Measure from the middle center to any outer center. Follow the six centers around the ring and notice what one repeated interval makes possible.',
-      mental: "Follow one rule at a time: carry the same radius, move to the next center, and check the overlap. This builds confidence in repetition as a way to construct complexity.",
-      spiritual: "In contemporary sacred geometry, the rosette is often read as a seed of creation. The first circle remains present while six others share its proportions, an image of many forms growing from a common beginning."
-    },
-    'flower-of-life': {
-      observation: 'An ideal sheet of graphene has a honeycomb arrangement of carbon atoms. Its sixfold symmetry also appears in the Flower, though the atom positions form a honeycomb and the drawing’s circle centers form a triangular lattice.',
-      practice: 'Trace a hexagon through six intersections, then find a triangle inside the surrounding pattern. Notice how changing what you attend to reveals a different form.',
-      mental: "Move your attention from single petals to rows of centers, then to the whole field. The same lines support several readings depending on the scale at which you look.",
-      spiritual: "The Flower is often used as a modern symbol of interconnection. Contemplate how each circle retains its own boundary while sharing arcs and intersections with others."
-    },
-    'metatrons-cube': {
-      observation: 'A flat projection can suggest depth, as a blueprint does. A crossing between projected edges can represent edges at different depths in the object.',
-      practice: 'Pick out a cube-like frame among the lines. Compare the edges you perceive with the straight segments actually on the page.',
-      mental: "Separate the actual line segments from the solids you imagine within them. Tracing one possible outline at a time is an exercise in spatial reasoning and distinguishing observation from interpretation.",
-      spiritual: "Some contemporary esoteric practitioners use the diagram to contemplate integration and the relationships between apparently separate forms. Its modern reading can be explored alongside the geometry of the construction."
-    },
-    'revealed-petals': {
-      observation: 'Boundaries divide space into regions. In a photograph, a change in brightness can make an existing edge easier for the eye to follow.',
-      practice: 'Fill one enclosed petal, then fill its opposite. Notice which boundaries were already there and how color changes what you see first.',
-      mental: "Choose a region to make prominent, then try a neighboring one. Compare how figure and ground exchange roles even when the underlying construction stays the same.",
-      spiritual: "Filling a petal can be a metaphor for revelation. The space was already there, and a small act of attention makes it easier to see."
-    },
-    'golden-rectangle': {
-      observation: 'The golden ratio is a specific form of geometric self-similarity. In physics, similarity between scales is often approximate and holds over a limited range, as with a branching pattern.',
-      practice: 'Find the square and the smaller rectangle. Measure both rectangles and see how the same proportion can be present at different scales.',
-      mental: "Compare ratios before comparing sizes. Recognizing the same relationship in a smaller frame helps you see how proportion can survive a change of scale.",
-      spiritual: "The repeating proportion can serve as a reflection on how a part relates to the whole. Trace the smaller rectangles inward and notice the same relationship at each step."
-    },
-    'fibonacci-growth': {
-      observation: 'Some plants show spiral counts from neighboring Fibonacci numbers. These counts describe many observed arrangements, with variation between species and individuals.',
-      practice: 'Read the square sizes in order and check each new size against the previous two. Consider how a simple rule can give rise to variety.',
-      mental: "Predict the next square before you reveal it. Then compare consecutive ratios and notice how they settle toward a value, even though each step uses only addition.",
-      spiritual: "A contemplative reading sees each new term as carrying something of the two before it. The growing arrangement can prompt reflection on how past experience shapes a new direction.",
-      physicalSource: ["Royal Society Open Science · Sunflower study", "https://pmc.ncbi.nlm.nih.gov/articles/PMC4892450/"]
-    },
-    'pi-study': {
-      observation: 'A full turn is 2π radians. For circular motion, the distance traveled along the arc equals the radius multiplied by the angle in radians.',
-      practice: 'Draw a 4-inch circle and imagine rolling it one full turn. Compare the distance it would travel, about 12.566 in, with the diameter you can measure on the canvas.',
-      mental: "Compare a straight distance across the circle with the curved distance around it. Decide which quantities change when the circle doubles in size, and which relationship stays constant.",
-      spiritual: "A bounded circle can prompt contemplation of an unending decimal expansion. Its visible simplicity holds a relationship we can investigate to any precision we choose."
-    },
-    'sri-yantra': {
-      observation: 'Symmetry provides a practical way to inspect a construction. Mirrored points should have equal perpendicular distances from their axis.',
-      practice: 'Locate the bindu, the central point in the Śrī Yantra. Follow a triangle outward, then return your attention to the center, as a short contemplative exercise.',
-      mental: "Follow the path from the outer frame to the bindu, pausing at each nested layer. Separating the layers makes the interlocking geometry easier to read.",
-      spiritual: "In the Hindu Śrīvidyā tradition, the Śrī Yantra is a sacred diagram of the Goddess Tripura Sundarī. The bindu is a focus of worship and contemplation, and the nested construction gives a practitioner a way to attend to the surrounding forms.",
-      spiritualSource: ["Robert Beer Archive · Śrī Yantra by Gyankar Vajracharya", "https://tibetanart.com/artworks/145-shri-yantra"]
-    },
-    'tree-of-life': {
-      observation: 'A network can be studied through its nodes and connections. Two diagrams can preserve the same network even when their node positions and line lengths differ.',
-      practice: 'Follow two paths in Forma Sacra’s Tree diagram. Compare the connections you travel with the way the spheres are arranged on the page.',
-      mental: "Trace a route through the diagram and describe it in terms of steps and connections. This helps distinguish the order of a path from the physical spacing of the nodes.",
-      spiritual: "In Jewish Kabbalah, Tree of Life diagrams arrange the ten sefirot, which are understood in relation to divine manifestation. Historical diagrams vary, and each arrangement offers a particular way to contemplate their relationships.",
-      spiritualSource: ["Center for Jewish Art · Historical sefirot diagrams", "https://cja.huji.ac.il/?f=subject&id=2777&mode=treefriend"]
-    },
-    'yin-yang': {
-      observation: 'Rotating the ideal diagram by 180° exchanges the two lobes and their dots. Each lobe occupies half the disk before the dots are added.',
-      practice: 'Compare the curved boundary and the two dots. In the yin–yang tradition, the opposite-colored dots invite reflection on how qualities can coexist and change.',
-      mental: "Turn the pattern half a revolution and track where your attention goes. The change makes it easier to see balance as a relationship that can persist through movement.",
-      spiritual: "In Chinese thought, yin and yang describe complementary, alternating aspects of the world. Read the paired dots as a reminder that each quality can contain the conditions for its counterpart to arise.",
-      spiritualSource: ["The Metropolitan Museum of Art · Daoism and yin–yang", "https://resources.metmuseum.org/resources/metpublications/pdf/The_Arts_of_Korea_A_Resource_for_Educators.pdf#page=48"]
-    },
-    'lasso-transform': {
-      observation: 'Translation and rotation preserve lengths and angles. Uniform scaling changes lengths and preserves angles.',
-      practice: 'Scale a motif and compare an angle before and after. Which relationships help you recognize the same motif at a different size?',
-      mental: "Choose two landmarks inside a motif before transforming it. Find them afterward and describe what changed about their placement and what persisted about their relationship.",
-      spiritual: "Changing the motif’s place, size, or orientation can be a metaphor for change with continuity. Reflect on which relationships let you recognize the familiar form in a new setting."
-    },
-    'radial-composition': {
-      observation: 'A regular sixfold arrangement maps onto itself after a 60° turn, as in an idealized snow crystal viewed along its main axis.',
-      practice: 'Repeat a motif six times around one center, then imagine rotating it by one step. Observe where a small irregularity becomes visible.',
-      mental: "Plan the angle and center before you repeat the motif. Predict where the final copy will land, then check for small differences as the arrangement closes.",
-      spiritual: "A shared center can be contemplated as the point from which many expressions radiate. Look at how each repeated motif has a place of its own within a single coherent whole."
-    },
-    'original-seal': {
-      observation: 'Symmetry, scale, and contrast can be inspected independently. Changing one of them gives you a way to see how it affects the whole composition.',
-      practice: 'Choose one intention for the seal. Change a single interval or color and observe whether the drawing still expresses that intention.',
-      mental: "Start with one governing decision, such as a proportion or repeated angle. Changing one variable at a time helps you recognize which choices carry your intention.",
-      spiritual: "Treat the finished seal as a personal symbol. Decide what each form means to you, then consider whether the relationships between those forms express the intention you started with."
-    }
-  };
-  function lessonLens(label, content, source) {
-    const reference = source ? `<a href="${escapeHTML(source[1])}" target="_blank" rel="noopener">${escapeHTML(source[0])}</a>` : '';
-    return `<section class="lesson-lens"><h5>${label}</h5><p>${escapeHTML(content)}</p>${reference}</section>`;
-  }
-  function lessonNotes(lesson, expanded) {
-    const { observation, practice, mental, spiritual, physicalSource, spiritualSource } = lessonConnections[lesson.id];
-    return `<details class="lesson-notes" data-lesson-notes="${lesson.id}"${expanded ? ' open' : ''}>
-      <summary>Physical, mental, and spiritual connections</summary>
-      <div class="lesson-lenses">
-        ${lessonLens('Physical', observation, physicalSource)}
-        ${lessonLens('Mental', mental)}
-        ${lessonLens('Spiritual', spiritual, spiritualSource)}
-      </div>
-      <div class="lesson-practice"><h5>Try on the canvas</h5><p>${escapeHTML(practice)}</p></div>
-    </details>`;
-  }
-  const courseSources = {
-    circle: ['Euclid, Elements I.15–18 · circle and diameter', 'https://mathcs.clarku.edu/~djoyce/elements/bookI/defI15.html'],
-    construction: ['Euclid, Elements I.1 · construct an equilateral triangle', 'https://www.maths.tcd.ie/~dwilkins/Euclid/Elements_Lardner1855/BookI/EuclidElementsBk01Prop01_Lardner1855.php'],
-    bisector: ['Euclid, Elements I.10 · bisect a segment', 'https://mathcs.clarku.edu/~DJoyce/java/elements/bookI/propI10.html'],
-    units: ['NIST · SI units and the exact inch conversion', 'https://www.nist.gov/pml/owm/si-units-length'],
-    mandorla: ['National Gallery of Art · Christ in Majesty, early 12th century', 'https://www.nga.gov/artworks/46306-christ-majesty-recto'],
-    hexagon: ['Euclid, Elements IV.15 · inscribe a regular hexagon', 'https://mathcs.clarku.edu/~djoyce/elements/bookIV/propIV15.html'],
-    rosette: ['British Museum · bowl with a six-petalled rosette', 'https://islamicworld.britishmuseum.org/collection/RRM10125/'],
-    pattern: ['The Met · Geometric patterns in Islamic art', 'https://www.metmuseum.org/en/essays/geometric-patterns-in-islamic-art'],
-    phi: ['Euclid, Elements VI.30 · division in extreme and mean ratio', 'https://mathcs.clarku.edu/~DJoyce/java/elements/bookVI/propVI30.html'],
-    fibonacci: ['University of Utah · the rabbit problem in Liber Abaci', 'https://www.math.utah.edu/~beebe/software/java/fibonacci/liber-abaci.html'],
-    sunflower: ['Swinton, Ochu and colleagues · measurements of sunflower seedheads', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4892450/'],
-    pi: ['Archimedes, Measurement of a Circle · T. L. Heath translation', 'https://geometor.github.io/archimedes/measurement_of_a_circle/index.html'],
-    yantra: ['Alexey Kulaichev · Śrīyantra and its Mathematical Properties', 'https://insa.ndl.gov.in/items/d4c61eeb-00b9-435f-acaf-62db328a5870'],
-    huet: ['Gérard Huet · Śrī Yantra Geometry', 'https://gallium.inria.fr/~huet/PUBLIC/Nivat.pdf'],
-    tree: ['John Rylands Library · Tree of Life manuscript, Hebrew MS 32', 'https://iiif.biblissima.fr/collections/manifest/ff9a95454d2570a5092cc2929372ada5b01149c0'],
-    taiji: ['Smithsonian National Museum of Asian Art · Bowl with eight trigrams', 'https://asia-archive.si.edu/object/F1995.8/'],
-    taijiText: ['Chinese Text Project · Zhu Zi yu lei on the Taijitu', 'https://ctext.org/text.pl?if=en&node=597667&remap=gb']
-  };
-  const courseLessons = {
-    'first-circle': {
-      skill: 'Construct a circle from a center and a radius, then explain what makes it a circle.',
-      idea: 'A circle is the set of all points in a plane at a fixed distance from one point. The distance is the radius r, and that fixed point is the center. A chord joins two boundary points, and the chord through the center is a diameter of length 2r. Drawings may show the boundary, the filled disk, or both.',
-      steps: ['Mark a center O. Place a circle with radius 1 in in your practice canvas.', 'Draw a second circle with diameter 2 in at the same center. Compare the two outlines.', 'Draw a chord away from O, then draw a second chord through O. Measure both.'],
-      verify: 'For a 1 in radius, the diameter reads 2 in. Sample radii in different directions. The off-center chord should be shorter than 2 in, even if its stroke looks just as long at a glance.',
-      extend: 'Duplicate the construction and double the radius. Predict the change in circumference and area before checking. Lengths double and the filled area becomes four times larger.',
-      context: 'Euclid defines the circle by equal distances from its center. You can also use the unbroken outline as a contemplative image of wholeness. Its mathematical definition holds regardless of that interpretation.',
-      sources: ['circle'],
-      checks: [
-        ['A circle has diameter 6 cm. What radius produces the same outline?', ['12 cm', '3 cm', '6 cm'], 1, 'A diameter contains two radii, so 6 ÷ 2 = 3 cm.'],
-        ['What happens to the area of the disk when its radius doubles?', ['It doubles', 'It stays the same', 'It quadruples'], 2, 'Area is πr². Doubling both linear dimensions multiplies area by 2².']
-      ]
-    },
-    'line-between-points': {
-      skill: 'Use endpoints and perpendicular bisectors to locate a midpoint precisely.',
-      idea: 'A straight segment is the finite path from A to B. Its midpoint M has AM = MB. The perpendicular bisector through M contains every point equidistant from A and B. The whole infinite line and the selected segment have different extents.',
-      steps: ['Draw a 2 in segment AB. Keep the endpoints visible as anchors.', 'Draw equal-radius circles at A and B, with a radius greater than half the segment length.', 'Join the two intersections. Mark M where that line crosses AB.'],
-      verify: 'Measure AM and MB. Both should be 1 in. The joining line should meet AB at 90°. If the circles touch at only one point, increase the radius so they produce two intersections.',
-      extend: 'Repeat on a slanted segment with grid snapping off and vertex snapping on. The bisector should rotate with the construction even though the square grid stays fixed.',
-      context: 'In Euclid’s bisection construction, symmetry is established through equal lengths. In ornament and drawing, an axis can organize what appears on either side, whether you repeat the same form or deliberately vary it.',
-      sources: ['bisector'],
-      checks: [
-        ['Where is a point that is equally far from A and B?', ['Somewhere on their perpendicular bisector', 'Anywhere along segment AB', 'Only at A or B'], 0, 'Every point on the perpendicular bisector has the same distance to both endpoints.'],
-        ['AB is 10 units. Two circles centered at A and B each have radius 5 units. How many shared points do they have?', ['Two', 'One', 'Zero'], 1, 'The radii add to the center distance, so the circles are externally tangent.']
-      ]
-    },
-    'measure-interval': {
-      skill: 'Translate dimensions between units and distinguish actual size from screen zoom.',
-      idea: 'A length combines a number and a unit. One international inch is exactly 25.4 mm. Zoom changes how much screen space an interval occupies. A printed drawing also depends on the scale chosen in the print dialog.',
-      steps: ['Measure a 1 in segment from endpoint to endpoint.', 'Change the Measure or ruler unit to mm and read the same interval.', 'Zoom in, measure again, then open Print preview at Actual size and turn on its calibration square.'],
-      verify: 'The interval should read 25.4 mm at every zoom level. On paper, measure the calibration square with a physical ruler and confirm that its side is 25.4 mm. Select 100% in the print dialog if your printer offers scaling.',
-      extend: 'Construct a 50.8 mm square, then predict the width in inches. Export a construction sheet and see whether the printed side matches your intended size.',
-      context: 'Shared standards let makers describe a proportion so it can be reproduced in another studio. When studying an old object, record the units and how you measured before drawing conclusions about a deliberate ratio.',
-      sources: ['units'],
-      checks: [
-        ['What does a 2 in segment measure in millimeters?', ['25.4 mm', '5.08 mm', '50.8 mm'], 2, 'Multiply inches by exactly 25.4 millimeters per inch.'],
-        ['You zoom from 100% to 200%. What happens to the measured length?', ['It stays the same', 'It doubles', 'It is cut in half'], 0, 'Zoom changes the view. The endpoints and the distance between them stay fixed.']
-      ]
-    },
-    'vesica-piscis': {
-      skill: 'Construct the equal-radius Vesica Piscis and derive the proportions of its lens.',
-      idea: 'Two circles of radius r with centers separated by r cut out a lens. Each center is on the other circle. The lens is r wide along the center line and √3r tall along the common chord. Each half of the chord forms a right triangle with legs r/2 and √3r/2, and hypotenuse r.',
-      steps: ['Draw two equal circles. Place the center of the second on the circumference of the first.', 'Draw the segment between the centers, then the common chord between the two intersections.', 'Draw lines from one intersection to both centers to expose an equilateral triangle.'],
-      verify: 'At r = 2 in, the centers are 2 in apart and the common chord is approximately 3.464 in. The chord crosses the center line at its midpoint and at 90°.',
-      extend: 'Move the centers farther apart while keeping both radii fixed. Predict the change in the lens, then find the moment it collapses to a tangent point at separation 2r.',
-      context: 'An early 12th-century Christ in Majesty miniature frames the figure in an almond-shaped mandorla. That gives a concrete example of the lens form in Christian iconography. Some contemporary esoteric readings call the lens a cosmic womb, using the shared space as an image of creation. A mandorla’s outline alone cannot establish the exact radius used to draft it.',
-      sources: ['construction', 'mandorla'],
-      checks: [
-        ['For radii 2 in and center spacing 2 in, what is the length of the common chord?', ['2 in', 'About 3.464 in', '4 in'], 1, 'The chord is √3 times the radius at this spacing.'],
-        ['At what separation do two circles of equal radius r touch externally?', ['r ÷ 2', 'r', '2r'], 2, 'At external tangency the center distance equals the sum of the radii.']
-      ]
-    },
-    'equilateral-triangle': {
-      skill: 'Prove three sides are equal by constructing a triangle from circle intersections.',
-      idea: 'Given base AB of length s, draw one circle centered at A and one centered at B, each of radius s. At either intersection C, AC = BC = AB because the two new sides are radii. This is Euclid’s first proposition. The altitude bisects the base into two segments of length s/2.',
-      steps: ['Draw segment AB and place equal-radius circles at both endpoints, each with radius AB.', 'Join one intersection to A and B. Draw the altitude from that intersection to the midpoint of AB.', 'Make a second version using Exact triangle with both base angles set to 60°. Compare and measure both versions.'],
-      verify: 'All three sides measure s. The altitude is (√3/2)s, so a 2 in side gives a height of approximately 1.732 in. The two circle intersections give reflected solutions on either side of the base.',
-      extend: 'Inscribed regular hexagons decompose into six equilateral triangles around their center. Sketch one by stepping the radius along the circumference and use the triangle to verify the first step.',
-      context: 'A triangle has three sides, but its symbolism depends on the work and community using it. An equilateral triangle is a precise construction that can also support a personal meditation on balance among three elements.',
-      sources: ['construction', 'hexagon'],
-      checks: [
-        ['Why does AC in Euclid’s construction equal AB?', ['Both are radii of the circle centered at A', 'Every two chords have the same length', 'The picture has a vertical axis'], 0, 'The compass opening is AB, and C lies on the circle drawn from A.'],
-        ['How high is an equilateral triangle with a 4-unit side?', ['2 units', '2√3 units', '4√3 units'], 1, 'A right triangle with hypotenuse 4 and horizontal leg 2 has height √(16 − 4) = 2√3.']
-      ]
-    },
-    'seed-of-life': {
-      skill: 'Build a seven-circle rosette directly from its compass rule and verify the sixfold symmetry.',
-      idea: 'The Seed of Life uses one center circle and six circles with equal radii. The six outer centers mark a regular hexagon. Every center on that hexagon is r from the center of the construction and r from its two neighboring centers. Repeating the interval closes the ring because six angles of 60° make a full turn.',
-      steps: ['Draw the center circle and place a second circle at a point on its perimeter. Keep the same radius.', 'Place the next center at the intersection of those circles on the side you are building toward.', 'Carry the same radius through the remaining four circles until the ring closes. Connect neighboring centers on a guide layer.'],
-      verify: 'Measure an outer-to-center segment and a segment between adjacent outer centers. Both are r. A rotation of 60° around the original center maps the undecorated arrangement onto itself.',
-      extend: 'Place the linked Seed of Life starter on a second canvas. Resize one circle. Compare the six radial offsets before and after. Fill a single petal and observe how its color changes the visible symmetry while the underlying circles stay symmetric.',
-      context: 'The name Seed of Life is used in contemporary sacred geometry, where the rosette can suggest emergence or first growth. The six-petalled rosette is also a useful comparison across decorative works. Compare an object’s documented use with the meaning you bring to your own drawing.',
-      sources: ['hexagon', 'rosette'],
-      checks: [
-        ['There are six equally spaced outer centers. What angle separates neighboring centers?', ['30°', '90°', '60°'], 2, 'A full turn divided into six equal angles gives 60°.'],
-        ['Which two intervals in the undecorated Seed both equal r?', ['Adjacent outer centers and outer-to-center spacing', 'Opposite outer centers and the diameter', 'The common chord and the full width'], 0, 'The center and any two neighboring outer centers form an equilateral triangle of side r.']
-      ]
-    },
-    'flower-of-life': {
-      skill: 'Extend the Seed on a triangular lattice and diagnose cumulative placement error.',
-      idea: 'Each circle center is a point on a triangular lattice. Take two directions separated by 60° and step by one radius in either direction. The first ring has six positions and the second has twelve. With the center, those rings make the nineteen-circle Flower study in Forma Sacra. A triangular center lattice can be cropped in many ways.',
-      steps: ['Build the Seed, then identify every outside intersection available at the next lattice spacing.', 'Place twelve additional equal circles at the centers in the second ring. Preserve shared vertices as you go.', 'Connect selected centers to display the triangular lattice on a separate layer and compare the boundary in three orientations.'],
-      verify: 'Count 1 + 6 + 12 centers. For two adjacent rows, the row spacing is (√3/2)r. A corner center of the second ring is 2r from the origin. Neighbors on the lattice stay r apart even when their distances to the origin differ.',
-      extend: 'Extend to a third ring of 18 centers and predict the total of 37 before counting. Frame a smaller part of the construction and see how the cropped view suggests a pattern continuing off-page.',
-      context: 'Intersecting-circle patterns can be examined in documented objects such as the British Museum bowl. The contemporary Flower of Life title and interpretations belong to their own context. An object’s date and label help you distinguish documented use from a modern reading.',
-      sources: ['hexagon', 'rosette', 'pattern'],
-      checks: [
-        ['How many circle centers are in the first two rings plus the center?', ['18', '19', '21'], 1, 'Count 6 in the first ring, 12 in the second, and 1 at the origin.'],
-        ['What can reveal a drifting copy even if its outline appears to overlap?', ['The color of its stroke', 'The overall zoom percentage', 'A changed distance between neighboring lattice centers'], 2, 'A nearest-neighbor distance other than r breaks the construction rule.']
-      ]
-    },
-    'metatrons-cube': {
-      skill: 'Read a circle-center diagram as a graph and distinguish a planar view from a solid.',
-      idea: 'Use the thirteen centers as vertices. Connecting every pair produces a complete graph with 13 × 12 ÷ 2 = 78 segments before possible overlap. The Forma Sacra starter draws a subset of nearby connections so individual segments remain readable. A polygon hidden in the network can suggest a projected solid when you state which points and edges you choose.',
-      steps: ['Place the Fruit of Life and mark its thirteen center points.', 'Join one center to the other twelve on a guide layer. Choose another center and notice the shared connection already drawn.', 'Inspect Metatron’s Cube in a separate practice layer and trace one intended outline with a contrasting stroke.'],
-      verify: 'Count each unordered pair once. When interpreting a cube outline, identify which segments act as its twelve edges and which crossings are just overlaps in the drawing.',
-      extend: 'Compare two different outlines in the same network. For each, explain what the view preserves and what information you would need to reconstruct a unique three-dimensional form.',
-      context: 'Contemporary esoteric practice associates this diagram with integration and protection and often names it after Metatron. Treat the modern geometric diagram and its attributed symbolism as a subject of study. Shared names and resemblances can prompt a comparison without establishing a historical lineage.',
-      sources: [],
-      checks: [
-        ['How many distinct pairs can be formed from thirteen centers?', ['156', '78', '39'], 1, 'Each of thirteen centers pairs with twelve others. Divide by two to count A–B and B–A only once.'],
-        ['What does a crossing in a planar drawing establish about a proposed 3D solid?', ['Every crossing is a vertex', 'The crossing proves equal edge lengths', 'The crossing may be overlap in the projection'], 2, 'Projected edges can cross on the page even when the corresponding spatial edges never meet.']
-      ]
-    },
-    'revealed-petals': {
-      skill: 'Use bounded regions, layers, and figure–ground reversal to reveal multiple readings of one diagram.',
-      idea: 'The same set of construction lines can divide a drawing into many regions. Fill works on enclosed regions, so a gap can let color extend into a much larger area. Figure–ground refers to which area reads as the subject and which falls into the background.',
-      steps: ['Build a Vesica or Seed on a construction layer and lock that layer.', 'Add a separate layer, choose Fill, and highlight a single lens or a set of three alternate petals.', 'Duplicate the drawing and fill the complementary regions. Hide the guides to compare both silhouettes.'],
-      verify: 'Turn the fill layer off and check that the outlines of both compositions coincide. If color escapes, zoom in and find the open boundary before trying to fill again.',
-      extend: 'Create a third version using the same drawing and two values of one hue. See how much visual depth you can produce with color value and transparency alone.',
-      context: 'Interlaced ornament offers many ways to switch attention between motif and background. As a reflective exercise, notice how a shift in attention can make the same geometry read differently.',
-      sources: ['pattern', 'rosette'],
-      checks: [
-        ['Color spills from an intended petal into its neighbor. What should you check first?', ['The export format', 'A gap along the shared boundary', 'The fill color’s hue'], 1, 'A region needs a closed boundary. A gap can connect two regions.'],
-        ['How can you compare two fill schemes against identical outlines?', ['Change the center positions', 'Scale the copies differently', 'Duplicate the drawing and keep the fills on a separate layer'], 2, 'Independent fill layers make changes easy to isolate and compare.']
-      ]
-    },
-    'golden-rectangle': {
-      skill: 'Construct a golden rectangle, understand why its proportions repeat, and compare two kinds of spiral.',
-      idea: 'Let L and S be the longer and shorter sides. A golden rectangle has L/S = S/(L−S). Writing x = L/S yields x² = x + 1, whose positive solution is φ = (1+√5)/2, about 1.618. Removing the S-by-S square leaves a rotated, similar rectangle.',
-      steps: ['Draw a square of side 2 in and find the midpoint of its bottom edge.', 'Draw a circle from that midpoint through the opposite top corner. Extend the bottom edge to its intersection with the circle.', 'Raise a perpendicular at the new point and close the rectangle. Measure width and height.'],
-      verify: 'The long side is 1 + √5 in, about 3.236 in. Divide by the 2 in short side. Subtract the square and compare the remaining side ratio after rotation.',
-      extend: 'Draw quarter-circle arcs across successive squares. Compare their piecewise circular path with a logarithmic spiral whose distance from the pole is multiplied by φ every 90°. Both can make useful compositions and have different equations.',
-      context: 'Euclid worked with division in extreme and mean ratio. Later symbolic readings prize the recurrence of the same proportion at smaller scales. For an artwork attributed to this ratio, look for documented design choices or a reproducible measurement before drawing a conclusion.',
-      sources: ['phi'],
-      checks: [
-        ['Which equation expresses the golden rectangle’s self-similarity?', ['x² = x + 1', 'x = 2π', 'x² = 2x'], 0, 'After removing the square, the short and long roles swap. x = 1/(x − 1).'],
-        ['What distinguishes a quarter-circle construction from a logarithmic spiral?', ['The two are exactly the same curve', 'Only the quarter-circle construction has a radius', 'The quarter-circle construction is assembled from arcs with different centers'], 2, 'A logarithmic spiral uses one pole and a fixed scale factor for equal turns.']
-      ]
-    },
-    'fibonacci-growth': {
-      skill: 'Generate the sequence, explain its relationship to φ, and recognize the limits of natural analogies.',
-      idea: 'Start at 1, 1. Add the previous two terms to get each new term. Consecutive ratios alternate around φ and approach it. For example, 8/5 = 1.6 and 13/8 = 1.625. Tiling by squares of those sizes gives a visible record of the recurrence.',
-      steps: ['Build a strip beginning with two 1-unit squares. Add squares of sizes 2, 3, 5, and 8 along its growing outside edges.', 'Write down several adjacent ratios and compare them to 1.618.', 'Open the Golden-angle Phyllotaxis starter and count a clear family of spirals in each direction.'],
-      verify: 'Your next two square sizes are 13 and 21. Compare the model with a real sunflower photo and report what you counted. Published measurements found Fibonacci counts, nearby values, and examples outside that pattern.',
-      extend: 'Start with 2 and 1 and use the same rule. Compare the resulting Lucas numbers and their successive ratios with the Fibonacci sequence.',
-      context: 'The rabbit problem in Leonardo of Pisa’s Liber Abaci is a well-known historical example. Plant spiral counts come from observation. Many examples follow Fibonacci numbers, and measured departures are useful evidence for testing models.',
-      sources: ['fibonacci', 'sunflower'],
-      checks: [
-        ['What square comes after an 8-unit square and a 13-unit square in the Fibonacci construction?', ['16 units', '21 units', '104 units'], 1, 'Add the immediately preceding pair. 8 + 13 = 21.'],
-        ['What did the cited sunflower study report?', ['Fibonacci and non-Fibonacci counts', 'Only Fibonacci counts', 'Exactly the same count for every plant'], 0, 'The researchers documented several kinds of departure alongside many Fibonacci counts.']
-      ]
-    },
-    'pi-study': {
-      skill: 'Distinguish circumference, area, and diameter, then reproduce a geometric bound for π.',
-      idea: 'π is the ratio C/D for any circle. This ratio stays constant when the circle is scaled. Circumference is 2πr and disk area is πr². Archimedes bounded the ratio using perimeters of inscribed and circumscribed regular polygons.',
-      steps: ['Draw a circle of diameter 4 in. Write down its predicted circumference.', 'Inscribe a regular hexagon and measure one side. Then draw a hexagon whose sides touch the circle.', 'Multiply each side length by six and compare both perimeters with the circle’s predicted circumference.'],
-      verify: 'The 4 in circle has circumference about 12.566 in. The inner hexagon’s perimeter is 12 in and the outer one’s is approximately 13.856 in. A greater number of sides can tighten these bounds.',
-      extend: 'Construct a twelve-sided pair and compare the width of the interval with your hexagon result. Explain why perimeter bounds are stronger evidence than a single rounded measurement.',
-      context: 'The surviving Measurement of a Circle places π between 223/71 and 22/7. This is an example of a mathematical claim backed by a procedure another person can reproduce.',
-      sources: ['pi', 'hexagon'],
-      checks: [
-        ['What is the circumference of a circle with diameter 10 cm?', ['5π cm', '100π cm', '10π cm'], 2, 'Circumference equals π times the diameter.'],
-        ['Which polygon provides the lower perimeter bound?', ['The one inscribed in the circle', 'The one circumscribing the circle', 'Either one, depending on orientation'], 0, 'Each inscribed side cuts across the arc it spans. The outer sides touch the circle and enclose it.']
-      ]
-    },
-    'sri-yantra': {
-      skill: 'Read the structure of a Śrī Yantra and identify the intersection constraints that make it difficult to draft.',
-      idea: 'The central construction interweaves four upward and five downward triangles around a bindu, or central point. In the classical arrangement their edges form forty-three smaller triangular regions. Lotus bands and an outer square enclosure frame the center. Geometrically, several intended crossings require three lines to meet at a single point, a property called concurrency.',
-      steps: ['Open Huet’s published figure beside the editable study. Trace the central axis, then count the upward and downward parent triangles in the reference.', 'Choose one intended triple intersection and trace its three contributing edges on separate layers.', 'Duplicate the trace and adjust one parent triangle slightly. Observe how one intended crossing splits into several nearby crossings.'],
-      verify: 'At a concurrent crossing, the pairwise intersections share coordinates. A very small gap is still measurable when zoomed in. Identify which parts of the editable starter you would revise when working toward a specific published construction.',
-      extend: 'Compare the nested bands in two documented diagrams. Record the source for each example and describe which relationships you can measure and which belong to its tradition of use.',
-      context: 'The Śrī Yantra belongs to Tantric Hindu practice and has particular significance in Śrīvidyā, where it is associated with Lalitā Tripurasundarī. The bindu can be a focus of worship or contemplation. The editable study is a drawing exercise and the published diagrams are references for studying the traditional arrangement.',
-      sources: ['yantra', 'huet'],
-      checks: [
-        ['What does concurrency mean in this study?', ['Three or more lines pass through a common point', 'All the triangles have the same area', 'Every triangle is equilateral'], 0, 'Concurrency is a shared intersection. Small offsets can split one intended meeting into multiple points.'],
-        ['Which image should you use to verify the traditional region count?', ['A freehand stack of nine triangles', 'A documented Śrī Yantra construction', 'Any diagram with a central dot'], 1, 'The count depends on specific relationships between the edges. The number of large triangles alone does not determine it.']
-      ]
-    },
-    'tree-of-life': {
-      skill: 'Read a Kabbalistic Tree of Life as a diagram of relationships, and compare it with a manuscript example.',
-      idea: 'A network can retain its identity when the spacing changes, as long as the same nodes are connected. In the Tree study, circular nodes and connecting paths form a diagram with a central axis and flanking columns. Geometry describes the layout, while textual traditions inform the identity and meaning of its parts.',
-      steps: ['Place the editable Tree on one layer and draw its vertical axis. Locate pairs of nodes at equal distances from it.', 'Draw a second copy with longer spacing between columns. Keep the same endpoints for the same paths.', 'Open Hebrew MS 32 and find the diagram on folio 58a. Compare its arrangement with the app’s study.'],
-      verify: 'Record which adjacency relationships survived the resizing. For bilateral symmetry, compare the perpendicular distances from paired nodes to the axis. A crossing between paths only adds a graph node when the construction defines one there.',
-      extend: 'Create a clearly labeled geometric interpretation with its own layout and a short note identifying the manuscript you consulted. Explain one structural feature and one context-specific interpretation.',
-      context: 'The ten sefirot are a central theme of Jewish Kabbalah. Hayyim Vital’s Tree of Life manuscript tradition offers a concrete historical example. Surviving diagrams have different arrangements and emphases, which makes identifying the source part of the exercise.',
-      sources: ['tree'],
-      checks: [
-        ['You stretch the three columns horizontally and keep the same node connections. What remains?', ['Every angle', 'Every length', 'The graph’s adjacency'], 2, 'Adjacency records which nodes share an edge. Changing their positions can change distances and angles.'],
-        ['Why identify a source when describing a Tree of Life diagram?', ['Different Kabbalistic diagrams may arrange or emphasize relationships differently', 'Ten nodes specify a unique layout', 'The placement of lines has no interpretive value'], 0, 'The manuscript and tradition supply context beyond the drawing’s visual similarities.']
-      ]
-    },
-    'yin-yang': {
-      skill: 'Construct the familiar taijitu divider with semicircles and test complementary symmetry.',
-      idea: 'Take an outer circle of radius R and divide a diameter into two halves. Use each half as the diameter of an inner semicircle with radius R/2. Draw the arcs on opposite sides to make the S. A half turn of 180° swaps the two regions. If their dots and colors are exchanged as well, the colored arrangement maps onto itself.',
-      steps: ['Draw the outer circle and a vertical diameter. Mark the midpoint of each half of that diameter.', 'Draw the two inner semicircles from those centers, using opposite sides of the diameter. Use Trim to keep the relevant arcs.', 'Add equal contrasting dots at the two inner centers. Fill the two regions and compare their balance.'],
-      verify: 'With R = 2 in, each semicircle has radius 1 in. The uncolored divider has half-turn symmetry. When you apply contrasting colors, a half turn exchanges the colored halves.',
-      extend: 'Duplicate and rotate the diagram. Compare a half turn to a mirror reflection. Track which operation changes the direction of the S.',
-      context: 'In Chinese thought, yin and yang are relational and changing aspects. The Smithsonian bowl places a taiji diagram alongside the Eight Trigrams, an example of its use with other symbols. The small opposing dots can prompt reflection on how each aspect contains the possibility of the other.',
-      sources: ['taiji', 'taijiText'],
-      checks: [
-        ['If the outer circle has radius 5 cm, what radius should each inner semicircle have?', ['1.25 cm', '2.5 cm', '5 cm'], 1, 'Each inner diameter is one half of the outer diameter, so each inner radius is R/2.'],
-        ['Which rotation swaps the two regions in this construction?', ['45°', '90°', '180°'], 2, 'A half turn exchanges the two semicircle centers and carries each half into the other.']
-      ]
-    },
-    'lasso-transform': {
-      skill: 'Predict which properties survive a move, a rotation, or a uniform change of scale.',
-      idea: 'Translation adds the same displacement to every point. Rotation changes direction about a selected pivot and preserves distances and angles. Uniform scaling multiplies distances by one factor and preserves angle and ratio. If the length factor is k, area scales by k².',
-      steps: ['Lasso a finished motif and duplicate it. Mark a pair of reference points so you can compare the two copies.', 'Move the copy, then rotate it about its displayed pivot. Measure that reference interval after both operations.', 'Scale the second motif uniformly. Record the new length ratio and compare one angle.'],
-      verify: 'After translation or rotation, the reference length is unchanged. One + Scale step multiplies lengths by 1.1 and area by 1.21. At 150% scale, lengths are multiplied by 1.5 and area by 2.25. If a linked shape follows a source outside your selection, inspect its link before transforming a group.',
-      extend: 'Apply a rotation followed by a translation. Compare the result of translating first and then rotating around the same fixed world point. Record the pivot to make your procedure reproducible.',
-      context: 'Moving and turning a repeated motif makes its underlying rules easier to see. The same operations are useful for checking patterns in objects and for planning ornament that can be reproduced at multiple sizes.',
-      sources: ['pattern'],
-      checks: [
-        ['At 150% uniform scale, a region of area 8 becomes what area?', ['12', '18', '20'], 1, 'Multiply 8 by 1.5² = 2.25 to obtain 18.'],
-        ['Which operation changes a motif’s orientation while preserving its distances?', ['Rotation', 'Uniform scaling by 2', 'Translation'], 0, 'Rotation turns the whole motif around a pivot without changing lengths.']
-      ]
-    },
-    'radial-composition': {
-      skill: 'Design a radial pattern by setting a pivot, a repeat count, and an exact angular interval.',
-      idea: 'For n equally spaced placements around a pivot, the rotation step is 360°/n. A repeated asymmetric motif can have rotational symmetry while lacking mirror symmetry. Its chirality, or handedness, is preserved by rotation and reversed by reflection.',
-      steps: ['Draw a center marker and an off-center motif with a recognizable direction.', 'Choose eight placements including the original. Mark the direction of each position in 45° steps around the same center.', 'Copy the motif to those measured positions and rotate through the matching angles. Compare the original and last positions for closure.'],
-      verify: 'Check the pivot-to-motif distance at each placement. Measure a few adjacent angles. The eighth copy position would repeat the location of the original after a full turn, so use the original plus seven new copies.',
-      extend: 'Make a version with five repeats at 72°. Then replace every other motif in the eight-repeat version with its reflection and test which symmetries remain.',
-      context: 'Radial organization appears in many independent decorative traditions. The construction gives you a way to describe a formal similarity and leaves room to study what different artists intended with it.',
-      sources: ['pattern', 'rosette'],
-      checks: [
-        ['What interval places nine motifs evenly around a single pivot?', ['36°', '45°', '40°'], 2, 'The nine equal intervals must add to a full turn, so 360° ÷ 9 = 40°.'],
-        ['Can a pattern have rotational symmetry without mirror symmetry?', ['Yes, an oriented asymmetric motif can retain its handedness', 'No, rotation always implies reflection', 'Only if every motif is a circle'], 0, 'A half turn or a smaller rotation does not reverse handedness. A mirror reflection does.']
-      ]
-    },
-    'original-seal': {
-      skill: 'Design, verify, and explain an original seal someone else can reconstruct from your instructions.',
-      idea: 'An original design can be expressive and reproducible at the same time. Choose a small set of rules before drawing: one primary interval, one symmetry or asymmetry decision, and one reason for including each component. Keep guide geometry available so another person can audit the design.',
-      steps: ['Write a brief with an intended use, a primary radius or module, and a single design goal. Start with a blank practice canvas.', 'Build a guide layer, then draw a final layer. Use at least three geometric elements, one measured interval, and one deliberately filled region.', 'Save a construction sheet and a presentation version. Add a short written construction order and an explanation of the symbols or references you chose.'],
-      verify: 'Ask whether someone could reconstruct your seal from your sheet. Include the units, pivot, at least two measured relationships, and the intended print scale. Distinguish any documented cultural reference from your personal interpretation.',
-      extend: 'Duplicate the seal and change only one rule, such as the number of repeats. Compare what becomes more legible at small sizes and what loses coherence. Explain why you prefer one version.',
-      context: 'An original seal can express your own interpretation. When borrowing a form from a living tradition or an identifiable artwork, name the source and describe your adaptation with care.',
-      sources: [],
-      checks: [
-        ['Which description makes a radial seal most reproducible?', ['Use a warm gold and make it feel balanced', 'Specify the pivot, base radius, repeat count, and construction order', 'Include only a screenshot of the finish'], 1, 'Those inputs describe the relationships and steps a second person needs to rebuild the form.'],
-        ['Which statement distinguishes evidence from interpretation?', ['This figure has a measured sixfold repeat. I use it to suggest growth.', 'Sixfold repeat proves this design was always a symbol of growth.', 'Every similar design derives from the same source.'], 0, 'The first sentence reports something measurable. The second phrase identifies what the artist is choosing to express.']
-      ]
-    }
-  };
-  const courseOutcomes = {
-    foundations: 'Place and measure exact anchors. Explain the circle, segment, and midpoint without relying on the grid.',
-    'first-forms': 'Construct an equilateral triangle and a seven-circle rosette from a single compass opening.',
-    'living-patterns': 'Track a lattice through repetitions, read a center network, and control figure and ground.',
-    proportion: 'Calculate and test two constants, a recurrence, and the relationships that remain under scaling.',
-    traditions: 'Compare geometry with documented examples from Śrīvidyā, Kabbalah, and Chinese thought.',
-    'master-practice': 'Design a reproducible original work and support your decisions with measurements and sources.'
-  };
-  const courseFigures = {
-    'first-circle': ['Circle and disk', 'The two marked radii meet at O. The diameter passes through O and spans two radii.'],
-    'line-between-points': ['Perpendicular bisector', 'Equal-radius circles locate the perpendicular bisector. It intersects AB at midpoint M.'],
-    'measure-interval': ['One interval in two units', 'The same endpoints give 1 in or 25.4 mm. The marks indicate quarter-inch subdivisions.'],
-    'vesica-piscis': ['Center line and common chord', 'The gold circles have radius r. The mint common chord has length √3r.'],
-    'equilateral-triangle': ['Triangle from equal radii', 'In the upper triangle, the equal sides AB, AC, and BC follow from the two equal compass openings.'],
-    'seed-of-life': ['One center and six around it', 'The dashed hexagon connects the six outer centers. All its sides equal the circle radius.'],
-    'flower-of-life': ['Two rings of lattice points', 'Gold centers form the first ring. Mint centers form the second. Circle radii stay equal throughout.'],
-    'metatrons-cube': ['Circle-center network', 'Every pair of the thirteen centers is joined. Crossings away from a center are outside the original set of vertices.'],
-    'revealed-petals': ['A chosen lens against its outlines', 'The mint lens is the intersection of the two circles. The artwork could highlight a different region while using the same guides.'],
-    'golden-rectangle': ['Construct a golden rectangle from a square', 'The arc from the square’s bottom midpoint reaches the new corner. The remaining rectangle on the right repeats the proportions.'],
-    'fibonacci-growth': ['Fibonacci squares', 'Squares of sides 1, 1, 2, 3, 5 and 8 form a growing rectangle. Each new side equals the sum of the two just before it.'],
-    'pi-study': ['Circle between two hexagons', 'The inner hexagon has shorter perimeter than the circle. The outer hexagon provides the upper bound.'],
-    'sri-yantra': ['Testing a shared crossing', 'Three lines meet at one point on the left. Moving one line creates distinct intersections on the right.'],
-    'tree-of-life': ['Nodes, paths, and a vertical axis', 'This schematic shows how paired positions and adjacency can be studied in the diagram. See the manuscript for a historical example.'],
-    'yin-yang': ['Two semicircles within one circle', 'The dots mark the centers of the semicircles. The dashed diameter helps locate them.'],
-    'lasso-transform': ['Rotation and uniform scale', 'The triangles have the same angles. The second is rotated and its lengths are multiplied by the scale factor.'],
-    'radial-composition': ['Eight repeats on one radius', 'Each arrow is placed at the same distance from the center. The interval is 45°.'],
-    'original-seal': ['From guide to finished motif', 'The guide construction on the left sets the radius and midpoint. The figure on the right adds a deliberate focal region.']
-  };
-  function drawCourseFigure(id, figure = $('#courseFigure'), frame = Infinity, progress = 1) {
-    if (!figure) return [];
-    const width = 440, height = 226, ratio = Math.min(window.devicePixelRatio || 1, 2);
-    if (figure.width !== width * ratio || figure.height !== height * ratio) {
-      figure.width = width * ratio; figure.height = height * ratio;
-    }
-    const pen = figure.getContext('2d');
-    if (!pen) return [];
-    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-    pen.clearRect(0, 0, width, height);
-    pen.lineWidth = 2; pen.lineCap = 'round'; pen.lineJoin = 'round';
-    const gold = '#eac77d', mint = '#a5f6d4', violet = '#ad96da', dim = '#8c7ba5';
-    const steps = [];
-    let portion = 1;
-    function phase(instruction, draw) {
-      const index = steps.push(instruction) - 1;
-      if (index > frame) return;
-      portion = index === frame ? Math.max(0, Math.min(1, progress)) : 1;
-      pen.globalAlpha = index === frame ? .55 + portion * .45 : 1;
-      draw();
-      pen.globalAlpha = 1;
-    }
-    function stroke(color, trace, dashed = false) {
-      pen.strokeStyle = color; pen.setLineDash(dashed ? [5, 5] : []);
-      pen.beginPath(); trace(); pen.stroke();
-    }
-    function arc(x, y, radius, start, sweep, color = gold, dashed = false) {
-      stroke(color, () => pen.arc(x, y, radius, start, start + sweep * portion, sweep < 0), dashed);
-    }
-    function circle(x, y, radius, color = gold, dashed = false) {
-      arc(x, y, radius, 0, Math.PI * 2, color, dashed);
-    }
-    function path(points, color = gold, closed = false, dashed = false) {
-      const route = closed ? [...points, points[0]] : points;
-      const spans = route.slice(1).map((point, index) => dist(route[index], point));
-      let remaining = spans.reduce((sum, length) => sum + length, 0) * portion;
-      stroke(color, () => {
-        pen.moveTo(route[0].x, route[0].y);
-        for (let i = 0; i < spans.length && remaining > 0; i++) {
-          const a = route[i], b = route[i + 1], t = Math.min(1, remaining / spans[i]);
-          pen.lineTo(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-          remaining -= spans[i];
-        }
-        if (closed && portion === 1) pen.closePath();
-      }, dashed);
-    }
-    function segment(x1, y1, x2, y2, color = gold, dashed = false) {
-      path([{ x: x1, y: y1 }, { x: x2, y: y2 }], color, false, dashed);
-    }
-    function dot(x, y, color = mint) {
-      pen.fillStyle = color; pen.beginPath(); pen.arc(x, y, 3.1, 0, Math.PI * 2); pen.fill();
-    }
-    function label(value, x, y, color = '#f0e6f4') {
-      pen.fillStyle = color; pen.font = '600 14px system-ui, sans-serif'; pen.textAlign = 'center'; pen.fillText(value, x, y);
-    }
-    const center = { x: 220, y: 110 };
-    const around = (count, radius, offset = 0, point = center) =>
-      Array.from({ length: count }, (_, index) => polar(radius, offset + Math.PI * 2 * index / count, point));
-    function lensFill(x, y, radius) {
-      pen.save();
-      pen.beginPath(); pen.arc(x - radius / 2, y, radius, 0, Math.PI * 2); pen.clip();
-      pen.fillStyle = `rgba(165,246,212,${.38 * portion})`;
-      pen.beginPath(); pen.arc(x + radius / 2, y, radius, 0, Math.PI * 2); pen.fill();
-      pen.restore();
-    }
-    switch (id) {
-      case 'first-circle':
-        phase('Mark the center O. Set the compass opening by choosing a point on the right.', () => {
-          dot(220, 109); dot(296, 109); label('O', 208, 129);
-          segment(220, 109, 296, 109, mint); label('r', 259, 96, mint);
-        });
-        phase('Sweep that same distance all the way around O to trace the circle.', () => circle(220, 109, 76));
-        phase('Extend a radius across O. The diameter spans two radii.', () => {
-          segment(144, 109, 220, 109, dim); segment(220, 109, 220, 33, mint);
-          dot(144, 109); dot(220, 33); label('r', 232, 69, mint);
-          label('diameter = 2r', 220, 203);
-        });
-        break;
-      case 'line-between-points':
-      case 'vesica-piscis':
-      case 'equilateral-triangle': {
-        const radius = 83, left = center.x - radius / 2, right = center.x + radius / 2;
-        const y = center.y, top = y - Math.sqrt(3) * radius / 2, bottom = 2 * y - top;
-        const vesica = id === 'vesica-piscis';
-        if (!vesica) phase('Draw AB. Use its length as your compass opening.', () => {
-          segment(left, y, right, y, mint); dot(left, y); dot(right, y);
-          label('A', left, 133); label('B', right, 133);
-        });
-        phase(vesica ? 'Draw the first circle from A. Mark B on its edge, one radius away.' : 'Set the compass at A and draw a circle through B.', () => {
-          circle(left, y, radius);
-          if (vesica) { dot(left, y); dot(right, y); label('A', left, 133); label('B', right, 133); }
-        });
-        phase(vesica ? 'Move the compass to B. Keep the opening fixed so the new circle passes through A.' : 'Draw the same circle from B, so it passes through A.', () => {
-          arc(right, y, radius, Math.PI, Math.PI * 2); dot(center.x, top); dot(center.x, bottom);
-        });
-        if (vesica) phase('Join the centers. AB is exactly one radius long.', () => segment(left, y, right, y, mint));
-        if (id !== 'equilateral-triangle') phase(
-          vesica ? 'Join the crossings to draw the common chord. The two arcs bound the lens.'
-            : 'Join the crossings. Their line bisects AB at M and meets it at a right angle.', () => {
-            if (vesica) lensFill(center.x, y, radius);
-            segment(center.x, top, center.x, bottom, mint, !vesica);
-            dot(center.x, y); label('M', center.x - 13, 132);
-          });
-        if (id !== 'line-between-points') phase('Connect the upper crossing to both centers. All three sides equal one radius.', () => {
-          path([{ x: left, y }, { x: center.x, y: top }, { x: right, y }], violet);
-          label('C', center.x, 28);
-        });
-        break;
-      }
-      case 'measure-interval':
-        phase('Choose endpoints A and B. Place the Measure tool on both points.', () => {
-          segment(91, 112, 349, 112, mint); dot(91, 112); dot(349, 112);
-          label('A', 91, 158); label('B', 349, 158);
-        });
-        phase('Read one inch. The short ruler marks divide that span into quarters.', () => {
-          for (let tick = 0; tick <= 4; tick++) {
-            const x = 91 + 64.5 * tick, half = tick === 0 || tick === 4 ? 17 : 9;
-            segment(x, 112 - half, x, 112 + half, violet);
-          }
-          label('1 in', 220, 75);
-        });
-        phase('Switch to millimeters. The readout changes to 25.4 mm. The endpoints stay put.', () => {
-          pen.clearRect(130, 52, 180, 34);
-          label('1 in = 25.4 mm', 220, 75);
-        });
-        break;
-      case 'seed-of-life':
-      case 'flower-of-life': {
-        const radius = id === 'seed-of-life' ? 43 : 32, ring = around(6, radius);
-        const drawCenteredCircle = ({ x, y }, color = gold) => { circle(x, y, radius, color); dot(x, y, color); };
-        phase('Draw the center circle and keep its radius fixed for all circles that follow.', () => drawCenteredCircle(center));
-        ring.forEach((point, index) => phase(
-          index === 0 ? 'Place the next center on the edge of the first circle.' :
-            index === 5 ? 'Close the ring. The six outside centers form a regular hexagon.' :
-              `Use the next shared crossing as the center of outer circle ${index + 1}.`,
-          () => drawCenteredCircle(point)
-        ));
-        if (id === 'flower-of-life') {
-          const outer = secondRingCenters(radius, center);
-          for (let i = 0; i < outer.length; i += 4) {
-            phase(`Carry the same radius into the second ring. Draw outer-ring circles ${i + 1} through ${i + 4}.`,
-              () => outer.slice(i, i + 4).forEach(point => drawCenteredCircle(point, violet)));
-          }
-        }
-        phase(id === 'seed-of-life' ? 'Connect the outer centers to see the hexagon inside the seven circles.'
-          : 'Connect the first six centers to see the hexagonal lattice inside the nineteen equal circles.', () => path(ring, mint, true, true));
-        break;
-      }
-      case 'metatrons-cube': {
-        const vertices = [center, ...around(6, 39), ...around(6, 78)];
-        phase('Locate the thirteen Fruit of Life centers. Start with the middle, then two rings of six.', () => {
-          vertices.forEach(({ x, y }) => { circle(x, y, 19.5, dim, true); dot(x, y); });
-        });
-        phase('Connect the central point to the twelve around it.', () => vertices.slice(1).forEach(next => path([center, next], mint)));
-        phase('Join every other pair of centers once. Each straight segment links two original points.', () => {
-          vertices.slice(1).forEach((point, index) => vertices.slice(index + 2).forEach(next => path([point, next], dim)));
-        });
-        phase('Trace the outside hexagon. Follow its edges through the denser line network.', () => path(vertices.slice(7), gold, true));
-        break;
-      }
-      case 'revealed-petals':
-        phase('Start from one circle. Keep its outline on the construction layer.', () => circle(181, 110, 78));
-        phase('Add the equal circle that passes through the first center.', () => arc(259, 110, 78, Math.PI, Math.PI * 2));
-        phase('On a separate layer, fill the enclosed lens. Its edges follow the two arcs.', () => lensFill(220, 110, 78));
-        break;
-      case 'golden-rectangle': {
-        const x = 120, y = 48, side = 119, right = x + side * (1 + Math.sqrt(5)) / 2, bottom = y + side;
-        phase('Draw a square. Mark the midpoint of its lower side.', () => {
-          path([{ x, y }, { x: x + side, y }, { x: x + side, y: bottom }, { x, y: bottom }], gold, true);
-          dot(x + side / 2, bottom); label('square', x + side / 2, 106);
-        });
-        phase('Set the compass at the midpoint and open it to the opposite upper corner.', () => segment(x + side / 2, bottom, x + side, y, violet, true));
-        phase('Swing that opening down to the extended base. The arc sets the new width.', () => {
-          arc(x + side / 2, bottom, side * Math.sqrt(5) / 2, -Math.atan(2), Math.atan(2), violet, true);
-          segment(x + side, bottom, right, bottom, mint); dot(right, bottom);
-        });
-        phase('Raise a perpendicular and close the rectangle. The remaining strip has the same proportion, turned a quarter turn.', () => {
-          path([{ x: right, y: bottom }, { x: right, y }, { x: x + side, y }], mint);
-          label('similar', (right + x + side) / 2, 106);
-        });
-        break;
-      }
-      case 'fibonacci-growth': {
-        const tiles = [[5, 5, 1], [6, 5, 1], [5, 3, 2], [2, 3, 3], [2, 6, 5], [7, 3, 8]];
-        const unit = 20, x = 50, y = 113 - 7 * unit;
-        tiles.forEach(([left, top, size], index) => phase(index < 2 ?
-          (index === 0 ? 'Begin with a one-unit square.' : 'Place a second one-unit square against its right edge.') :
-          `Add a square of side ${size}, the sum of the previous two sides. It fits along the exposed edge.`, () => {
-          const a = x + unit * left, b = y + unit * top, extent = unit * size;
-          path([{ x: a, y: b }, { x: a + extent, y: b }, { x: a + extent, y: b + extent }, { x: a, y: b + extent }], index % 2 ? mint : gold, true);
-          label(String(size), a + extent / 2, b + extent / 2 + 5);
-        }));
-        break;
-      }
-      case 'pi-study':
-        phase('Draw a circle. Its circumference is π times its diameter.', () => { dot(220, 110); circle(220, 110, 76); });
-        phase('Inscribe a hexagon. Its perimeter, made of six straight chords, is shorter than the circumference.', () => path(around(6, 76), mint, true));
-        phase('Draw the outer hexagon with each side tangent to the circle. Its perimeter is the upper bound.', () => path(around(6, 76 / Math.cos(Math.PI / 6), Math.PI / 6), violet, true));
-        break;
-      case 'sri-yantra':
-        phase('This study isolates three edges. Start by crossing two of them at a single point.', () => {
-          segment(85, 155, 185, 65, gold); segment(85, 65, 185, 155, violet); dot(135, 110);
-        });
-        phase('Run the third edge through that same point. All three edges share one intersection.', () => {
-          segment(80, 110, 190, 110, mint); label('One crossing', 135, 189);
-        });
-        phase('In the copy, move the third edge slightly. One common crossing becomes three separate crossings.', () => {
-          segment(259, 155, 359, 65, gold); segment(259, 65, 359, 155, violet);
-          segment(254, 127, 364, 127, mint);
-          dot(309, 110); dot(309 - 17 / .9, 127); dot(309 + 17 / .9, 127);
-          label('Separate crossings', 309, 189);
-        });
-        break;
-      case 'tree-of-life': {
-        const nodes = [{ x: 220, y: 22 }, { x: 174, y: 52 }, { x: 266, y: 52 }, { x: 174, y: 89 }, { x: 266, y: 89 }, { x: 220, y: 107 }, { x: 174, y: 139 }, { x: 266, y: 139 }, { x: 220, y: 166 }, { x: 220, y: 196 }];
-        const drawNode = ({x, y}) => { dot(x, y); circle(x, y, 8); };
-        phase('Draw the vertical axis. Place the four central nodes along it.', () => {
-          segment(220, 8, 220, 212, mint, true); nodes.filter(node => node.x === 220).forEach(drawNode);
-        });
-        phase('Add three mirrored pairs, each equally spaced from the center line.', () => nodes.filter(node => node.x !== 220).forEach(drawNode));
-        phase('Trace the paths between the nodes shown in this schematic. Follow which nodes connect before comparing another layout.', () => {
-          [[0,1],[0,2],[1,2],[1,3],[2,4],[3,5],[4,5],[3,6],[4,7],[5,6],[5,7],[5,8],[6,8],[7,8],[8,9]].forEach(([a,b]) => path([nodes[a], nodes[b]], violet));
-        });
-        break;
-      }
-      case 'yin-yang':
-        phase('Draw the outer circle and its vertical diameter.', () => { circle(220, 110, 84); segment(220, 26, 220, 194, dim, true); });
-        phase('Mark the midpoint of each half. The upper midpoint centers the right-facing semicircle.', () => {
-          dot(220, 68); dot(220, 152); arc(220, 68, 42, -Math.PI / 2, Math.PI, mint);
-        });
-        phase('Use the lower midpoint for the left-facing semicircle. The two arcs meet at the center.', () => arc(220, 152, 42, -Math.PI / 2, -Math.PI, mint));
-        phase('Add equal dots at the two small centers. Each inner arc has half the outer circle’s radius.', () => {
-          circle(220, 68, 7, gold); circle(220, 152, 7, mint);
-          dot(220, 110); label('R ÷ 2', 295, 73, mint);
-        });
-        break;
-      case 'lasso-transform': {
-        const first = [{ x: 90, y: 139 }, { x: 159, y: 139 }, { x: 114, y: 83 }];
-        const pivot = { x: 125, y: 110 };
-        const copy = (angle, scale) => first.map(point => {
-          const turned = rotatedPoint(point, pivot, angle);
-          return { x: 301 + (turned.x - pivot.x) * scale, y: 107 + (turned.y - pivot.y) * scale };
-        });
-        phase('Draw and lasso a motif. Mark two points you can measure again later.', () => {
-          path(first, gold, true); dot(90, 139); dot(159, 139); label('original', 125, 197);
-        });
-        phase('Copy the motif. Move the copy sideways. The reference length stays the same.', () => path(copy(0, 1), dim, true, true));
-        phase('Rotate the copy around its pivot and scale it to 150%. The angles stay the same.', () => {
-          path(copy(Math.PI / 5 * portion, 1 + .5 * portion), mint, true);
-          dot(301, 107); label('rotated · scale 1.5', 301, 197);
-        });
-        break;
-      }
-      case 'radial-composition': {
-        const ring = around(8, 73);
-        function mark(point, index) {
-          const angle = index * Math.PI / 4, tip = polar(14, angle, point);
-          path([point, tip], mint);
-          path([polar(8, angle + 2.45, tip), tip, polar(8, angle - 2.45, tip)], mint);
-        }
-        phase('Choose a pivot and a radius. Draw a guide circle for your motif placements.', () => { circle(220, 110, 73, dim, true); dot(220, 110); });
-        phase('Mark the first two directions. Divide 360° by eight to get 45° between them.', () => {
-          ring.slice(0, 2).forEach(point => path([center, point], gold, false, true)); label('45°', 255, 126, gold);
-        });
-        phase('Place and turn the first two motifs to match their directions.', () => ring.slice(0, 2).forEach(mark));
-        phase('Continue around the same radius. Stop after the eighth placement to avoid repeating the first position.', () => ring.slice(2).forEach((point, index) => mark(point, index + 2)));
-        break;
-      }
-      case 'original-seal':
-        phase('Choose a rule for your seal. Here, two equal circles share one radius between centers.', () => {
-          circle(104, 111, 48); circle(152, 111, 48); label('guide', 128, 185);
-        });
-        phase('Record a repeatable measurement so you can reconstruct the drawing later.', () => {
-          segment(104, 111, 152, 111, mint, true); dot(104, 111); dot(152, 111); label('r', 128, 102, mint);
-        });
-        phase('Build a presentation copy. Fill one region to emphasize the lens and keep the measured guide available.', () => {
-          lensFill(311, 111, 48); circle(287, 111, 48); circle(335, 111, 48); label('composition', 311, 185);
-        });
-        break;
-    }
-    return steps;
-  }
-
-  let courseReading = null, glossaryReturn = null, courseDemo = null;
-  const reduceCourseMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  function demoPanel({ id, title }) {
-    return `<section class="course-section course-demo" id="courseDemo" aria-labelledby="courseDemoTitle" hidden>
-      <h4 id="courseDemoTitle" tabindex="-1">Watch ${escapeHTML(title)}</h4>
-      <figure class="course-figure">
-        <canvas id="courseDemoFigure" width="440" height="226" role="img" aria-describedby="courseDemoInstruction" aria-label="${escapeHTML(title)} construction"></canvas>
-        <figcaption role="status"><b id="courseDemoStep"></b><span id="courseDemoInstruction"></span></figcaption>
-      </figure>
-      <div class="course-demo-controls">
-        <button class="course-button" type="button" data-demo-control="previous">Previous step</button>
-        <button class="course-button" type="button" id="courseDemoPlay" data-demo-control="play">Play</button>
-        <button class="course-button" type="button" data-demo-control="next">Next step</button>
-        <button class="course-button" type="button" data-demo-control="restart">Start over</button>
-        <button class="course-button course-demo-draw" type="button" data-learning-lesson="${id}">Draw it yourself</button>
-      </div>
-    </section>`;
-  }
-  function stopCourseDemo() {
-    if (courseDemo?.animation) cancelAnimationFrame(courseDemo.animation);
-    courseDemo = null;
-  }
-  function drawDemoStep() {
-    const { id, figure, index, elapsed, steps, playing } = courseDemo;
-    const progress = reduceCourseMotion.matches ? 1 : Math.min(1, elapsed / 1000);
-    if (courseDemo.renderedIndex !== index || courseDemo.renderedProgress !== progress) {
-      drawCourseFigure(id, figure, index, progress);
-      courseDemo.renderedIndex = index;
-      courseDemo.renderedProgress = progress;
-    }
-    const counter = $('#courseDemoStep'), label = `Step ${index + 1} of ${steps.length}`;
-    if (counter.textContent !== label) {
-      counter.textContent = label;
-      $('#courseDemoInstruction').textContent = steps[index];
-      $('[data-demo-control="previous"]').setAttribute('aria-disabled', String(index === 0));
-      $('[data-demo-control="next"]').setAttribute('aria-disabled', String(index === steps.length - 1));
-    }
-    const play = $('#courseDemoPlay');
-    const playLabel = playing ? 'Pause' : index === steps.length - 1 && progress === 1 ? 'Replay' : 'Play';
-    if (play.textContent !== playLabel) play.textContent = playLabel;
-  }
-  function playDemoFrame(now) {
-    const demo = courseDemo;
-    if (!demo?.playing) return;
-    demo.elapsed += demo.lastTime ? Math.min(100, now - demo.lastTime) : 0;
-    demo.lastTime = now;
-    const length = Math.max(2700, demo.steps[demo.index].length * 37);
-    if (demo.elapsed >= length) {
-      if (demo.index === demo.steps.length - 1) demo.playing = false;
-      else { demo.index++; demo.elapsed = 0; }
-    }
-    drawDemoStep();
-    demo.animation = demo.playing ? requestAnimationFrame(playDemoFrame) : 0;
-  }
-  function setDemoPlaying(playing) {
-    if (courseDemo.animation) cancelAnimationFrame(courseDemo.animation);
-    courseDemo.playing = playing;
-    courseDemo.lastTime = 0;
-    drawDemoStep();
-    courseDemo.animation = playing ? requestAnimationFrame(playDemoFrame) : 0;
-  }
-  function openCourseDemo(id) {
-    const panel = $('#courseDemo');
-    if (!panel || courseReading !== id) return;
-    if (!courseDemo) {
-      const figure = $('#courseDemoFigure'), steps = drawCourseFigure(id, figure, -1);
-      if (!steps.length) return;
-      courseDemo = { id, figure, steps, index: 0, elapsed: reduceCourseMotion.matches ? 1000 : 0, playing: false, animation: 0, lastTime: 0 };
-      panel.hidden = false;
-      $('[data-course-watch]').setAttribute('aria-expanded', 'true');
-      setDemoPlaying(!reduceCourseMotion.matches);
-    }
-    panel.scrollIntoView({ block: 'start' });
-    $('#courseDemoTitle').focus({ preventScroll: true });
-  }
-  function controlCourseDemo(action) {
-    if (!courseDemo) return;
-    const demo = courseDemo, last = demo.steps.length - 1;
-    if (action === 'play') {
-      if (!demo.playing && demo.index === last && demo.elapsed >= 1000) { demo.index = 0; demo.elapsed = 0; }
-      setDemoPlaying(!demo.playing);
-      return;
-    }
-    if ((action === 'previous' && demo.index === 0) || (action === 'next' && demo.index === last)) return;
-    demo.index = action === 'restart' ? 0 : demo.index + (action === 'next' ? 1 : -1);
-    demo.elapsed = 1000;
-    setDemoPlaying(false);
-  }
-  const courseGlossary = [
-    ['Anchor', 'A point, such as a center, endpoint, or intersection, that you can use to place another form.'],
-    ['Arc', 'A portion of a circle’s boundary. A semicircle is an arc that spans half a turn.'],
-    ['Chord', 'A segment with both endpoints on a circle. A chord through the center is a diameter.'],
-    ['Concurrency', 'The meeting of three or more lines at one point.'],
-    ['Congruence', 'Two forms have the same shape and size. A move, a turn, or a reflection can make them coincide.'],
-    ['Disk', 'The circular region including its interior and boundary.'],
-    ['Figure and ground', 'The form you perceive as the subject and the area you read as its background.'],
-    ['Lattice', 'A repeating arrangement of points made by stepping in fixed directions.'],
-    ['Locus', 'A set of points with a shared property, such as all points one radius from a center.'],
-    ['Mandorla', 'An almond-shaped frame used around a figure in some traditions of religious art.'],
-    ['Perpendicular bisector', 'A line that passes through a segment’s midpoint and meets the segment at a right angle.'],
-    ['Phyllotaxis', 'The arrangement of leaves, seeds, or other parts on a plant.'],
-    ['Pivot', 'The fixed point about which a form rotates.'],
-    ['Projection', 'A mapping from one space to another, as when a three-dimensional object is represented on a plane.'],
-    ['Similarity', 'Two figures have the same shape. Corresponding angles are equal and corresponding lengths share one scale ratio.'],
-    ['Tangency', 'Contact at a point where curves share a tangent direction. Two externally tangent circles are as far apart as the sum of their radii.'],
-    ['Tessellation', 'A tiling that covers the plane without gaps or overlapping interiors.'],
-    ['Bindu', 'A point at the center of some South Asian sacred diagrams, including the Śrī Yantra.']
-  ].sort(([first], [second]) => first.localeCompare(second));
-  const capstoneReview = [
-    'I recorded my base length, its unit, and my construction order.',
-    'I measured two relationships and explained why they hold.',
-    'I identified the sources I used and labeled my own interpretations.',
-    'I saved a construction sheet and a finished version.'
-  ];
-  function lookupLesson(id) { return allLessons.find(lesson => lesson.id === id); }
-  function solvedCheckCount(id) { return learning.knowledge[id]?.length || 0; }
-  function hasLessonKnowledge(id) { return solvedCheckCount(id) === courseLessons[id].checks.length; }
-  function renderCourseProgress() {
-    const practiced = new Set(learning.completed).size;
-    const tested = allLessons.filter(lesson => hasLessonKnowledge(lesson.id)).length;
-    const percent = Math.round(practiced / allLessons.length * 100);
+  function renderLearning() {
+    const completed = new Set(learning.completed), percent = Math.round(completed.size / allLessons.length * 100);
     $('#learningProgressValue').textContent = `${percent}%`;
     $('#learningProgressRing').style.setProperty('--progress', percent);
-    $('#learningCompletedCount').textContent = `${practiced} of ${allLessons.length} practiced`;
-    $('#learningKnowledgeCount').textContent = `${tested} of ${allLessons.length} knowledge checks passed`;
-  }
-  function courseSourcesMarkup(sourceIDs) {
-    if (!sourceIDs.length) return '';
-    return `<section class="course-section">
-      <h4>Sources and further study</h4><ul class="course-sources">${sourceIDs.map(id => {
-        const [title, url] = courseSources[id];
-        return `<li><a href="${escapeHTML(url)}" target="_blank" rel="noopener">${escapeHTML(title)}</a></li>`;
-      }).join('')}</ul></section>`;
-  }
-  function lessonChecksMarkup(id) {
-    return courseLessons[id].checks.map(([prompt, options, correct, reason], index) => {
-      const solved = learning.knowledge[id]?.includes(index);
-      return `<form class="course-question" data-course-check="${index}" data-lesson="${id}">
-        <fieldset><legend>${escapeHTML(prompt)}</legend>
-        ${options.map((option, optionIndex) =>
-          `<label><input type="radio" name="courseAnswer" value="${optionIndex}" required${solved && optionIndex === correct ? ' checked' : ''}${solved ? ' disabled' : ''} /><span>${escapeHTML(option)}</span></label>`).join('')}
-        </fieldset><button type="submit" class="course-button"${solved ? ' disabled' : ''}>${solved ? 'Passed' : 'Check answer'}</button>
-        <p class="course-feedback" role="status"${solved ? ' data-result="correct"' : ''}>${solved ? escapeHTML(reason) : ''}</p>
-      </form>`;
+    $('#learningCompletedCount').textContent = `${completed.size} of ${allLessons.length} complete`;
+    $('#learningLevels').innerHTML = learningLevels.map(level => {
+      const levelCompleted = level.lessons.filter(lesson => completed.has(lesson.id)).length;
+      return `<button class="learning-level-button ${level.id === learning.selectedLevel ? 'active' : ''}" type="button" data-learning-level="${level.id}"><i class="learning-level-number">${level.number}</i><span><b>${escapeHTML(level.title)}</b><small>${escapeHTML(level.subtitle)}</small></span><i class="learning-level-check ${levelCompleted === level.lessons.length ? '' : 'incomplete'}">${levelCompleted === level.lessons.length ? '✓' : `${levelCompleted}/${level.lessons.length}`}</i></button>`;
     }).join('');
-  }
-  function capstoneReviewMarkup() {
-    return `<section class="course-section">
-      <h4>Before you share your seal</h4>
-      <div class="course-capstone">${capstoneReview.map((item, index) =>
-        `<label><input type="checkbox" data-capstone-review="${index}"${learning.capstone.includes(index) ? ' checked' : ''} /><span>${escapeHTML(item)}</span></label>`).join('')}</div>
-    </section>`;
-  }
-  function renderCourseChapter(lesson) {
-    const content = courseLessons[lesson.id], [figureTitle, caption] = courseFigures[lesson.id];
-    return `<article class="course-chapter">
-      <nav class="course-chapter-nav" aria-label="Lesson navigation"><button type="button" class="course-button" data-course-back>All lessons in ${escapeHTML(lesson.levelTitle)}</button>
-      <button type="button" class="course-button" data-course-glossary>Glossary</button></nav>
-      <header class="course-chapter-heading">
-        <p class="course-topic">${escapeHTML(lesson.levelTitle)}</p>
-        <h3 id="courseReadingTitle" tabindex="-1">${escapeHTML(lesson.title)}</h3>
-        <p>${escapeHTML(content.skill)}</p>
-      </header>
-      <div class="course-paths" aria-label="Choose how to learn">
-        <button class="course-path" type="button" data-course-watch="${lesson.id}" aria-controls="courseDemo" aria-expanded="false">
-          <span class="course-path-icon" aria-hidden="true">▷</span><span><b>Watch construction</b><small>See the form take shape, one step at a time.</small></span>
-        </button>
-        <button class="course-path course-path-draw" type="button" data-learning-lesson="${lesson.id}">
-          <span class="course-path-icon" aria-hidden="true">⌖</span><span><b>Draw it yourself</b><small>${practicePlans[lesson.id] ? 'Follow the highlighted anchors on a practice canvas.' : 'Build the form on a practice canvas with one instruction at a time.'}</small></span>
-        </button>
-      </div>
-      ${demoPanel(lesson)}
-      <div class="course-concept">
-        <section class="course-section"><h4>The geometry</h4><p>${escapeHTML(content.idea)}</p></section>
-        <figure class="course-figure"><canvas id="courseFigure" width="440" height="226" role="img" aria-label="${escapeHTML(figureTitle)}"></canvas><figcaption><strong>${escapeHTML(figureTitle)}</strong> ${escapeHTML(caption)}</figcaption></figure>
-      </div>
-      <section class="course-section course-method">
-        <h4>Construct it</h4>
-        <ol>${content.steps.map(step => `<li>${escapeHTML(step)}</li>`).join('')}</ol>
-        <div class="lesson-card-actions">
-          <button class="lesson-start" type="button" data-learning-lesson="${lesson.id}" data-course-study>Open study canvas</button>
-        </div>
-      </section>
-      <div class="course-apply">
-        <section class="course-section"><h4>Verify your result</h4><p>${escapeHTML(content.verify)}</p></section>
-        <section class="course-section"><h4>Go further</h4><p>${escapeHTML(content.extend)}</p></section>
-      </div>
-      <section class="course-section course-context">
-        <h4>History and meaning</h4><p>${escapeHTML(content.context)}</p>
-        ${lessonNotes(lesson, false)}
-      </section>
-      <section class="course-section"><h4>Check your understanding</h4><div class="course-checks">${lessonChecksMarkup(lesson.id)}</div></section>
-      ${lesson.id === 'original-seal' ? capstoneReviewMarkup() : ''}
-      ${courseSourcesMarkup(content.sources)}
-      ${nextCourseLesson(lesson)}
-    </article>`;
-  }
-  function nextCourseLesson(lesson) {
-    const next = allLessons[allLessons.indexOf(lesson) + 1];
-    return next ? `<footer class="course-chapter-footer"><button class="course-button" type="button" data-course-read="${next.id}">Next lesson · ${escapeHTML(next.title)}</button></footer>` : '';
-  }
-  function renderCourseGlossary() {
-    return `<article class="course-chapter"><nav class="course-chapter-nav" aria-label="Lesson navigation"><button class="course-button" type="button" data-course-back>${glossaryReturn ? 'Back to lesson' : 'Back to lessons'}</button></nav>
-      <header class="course-chapter-heading"><h3 id="courseReadingTitle" tabindex="-1">Glossary</h3><p>Terms used throughout the Forma Sacra course.</p></header>
-      <dl class="course-glossary">${courseGlossary.map(([term, definition]) => `<div><dt>${escapeHTML(term)}</dt><dd>${escapeHTML(definition)}</dd></div>`).join('')}</dl></article>`;
-  }
-  function renderQuickStart() {
-    return `<article class="course-chapter">
-      <nav class="course-chapter-nav" aria-label="Lesson navigation"><button type="button" class="course-button" data-course-back>Back to lessons</button></nav>
-      <header class="course-chapter-heading">
-        <h3 id="courseReadingTitle" tabindex="-1">Quick start</h3>
-        <p>Draw, repeat, and save your first design.</p>
-      </header>
-      <section class="course-section course-method">
-        <ol>
-          <li><strong>Draw a circle.</strong> Choose Circle, place the center, then place the edge. Enter a radius or diameter in the exact size panel if you have a measurement in mind.</li>
-          <li><strong>Repeat the circle.</strong> Aim the copy at a point on the first circle and look for the mint ring. Place the copy, then choose Done.</li>
-          <li><strong>Save your drawing.</strong> Projects keeps drawings in this browser. Use Export to save an editable project file or a PNG you can share.</li>
-        </ol>
-        <button class="lesson-start" type="button" data-course-read="first-circle">Open the first circle lesson</button>
-      </section>
-    </article>`;
-  }
-  function renderConstructionWorkshop() {
-    return `<article class="course-chapter">
-      <nav class="course-chapter-nav" aria-label="Lesson navigation">
-        <button type="button" class="course-button" data-course-back>Back to lessons</button>
-      </nav>
-      <header class="course-chapter-heading">
-        <h3 id="courseReadingTitle" tabindex="-1">Compass &amp; ruler</h3>
-        <p>Follow each diagram on paper with a pencil, compass, and straightedge. Some polygons use a marked ruler to measure the compass opening.</p>
-      </header>
-      <section class="course-section construction-workshop" id="constructionWorkshop" aria-label="Step-by-step construction"></section>
-      <section class="course-section">
-        <h4>Further reading</h4>
-        <ul class="course-sources">
-          <li><a href="https://www.maths.tcd.ie/~dwilkins/Euclid/Elements_Heath1925/SelectedFromBooksIItoIV/SelectedFromBooksIItoIV.pdf" target="_blank" rel="noopener">Euclid’s Elements, Book IV</a></li>
-          <li><a href="https://www.numdam.org/item/?id=JMPA_1837_1_2__366_0" target="_blank" rel="noopener">Wantzel on the limits of compass-and-straightedge construction</a></li>
-        </ul>
-      </section>
-    </article>`;
-  }
-  function openCourseChapter(id) {
-    if (id === 'glossary' && courseReading !== 'glossary') glossaryReturn = courseReading;
-    courseReading = id;
-    const lesson = lookupLesson(id);
-    if (lesson) learning.selectedLevel = lesson.levelId;
-    saveLearning();
-    renderLearning();
-    $('#learningDetail').scrollTop = 0;
-    $('#courseReadingTitle')?.focus({ preventScroll: true });
-  }
-  function renderLearning() {
-    renderCourseProgress();
     const level = learningLevels.find(item => item.id === learning.selectedLevel) || learningLevels[0];
-    $('#learningLevels').innerHTML = learningLevels.map(item => {
-      const practiced = item.lessons.filter(lesson => learning.completed.includes(lesson.id)).length;
-      const tested = item.lessons.filter(lesson => hasLessonKnowledge(lesson.id)).length;
-      return `<button type="button" class="learning-level-button${item === level ? ' active' : ''}" data-learning-level="${item.id}"${item === level ? ' aria-current="true"' : ''}>
-        <span class="learning-level-number" aria-hidden="true">${item.number}</span>
-        <span><b>${escapeHTML(item.title)}</b><small>${escapeHTML(item.subtitle)}</small></span>
-        <span class="learning-level-check" aria-label="${practiced} practiced and ${tested} checked of ${item.lessons.length}">${practiced}/${item.lessons.length}</span>
-      </button>`;
-    }).join('');
-    $('#courseLevelSelect').value = level.id;
-    const detail = $('#learningDetail'), currentView = courseReading || level.id;
-    const priorView = detail.dataset.view;
-    stopCourseDemo();
-    detail.dataset.level = level.id; detail.dataset.view = currentView;
-    if (courseReading === 'glossary') detail.innerHTML = renderCourseGlossary();
-    else if (courseReading === 'quick-start') detail.innerHTML = renderQuickStart();
-    else if (courseReading === 'constructions') {
-      detail.innerHTML = renderConstructionWorkshop();
-      window.mountCompassWorkshop($('#constructionWorkshop'));
-    }
-    else if (courseReading) {
-      detail.innerHTML = renderCourseChapter(lookupLesson(courseReading));
-      drawCourseFigure(courseReading);
-    } else {
-      detail.innerHTML = `<header class="learning-level-intro">
-        <div><h3 id="courseLevelTitle" tabindex="-1">${escapeHTML(level.title)}</h3><p>${escapeHTML(courseOutcomes[level.id])}</p></div>
-        <button class="course-button" type="button" data-course-glossary>Glossary</button>
-      </header><div class="lesson-list">${level.lessons.map(lesson => {
-        const practiced = learning.completed.includes(lesson.id), tested = hasLessonKnowledge(lesson.id);
-        return `<article class="lesson-card${practiced ? ' complete' : ''}">
-          <header class="lesson-card-header">
-            <i class="lesson-icon" aria-hidden="true">${lesson.icon}</i>
-            <div class="lesson-copy"><small>${practiced ? 'Practiced' : 'Practice available'} · ${tested ? 'Knowledge check passed' : 'Knowledge check available'}</small>
-              <h4>${escapeHTML(lesson.title)}</h4><p>${escapeHTML(courseLessons[lesson.id].skill)}</p>
-            </div>
-            <div class="lesson-card-actions"><button class="lesson-start" type="button" data-course-read="${lesson.id}" aria-label="Open ${escapeHTML(lesson.title)} lesson">Open lesson</button></div>
-          </header>
-        </article>`;
-      }).join('')}</div>`;
-    }
-    if (priorView !== currentView) detail.scrollTop = 0;
+    $('#learningDetail').innerHTML = `<section class="learning-level-intro"><div><div class="learning-ornament">${level.ornament}</div><h3>${escapeHTML(level.title)}</h3><p>${escapeHTML(level.description)}</p></div><span class="learning-level-meta">${level.lessons.length} lessons · ${level.lessons.reduce((sum, lesson) => sum + lesson.minutes, 0)} min</span></section><aside class="symbolic-context"><b>✦ Symbolic perspectives</b><span>These lenses describe culturally situated and modern esoteric interpretations. Receive them as invitations to study and reflection, not as universal scientific claims.</span></aside><div class="lesson-list">${level.lessons.map(lesson => {
+      const done = completed.has(lesson.id), running = learning.activeLessonId === lesson.id;
+      return `<article class="lesson-card ${done ? 'complete' : ''}"><i class="lesson-icon">${lesson.icon}</i><div class="lesson-copy"><b>${escapeHTML(lesson.title)}${done ? '<i>✓ Complete</i>' : running ? '<i>In progress</i>' : ''}</b><p>${escapeHTML(lesson.description)}</p><div class="lesson-symbolic"><strong>Symbolic lens</strong><span>${escapeHTML(meaningForLesson(lesson))}</span></div><small>${lesson.minutes} min · practice on your canvas</small></div><button class="lesson-start" type="button" data-learning-lesson="${lesson.id}">${running ? 'Continue' : done ? 'Practice again' : 'Begin lesson'}</button></article>`;
+    }).join('')}</div>`;
   }
-  function handleCourseCheck(event) {
-    const form = event.target.closest('[data-course-check]');
-    if (!form) return;
-    event.preventDefault();
-    const id = form.dataset.lesson, index = Number(form.dataset.courseCheck), selected = form.querySelector('input:checked');
-    if (!selected) return;
-    const [, , correct, explanation] = courseLessons[id].checks[index];
-    const feedback = form.querySelector('.course-feedback');
-    if (Number(selected.value) !== correct) {
-      feedback.dataset.result = 'retry';
-      feedback.textContent = 'Try again. Review the geometry or the worked example just above.';
-      return;
-    }
-    learning.knowledge[id] = Array.from(new Set([...(learning.knowledge[id] || []), index]));
-    saveLearning();
-    renderCourseProgress();
-    feedback.dataset.result = 'correct';
-    feedback.textContent = explanation + (hasLessonKnowledge(id) ? ' Lesson knowledge check passed.' : '');
-    const button = form.querySelector('button');
-    button.disabled = true;
-    button.textContent = 'Passed';
-    form.querySelectorAll('input').forEach(input => { input.disabled = true; });
-  }
-  function handleCourseReview(event) {
-    const control = event.target.closest('[data-capstone-review]');
-    if (!control) return;
-    const item = Number(control.dataset.capstoneReview);
-    learning.capstone = learning.capstone.filter(value => value !== item);
-    if (control.checked) learning.capstone.push(item);
-    saveLearning();
-  }
-
-  const practiceRadius = 72;
-  const origin = { x: 0, y: 0 };
-  const circleStep = (center, b, hint) => ({ type: 'circle', a: center, b, hint });
-  const lineStep = (a, b, hint) => ({ type: 'line', a, b, hint });
-  const rightOf = (point, radius) => ({ x: point.x + radius, y: point.y });
-  const leftCenter = { x: -36, y: 0 }, rightCenter = { x: 36, y: 0 };
-  const upperCrossing = { x: 0, y: -practiceRadius * Math.sqrt(3) / 2 };
-  const lowerCrossing = { x: 0, y: -upperCrossing.y };
-  const pairedCircles = [
-    circleStep(leftCenter, rightCenter, 'Draw the first circle from A. Its edge will locate B.'),
-    circleStep(rightCenter, leftCenter, 'Place the second center at B. Use A to keep the same radius.')
-  ];
-  const baseLine = lineStep(leftCenter, rightCenter, 'Connect A and B. This center line is one radius long.');
-  const triangleEdges = [
-    lineStep(upperCrossing, leftCenter, 'Join the upper crossing to A. This is another side of the equilateral triangle.'),
-    lineStep(upperCrossing, rightCenter, 'Join the same crossing to B to finish the triangle.')
-  ];
-  const seedCenters = Array.from({ length: 6 }, (_, index) => polar(practiceRadius, index * Math.PI / 3));
-  const seedSteps = [
-    circleStep(origin, rightOf(origin, practiceRadius), 'Draw the center circle. Keep this radius for the full pattern.'),
-    ...seedCenters.map((center, index) => circleStep(center, index ? seedCenters[index - 1] : origin,
-      index === 0 ? 'Place the first outer center on the edge of the central circle.' :
-        index === 5 ? 'Close the six-circle ring around the center.' : 'Place the next center where two equal circles cross.'))
-  ];
-  function secondRingCenters(radius, center) {
-    const outer = [];
-    for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) {
-      if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) !== 2) continue;
-      outer.push({ x: center.x + radius * (q + r / 2), y: center.y + radius * Math.sqrt(3) * r / 2 });
-    }
-    return outer.sort((a, b) => Math.atan2(a.y - center.y, a.x - center.x) - Math.atan2(b.y - center.y, b.x - center.x));
-  }
-  const flowerSteps = [...seedSteps, ...secondRingCenters(practiceRadius, origin).map((center, index) =>
-    circleStep(center, seedCenters.find(point => Math.abs(dist(center, point) - practiceRadius) < .01),
-      `Place circle ${index + 1} of the second ring. Carry the original radius out from the Seed.`))];
-  const bisectorA = { x: -72, y: 0 }, bisectorB = { x: 72, y: 0 };
-  const bisectorHeight = Math.sqrt(96 ** 2 - 72 ** 2);
-  const practicePlans = {
-    'first-circle': [
-      circleStep(origin, { x: 96, y: 0 }, 'Place the center and draw a circle with a radius of 1 in.'),
-      lineStep(origin, { x: 96, y: 0 }, 'Connect the center to the edge to mark one radius.'),
-      lineStep({ x: -96, y: 0 }, { x: 96, y: 0 }, 'Extend across the center to mark a diameter of 2 in.')
-    ],
-    'line-between-points': [
-      lineStep(bisectorA, bisectorB, 'Draw the base segment from A to B.'),
-      circleStep(bisectorA, { x: 24, y: 0 }, 'Draw the first circle from A. Its radius is longer than half of AB.'),
-      circleStep(bisectorB, { x: -24, y: 0 }, 'Place an equal circle at B. The two circles cross above and below the segment.'),
-      lineStep({ x: 0, y: -bisectorHeight }, { x: 0, y: bisectorHeight }, 'Join the crossings. The new line meets AB at its midpoint.')
-    ],
-    'measure-interval': [{ type: 'measure', a: { x: -48, y: 0 }, b: { x: 48, y: 0 }, hint: 'Use Measure to mark both ends of a one-inch interval.' }],
-    'vesica-piscis': [...pairedCircles, baseLine,
-      lineStep(upperCrossing, lowerCrossing, 'Connect the two circle crossings to make the common chord.'),
-      ...triangleEdges],
-    'equilateral-triangle': [baseLine, ...pairedCircles, ...triangleEdges,
-      lineStep(upperCrossing, origin, 'Drop the altitude from the upper crossing to the midpoint of AB.')],
-    'seed-of-life': seedSteps,
-    'flower-of-life': flowerSteps
-  };
-  const exerciseInstructions = {
-    'golden-rectangle': [
-      'Draw a square with a 2 in side, or use four equal lines. Keep the bottom edge horizontal.',
-      'Find the midpoint of the bottom edge and place a circle there. Use the opposite top corner to set its radius.',
-      'Extend the bottom edge to the right-hand crossing with the circle. Draw up at a right angle to the height of the square.',
-      'Close the rectangle. Use Measure to compare its width and height. Divide the long side by the short side and check for about 1.618.'
-    ],
-    'yin-yang': [
-      'Draw the outside circle and a vertical diameter. Note the outer radius.',
-      'Mark the midpoint of each half of the diameter. Draw two smaller circles from those points, each with half the original radius.',
-      'Use Trim to keep the right half of the upper circle and the left half of the lower circle. Their arcs meet in the middle.',
-      'Draw equal small circles at the two inner centers. Use Fill to give the two halves opposite colors and swap those colors for the dots.'
-    ],
-    'lasso-transform': [
-      'Draw a motif with several shapes. Mark two points you can measure again after making a copy.',
-      'Use Lasso to select the motif. Choose Copy and place it beside the original.',
-      'Rotate the copy. Measure the same interval in both motifs and check that the lengths match.',
-      'Scale the copy uniformly. Compare the length ratio before and after, then confirm the angles stayed the same.'
-    ]
-  };
-  let practiceFeedback = '';
-  function practiceSteps() { return practiceSession?.mode === 'study' ? undefined : practicePlans[practiceSession?.lessonId]; }
-  function matchPracticeStep(shape, step, tolerance) {
-    if (shape.type !== step.type) return false;
-    if (step.type === 'circle') return dist(shape.c, step.a) <= tolerance && Math.abs(shape.r - dist(step.a, step.b)) <= tolerance;
-    return (dist(shape.a, step.a) <= tolerance && dist(shape.b, step.b) <= tolerance) ||
-      (dist(shape.a, step.b) <= tolerance && dist(shape.b, step.a) <= tolerance);
-  }
-  function practiceStepIndex() {
-    const plan = practiceSteps();
-    if (!plan) return 0;
-    const missed = plan.findIndex(step => !state.shapes.some(shape => matchPracticeStep(shape, step, .01)));
-    return missed < 0 ? plan.length : missed;
-  }
-  function currentPracticeStep() { return practiceSteps()?.[practiceStepIndex()]; }
-  function manualPractice() {
-    const lesson = activeLesson();
-    if (!lesson || !practiceSession || practiceSession.mode === 'study' || practiceSteps()) return null;
-    const steps = exerciseInstructions[lesson.id] || courseLessons[lesson.id].steps;
-    const index = Math.max(0, Math.min(steps.length, Number.isInteger(practiceSession.step) ? practiceSession.step : 0));
-    return { steps, index };
-  }
-  function practiceAim(raw) {
-    if (!practiceSession?.guides) return null;
-    const step = currentPracticeStep();
-    if (!step || state.tool !== step.type) return null;
-    const point = state.draft ? step.b : step.a;
-    return dist(raw, point) * state.zoom <= 22 ? { ...point, snapped: true, snapKind: 'lesson target' } : null;
-  }
-  function drawPracticeGuide() {
-    if (!practiceSession?.guides) return;
-    const step = currentPracticeStep();
-    if (!step) return;
-    ctx.save();
-    ctx.lineWidth = 1.5 / state.zoom;
-    ctx.strokeStyle = 'rgba(159,255,215,.62)';
-    ctx.setLineDash([5 / state.zoom, 5 / state.zoom]);
-    ctx.beginPath();
-    if (step.type === 'circle') ctx.arc(step.a.x, step.a.y, dist(step.a, step.b), 0, Math.PI * 2);
-    else { ctx.moveTo(step.a.x, step.a.y); ctx.lineTo(step.b.x, step.b.y); }
-    ctx.stroke();
-    ctx.restore();
-    drawPlacementCrosshair(state.draft && state.tool === step.type ? step.b : step.a);
-  }
-  function validatePracticeShape(shape) {
-    const step = currentPracticeStep();
-    if (!step) return true;
-    if (!matchPracticeStep(shape, step, practiceSession.guides ? .75 : 9)) {
-      practiceFeedback = practiceSession.guides ? 'Try the highlighted points again.' : 'Check the position and length, or turn the guides back on.';
-      state.draft = null;
-      hideDimensionPopover();
-      renderLessonCoach();
-      draw();
-      return false;
-    }
-    if (shape.type === 'circle') { shape.c = step.a; shape.r = dist(step.a, step.b); }
-    else { shape.a = step.a; shape.b = step.b; }
-    practiceFeedback = '';
-    return true;
-  }
-  function finishPracticeStep() {
-    if (!practiceSteps()) return false;
-    const step = currentPracticeStep();
-    state.copyPanelOpen = false;
-    if (step) {
-      if (state.tool !== step.type) setTool(step.type, { redraw: false });
-      renderLessonCoach();
-    } else completeActiveLesson();
-    draw();
-    return true;
-  }
-  async function beginPractice(lesson, retry = false, mode = 'practice') {
-    if (practiceSession?.lessonId === lesson.id && (practiceSession.mode || 'practice') === mode && !retry) { closeLearning(); renderLessonCoach(); return; }
-    await saveGalleryProject(true);
-    const returnId = practiceSession?.returnId || activeProjectId;
-    const id = retry ? projectId() : `${mode}-${lesson.id}`;
-    const stored = retry ? null : await projectTransaction('readonly', store => store.get(id));
-    const fromMemory = retry && Boolean(practicePlans[lesson.id]);
-    const suffix = fromMemory ? ' · From memory' : mode === 'study' ? ' · Study' : ' · Practice';
-    const record = stored || { id, name: lesson.title + suffix, document: blankProjectDocument(true) };
-    practiceFeedback = '';
-    useGalleryProject(record, { lessonId: lesson.id, returnId, guides: !fromMemory, mode, step: stored?.practiceStep });
-    learning.selectedLevel = lesson.levelId;
-    saveLearning();
-    closeLearning(); closeMobileTools(); closeMobileInspector();
-    renderLessonCoach();
-    $('#lessonCoachComplete').focus({ preventScroll: true });
-    persistState();
-  }
-  async function leavePractice() {
-    if (!practiceSession) {
-      learning.activeLessonId = null; saveLearning(); renderLessonCoach(); return;
-    }
-    await saveGalleryProject(true);
-    const record = await projectTransaction('readonly', store => store.get(practiceSession.returnId));
-    if (!record) { await renderProjectGallery(); if (!$('#projectsDialog').open) $('#projectsDialog').showModal(); return; }
-    practiceFeedback = '';
-    useGalleryProject(record);
-    persistState();
-  }
-  $('#practiceGuidesBtn').onclick = () => {
-    if (!practiceSession) return;
-    practiceSession.guides = !practiceSession.guides;
-    practiceFeedback = '';
-    indexActiveProject(); renderLessonCoach(); draw();
-  };
-  $('#practiceRetryBtn').onclick = event => {
-    const lesson = activeLesson();
-    if (lesson) runProjectAction(() => beginPractice(lesson, true), event.currentTarget);
-  };
-
   function renderLessonCoach(success = false) {
-    const lesson = activeLesson(), plan = practiceSteps(), index = practiceStepIndex();
-    const manual = manualPractice();
+    const lesson = activeLesson();
     $('#lessonCoach').hidden = !lesson;
     if (!lesson) return;
-    const step = plan?.[index];
-    const done = plan ? !step : manual ? manual.index === manual.steps.length : success;
-    const total = plan?.length ?? manual?.steps.length;
-    const current = manual?.index ?? index;
-    $('#lessonCoach').classList.toggle('success', done);
-    $('#lessonCoachLevel').textContent = total && !done ? `Draw it yourself · Step ${Math.min(current + 1, total)} of ${total}` : done ? 'Practice complete' : `${lesson.levelTitle} · Study canvas`;
-    $('#lessonCoachTitle').textContent = done ? `${lesson.title} complete` : lesson.title;
-    const confirmPoint = step?.type === 'circle' ? 'Tap the center, then the marked edge.' : 'Tap both endpoints in order.';
-    let hint = 'Read the lesson for the construction steps and ways to check your result.';
-    if (done) hint = lesson.id === 'measure-interval' ? 'Try another unit beside the Measure readout. Your interval stays the same.' : 'Your practice is saved with your Projects.';
-    else if (step) hint = [practiceFeedback, step.hint, practiceSession.guides && confirmPoint].filter(Boolean).join(' ');
-    else if (manual) hint = manual.steps[manual.index];
-    $('#lessonCoachHint').textContent = hint;
-    const toolName = step ? step.type[0].toUpperCase() + step.type.slice(1) : '';
-    $('#lessonCoachComplete').textContent = done ? 'Back to drawing' : step ? `Select ${toolName}` :
-      manual && current < total - 1 ? 'Next step' : 'Mark practiced';
-    $('#practiceBackBtn').hidden = !manual || current === 0 || done;
-    $('#practiceGuidesBtn').hidden = !plan || done;
-    $('#practiceGuidesBtn').textContent = practiceSession?.guides ? 'Hide guides' : 'Show guides';
-    $('#practiceGuidesBtn').setAttribute('aria-pressed', String(!practiceSession?.guides));
-    $('#practiceRetryBtn').hidden = !(plan || manual) || !done;
-    $('#practiceRetryBtn').textContent = plan ? 'Try from memory' : 'Practice again';
+    $('#lessonCoach').classList.toggle('success', success);
+    $('#lessonCoachLevel').textContent = `${lesson.levelTitle} · Guided Path`;
+    $('#lessonCoachTitle').textContent = success ? `${lesson.title} complete` : lesson.title;
+    $('#lessonCoachHint').textContent = success ? 'Beautiful. The next lesson is ready whenever you are.' : lesson.hint;
+    $('#lessonCoachMeaning').textContent = success ? '' : `Symbolic lens · ${meaningForLesson(lesson)}`;
+    $('#lessonCoachComplete').textContent = success ? 'View path' : 'Complete';
   }
-  function movePracticeStep(index) {
-    practiceSession.step = index;
-    indexActiveProject(); scheduleSave();
-    if (index >= manualPractice().steps.length) completeActiveLesson();
-    else renderLessonCoach();
-  }
-  $('#practiceBackBtn').onclick = () => {
-    const manual = manualPractice();
-    if (manual?.index > 0) movePracticeStep(manual.index - 1);
-  };
   function openLearning(levelId) {
-    if (levelId && learningLevels.some(level => level.id === levelId)) {
-      learning.selectedLevel = levelId;
-      if (lookupLesson(courseReading)?.levelId !== levelId) courseReading = null;
-    }
-    renderLearning();
-    const studio = $('#learningStudio');
-    studio.hidden = false;
-    if (!studio.open) studio.showModal();
-    saveLearning();
+    if (levelId && learningLevels.some(level => level.id === levelId)) learning.selectedLevel = levelId;
+    renderLearning(); $('#learningStudio').hidden = false; saveLearning();
   }
-  function closeLearning() {
-    stopCourseDemo();
-    const studio = $('#learningStudio');
-    studio.close();
-    studio.hidden = true;
+  const firstDrawingSteps = {
+    welcome: ['Make your first drawing', 'Draw a circle, snap a copy, and export your work.', 'Start'],
+    circle: ['1 of 3 · Draw a circle', 'Tap the canvas for the center, then tap again to set the size.', 'Select Circle'],
+    copy: ['2 of 3 · Snap a copy', 'Place the preview where the two circles meet, or aim and tap on the canvas.', 'Snap copy'],
+    export: ['3 of 3 · Export your drawing', 'Save a PNG. Your drawing stays on the canvas.', 'Export PNG'],
+    complete: ['First drawing complete', 'Your circles are ready to keep working on.', 'Done']
+  };
+  function setFirstDrawingStep(step) {
+    firstDrawing = { ...firstDrawing, step };
+    const [title, hint, button] = firstDrawingSteps[step];
+    $('#firstDrawing').hidden = false;
+    $('#firstDrawingTitle').textContent = title;
+    $('#firstDrawingHint').textContent = hint;
+    $('#firstDrawingAction').textContent = button;
+    $('#firstDrawingSkip').hidden = step === 'complete';
   }
-  function startLearningLesson(id, study = false) {
-    const lesson = lookupLesson(id);
-    if (lesson) runProjectAction(() => beginPractice(lesson, false, study ? 'study' : 'practice'));
+  function closeFirstDrawing() {
+    firstDrawing = null;
+    $('#firstDrawing').hidden = true;
+    try { localStorage.setItem(FIRST_DRAWING_KEY, '1'); } catch { /* The lesson is still dismissible in this session. */ }
+  }
+  $('#firstDrawingSkip').onclick = closeFirstDrawing;
+  $('#firstDrawingReplay').onclick = () => {
+    closeLearning(); closeMobileInspector(); firstDrawing = null; setFirstDrawingStep('welcome');
+  };
+  $('#firstDrawingAction').onclick = async () => {
+    if (!firstDrawing) return;
+    const { step, circleId } = firstDrawing;
+    if (step === 'welcome' || step === 'circle') {
+      closeMobileTools(); setTool('circle'); setFirstDrawingStep('circle');
+    } else if (step === 'copy') {
+      const circle = state.shapes.find(shape => shape.id === circleId && isCopyable(shape));
+      if (!circle) { setTool('circle'); setFirstDrawingStep('circle'); return; }
+      if (state.repeatSourceId !== circleId) startRepeatMode(circle);
+      placeRepeatCopy();
+    } else if (step === 'export') {
+      stopRepeatMode();
+      await exportDrawing('png');
+    } else closeFirstDrawing();
+  };
+  function closeLearning() { $('#learningStudio').hidden = true; }
+  function startLearningLesson(id) {
+    const lesson = allLessons.find(item => item.id === id); if (!lesson) return;
+    learning.activeLessonId = lesson.id; learning.selectedLevel = lesson.levelId; saveLearning(); closeLearning(); renderLessonCoach();
+    if (lesson.action.kind === 'template') addTemplate(lesson.action.value);
+    else setTool(lesson.action.value);
   }
   function completeActiveLesson() {
     const lesson = activeLesson(); if (!lesson) return;
     if (!learning.completed.includes(lesson.id)) learning.completed.push(lesson.id);
     saveLearning(); renderLearning(); renderLessonCoach(true);
+  }
+  function notifyLearningAction(kind, value) {
+    const lesson = activeLesson(); if (!lesson || learning.completed.includes(lesson.id)) return;
+    const action = lesson.action;
+    const matchesShape = kind === 'shape' && action.kind === 'tool' && action.target === value;
+    const matchesTemplate = kind === 'template' && action.kind === 'template' && action.target === value;
+    const matchesTool = kind === 'tool' && action.kind === 'tool' && action.target === value;
+    if (matchesShape || matchesTemplate || matchesTool) completeActiveLesson();
   }
 
   $$('.tool[data-tool]').forEach(button => button.addEventListener('click', () => setTool(button.dataset.tool === 'lasso' && state.tool === 'lasso' ? 'select' : button.dataset.tool)));
@@ -4846,18 +2800,15 @@
   const closeRailColor = () => { $('#railColorPopover').hidden = true; $('#railColorButton').setAttribute('aria-expanded', 'false'); };
   function syncDocumentUI() {
     updateGridSize();
-    renderRecentFillColors();
-    $('#gridEnabled').checked = state.grid;
-    $('#gridSnapEnabled').checked = state.gridSnap;
     $('#gridType').value = state.gridType; $('#gridValue').value = state.gridValue; $('#gridUnit').value = state.gridUnit;
-    $('#lineSnapMode').value = state.lineSnapMode;
-    $$('[data-polygon-sides]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.polygonSides) === state.sides)));
     updateCanvasControls();
-    setMeasurementUnit(state.units);
+    state.units = state.ruler.unit; updateRulerUI();
     $('#starterSize').value = state.starterSize; $('#starterUnit').value = state.starterUnit;
     $('#strokeWidth').value = state.strokeWidth; syncStrokeWidthControl(state.strokeWidth); syncRailColor(); syncColorStudio();
     $('#revealOpacity').value = Math.round(state.fillOpacity * 100); $('#revealOpacityOutput').textContent = `${Math.round(state.fillOpacity * 100)}%`;
     zoomTarget = state.zoom; updateZoom();
+    const lastMeasurement = [...state.shapes].reverse().find(shape => shape.type === 'measure');
+    if (lastMeasurement) updateMeasurement(lastMeasurement.a, lastMeasurement.b);
     renderLayers(); renderRecall(); renderPatternLibrary(); renderLearning(); renderLessonCoach();
   }
 
@@ -4866,114 +2817,30 @@
     const willOpen = $('#railColorPopover').hidden;
     $('#railColorPopover').hidden = !willOpen;
     $('#railColorButton').setAttribute('aria-expanded', String(willOpen));
-    if (willOpen) {
-      const button = event.currentTarget.getBoundingClientRect();
-      const popover = $('#railColorPopover');
-      const panel = $('#drawingTools').getBoundingClientRect();
-      popover.style.left = `${Math.max(8, Math.min(panel.right + 7, window.innerWidth - popover.offsetWidth - 8))}px`;
-      popover.style.top = `${Math.max(8, Math.min(button.top, window.innerHeight - popover.offsetHeight - 8))}px`;
-      syncColorStudio();
-    }
+    if (willOpen) syncColorStudio();
   };
   $('#railColorPopover').addEventListener('click', event => event.stopPropagation());
   document.addEventListener('click', closeRailColor);
-  $('#drawingTools').addEventListener('scroll', closeRailColor, { passive: true });
-  window.addEventListener('resize', closeRailColor);
-  $('#learnBtn').onclick = () => {
-    setExportMenu(false);
-    closeMobileInspector();
-    openLearning();
-    $('#closeLearningBtn').focus();
-  };
-  function dismissLearning() {
-    closeLearning();
-    const opener = mobileDrawers.matches ? '#mobileInspectorBtn'
-      : $('main').classList.contains('inspector-collapsed') ? '#inspectorToggle' : '#learnBtn';
-    $(opener).focus({ preventScroll: true });
-  }
-  $('#closeLearningBtn').onclick = dismissLearning;
-  $('#quickStartBtn').onclick = () => openCourseChapter('quick-start');
-  $('#openConstructionsBtn').onclick = () => openCourseChapter('constructions');
-  $('#learningStudio').addEventListener('cancel', event => { event.preventDefault(); dismissLearning(); });
-  $('#learningStudio').addEventListener('click', event => { if (event.target === event.currentTarget) dismissLearning(); });
-  $('#learningLevels').addEventListener('click', event => {
-    const button = event.target.closest('[data-learning-level]');
-    if (!button || (button.dataset.learningLevel === learning.selectedLevel && !courseReading)) return;
-    learning.selectedLevel = button.dataset.learningLevel;
-    courseReading = null;
-    saveLearning(); renderLearning();
-    $('#learningLevels [aria-current="true"]').focus({ preventScroll: true });
-  });
-  $('#learningDetail').addEventListener('click', event => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    if (button.dataset.courseWatch) openCourseDemo(button.dataset.courseWatch);
-    else if (button.dataset.demoControl) controlCourseDemo(button.dataset.demoControl);
-    else if (button.dataset.courseRead) openCourseChapter(button.dataset.courseRead);
-    else if (button.hasAttribute('data-course-glossary')) openCourseChapter('glossary');
-    else if (button.hasAttribute('data-course-back')) {
-      if (courseReading === 'glossary' && glossaryReturn) { openCourseChapter(glossaryReturn); return; }
-      const lesson = courseReading;
-      courseReading = null;
-      renderLearning();
-      ($(`[data-course-read="${lesson}"]`) || $('#courseLevelTitle')).focus({ preventScroll: true });
-    } else if (button.dataset.learningLesson) {
-      startLearningLesson(button.dataset.learningLesson, button.hasAttribute('data-course-study'));
-    }
-  });
-  $('#courseLevelSelect').addEventListener('change', event => {
-    learning.selectedLevel = event.target.value;
-    courseReading = null;
-    saveLearning(); renderLearning();
-    $('#learningDetail').scrollTop = 0;
-  });
-  $('#learningDetail').addEventListener('submit', handleCourseCheck);
-  $('#learningDetail').addEventListener('change', handleCourseReview);
-  $('#lessonCoachRead').onclick = () => {
-    const lesson = activeLesson();
-    if (!lesson) return;
-    openCourseChapter(lesson.id);
-    openLearning(lesson.levelId);
-    $('#courseReadingTitle').focus({ preventScroll: true });
-  };
-  $('#lessonCoachComplete').onclick = event => {
-    if (!activeLesson()) return;
-    const step = currentPracticeStep(), manual = manualPractice();
-    if (step) setTool(step.type);
-    else if ($('#lessonCoach').classList.contains('success')) runProjectAction(leavePractice, event.currentTarget);
-    else if (manual) movePracticeStep(manual.index + 1);
-    else completeActiveLesson();
-  };
-  $('#lessonCoachClose').setAttribute('aria-label', 'Return to drawing');
-  $('#lessonCoachClose').onclick = event => runProjectAction(leavePractice, event.currentTarget);
+  $('#learnBtn').onclick = () => openLearning();
+  $('#closeLearningBtn').onclick = closeLearning;
+  $('#learningStudio').addEventListener('click', event => { if (event.target === $('#learningStudio')) closeLearning(); });
+  $('#learningLevels').addEventListener('click', event => { const button = event.target.closest('[data-learning-level]'); if (button) { learning.selectedLevel = button.dataset.learningLevel; saveLearning(); renderLearning(); } });
+  $('#learningDetail').addEventListener('click', event => { const button = event.target.closest('[data-learning-lesson]'); if (button) startLearningLesson(button.dataset.learningLesson); });
+  $('#lessonCoachComplete').onclick = () => { const lesson = activeLesson(); if (!lesson) return; if (learning.completed.includes(lesson.id)) openLearning(lesson.levelId); else completeActiveLesson(); };
+  $('#lessonCoachClose').onclick = () => { learning.activeLessonId = null; saveLearning(); renderLessonCoach(); };
   ['colorHue', 'colorTone', 'colorIntensity'].forEach(id => $(`#${id}`).addEventListener('input', applyColorStudio));
   $('#colorHexInput').addEventListener('input', event => {
     const color = normalizeHex(event.target.value); if (!color) return;
     state.stroke = color; syncRailColor(); syncColorStudio(color); scheduleSave(); draw();
   });
   $('#colorHexInput').addEventListener('change', event => { const color = normalizeHex(event.target.value); if (color) { state.stroke = color; syncRailColor(); syncColorStudio(color); scheduleSave(); draw(); } else syncColorStudio(); });
-  $$('.starter-grid [data-template]').forEach(button => button.addEventListener('click', () => {
-    closeMobileTools();
-    addTemplate(button.dataset.template);
-  }));
-  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
+  $$('[data-template]').forEach(button => button.addEventListener('click', () => addTemplate(button.dataset.template)));
+  $('#openPatternLibrary').onclick = () => { renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
   $('#closePatternLibrary').onclick = () => { $('#patternLibrary').hidden = true; };
   $('#patternSearch').oninput = renderPatternLibrary;
   $('#patternCategory').onchange = renderPatternLibrary;
   $('#patternGrid').addEventListener('click', event => { const button = event.target.closest('[data-template]'); if (button) addTemplate(button.dataset.template); });
   $('#patternLibrary').addEventListener('click', event => { if (event.target === $('#patternLibrary')) $('#patternLibrary').hidden = true; });
-  $('#gridEnabled').onchange = event => {
-    state.grid = event.target.checked;
-    scheduleSave(); draw();
-  };
-  $('#gridSnapEnabled').onchange = event => {
-    state.gridSnap = event.target.checked;
-    state.snapTargets = [];
-    state.hover = { ...state.hover, snapped: false };
-    if (state.repeatGhost && repeatAim) updateRepeatGhost(repeatAim);
-    if (state.pasteGhosts.length && pasteAim) updatePasteGhost(pasteAim);
-    scheduleSave(); draw();
-  };
   $('#gridType').onchange = event => { state.gridType = event.target.value; scheduleSave(); draw(); };
   const syncGridValue = event => {
     state.gridValue = positiveNumber(event.target.value, state.gridValue);
@@ -4985,15 +2852,13 @@
     state.gridUnit = safeUnit(event.target.value);
     state.gridValue = Number(fromWorldUnits(worldSpacing, state.gridUnit).toFixed(4));
     $('#gridValue').value = state.gridValue;
-    setMeasurementUnit(state.gridUnit);
     updateGridSize(); scheduleSave(); draw();
   };
   $('#canvasPreset').onchange = event => chooseCanvasPreset(event.target.value);
   $('#canvasUnit').onchange = event => {
     const width = canvasWorldSize()?.width ?? toWorldUnits(state.canvasWidth, state.canvasUnit), height = canvasWorldSize()?.height ?? toWorldUnits(state.canvasHeight, state.canvasUnit);
     state.canvasUnit = event.target.value; state.canvasWidth = Number(fromWorldUnits(width, state.canvasUnit).toFixed(3)); state.canvasHeight = Number(fromWorldUnits(height, state.canvasUnit).toFixed(3));
-    if (state.canvasPreset !== 'infinite') state.canvasPreset = 'custom';
-    setMeasurementUnit(state.canvasUnit); updateCanvasControls(); scheduleSave(); draw();
+    if (state.canvasPreset !== 'infinite') state.canvasPreset = 'custom'; updateCanvasControls(); scheduleSave(); draw();
   };
   const updateCanvasDimension = event => {
     readCanvasDimensions(); $('#canvasPreset').value = 'custom';
@@ -5064,23 +2929,8 @@
   });
   $('#revealOpacity').oninput = event => { state.fillOpacity = Number(event.target.value) / 100; $('#revealOpacityOutput').textContent = `${event.target.value}%`; scheduleSave(); };
   const syncStarterMeasurement = () => { state.starterSize = positiveNumber($('#starterSize').value, state.starterSize); state.starterUnit = safeUnit($('#starterUnit').value, state.starterUnit); scheduleSave(); };
-  $('#starterSize').oninput = syncStarterMeasurement; $('#starterSize').onchange = syncStarterMeasurement; $('#starterUnit').onchange = event => { syncStarterMeasurement(); setMeasurementUnit(event.target.value); draw(); };
-  const polygonNames = ['Triangle', 'Square', 'Pentagon', 'Hexagon', 'Heptagon', 'Octagon', 'Nonagon', 'Decagon', 'Hendecagon', 'Dodecagon', 'Tridecagon', 'Tetradecagon', 'Pentadecagon', 'Hexadecagon', 'Heptadecagon', 'Octadecagon', 'Enneadecagon', 'Icosagon', 'Henicosagon', 'Docosagon', 'Tricosagon', 'Tetracosagon'];
-  $('#polygonGallery').innerHTML = polygonNames.map((name, index) => {
-    const count = index + 3, points = Array.from({ length: count }, (_, i) => {
-      const point = polar(9, i * Math.PI * 2 / count - Math.PI / 2, { x: 12, y: 12 });
-      return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
-    }).join(' ');
-    return `<button type="button" data-polygon-sides="${count}" aria-pressed="${count === state.sides}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="${points}" fill="none" stroke="currentColor" /></svg>${name}</button>`;
-  }).join('');
-  $('#polygonGallery').onclick = event => {
-    const option = event.target.closest('[data-polygon-sides]');
-    if (!option) return;
-    state.sides = Number(option.dataset.polygonSides);
-    $('#polygonChoice').textContent = polygonNames[state.sides - 3];
-    $$('#polygonGallery button').forEach(button => button.setAttribute('aria-pressed', String(button === option)));
-    $('#polygonPicker').open = false; draw();
-  };
+  $('#starterSize').oninput = syncStarterMeasurement; $('#starterSize').onchange = syncStarterMeasurement; $('#starterUnit').onchange = syncStarterMeasurement;
+  $('#polygonSides').onchange = event => state.sides = Math.max(3, Math.min(24, Number(event.target.value) || 6));
   $('#addLayerBtn').onclick = () => { snapshot(); addLayer(); };
   $('#layerList').addEventListener('click', event => {
     const row = event.target.closest('.layer-row'); if (!row) return;
@@ -5103,9 +2953,7 @@
     if (layer) { snapshot(); layer.name = event.target.value.trim() || layer.name; } renderLayers(); scheduleSave();
   });
   $('#dimensionPopover').onsubmit = event => { event.preventDefault(); applyExactDimension(); };
-  $('#lineSnapMode').onchange = event => {
-    state.lineSnapMode = event.target.value;
-    scheduleSave();
+  $('#lineSnapMode').onchange = () => {
     if (linePointer && state.tool === 'line') state.hover = drawingPoint(linePointer);
     draw();
   };
@@ -5131,10 +2979,11 @@
     previewExactCircle();
   };
   $('#dimensionUnit').onchange = event => {
-    const previousUnit = state.units;
+    const previousUnit = state.lastDimensionUnit || state.units;
     const currentValue = $('#dimensionValue').value;
     const currentWorldValue = positiveNumber(toWorldUnits(currentValue, previousUnit), state.gridSize);
     const currentWorldHeight = toWorldUnits(Number($('#dimensionValue2').value) || state.gridSize, previousUnit);
+    state.lastDimensionUnit = event.target.value;
     const key = `${state.tool}:${$('#dimensionMode').value}:${event.target.value}`;
     const converted = Number(fromWorldUnits(currentWorldValue, event.target.value).toPrecision(10));
     $('#dimensionValue').value = state.tool === 'circle' ? (currentValue === '' ? '' : converted) : state.dimensionMemory[key] ?? converted;
@@ -5173,21 +3022,9 @@
   $('#invertSelectedBtn').onclick = () => transformSelected('invert');
   $('#multiScaleDownBtn').onclick = () => transformMulti('scale', .9);
   $('#multiScaleUpBtn').onclick = () => transformMulti('scale', 1.1);
-  $('#multiRotateForm').onsubmit = event => {
-    event.preventDefault();
-    const angle = $('#multiRotateAngle');
-    if (angle.reportValidity() && Number.isFinite(angle.valueAsNumber) && angle.valueAsNumber % 360) transformMulti('rotate', angle.valueAsNumber * Math.PI / 180);
-  };
-  $('#multiEraseBtn').onclick = () => {
-    const indices = new Set(state.multiSelected.filter(index => isCopyable(state.shapes[index])));
-    if (!indices.size) return;
-    snapshot();
-    state.shapes = state.shapes.filter((_, index) => !indices.has(index));
-    state.selected = -1; state.multiSelected = []; state.snapTargets = [];
-    scheduleSave(); draw();
-  };
+  $('#multiInvertBtn').onclick = () => transformMulti('invert');
   $('#multiCopyBtn').onclick = () => copySelectionForPlacement(true);
-  $('#closeMultiActions').onclick = () => setTool('select');
+  $('#closeMultiActions').onclick = () => { state.multiSelected = []; draw(); };
   $('#cancelPasteBtn').onclick = () => setTool('select');
   $('#pastePreviewBtn').onclick = () => { if (state.pasteGhosts.length) placeClipboard(); };
   $('#repeatPreviewBtn').onclick = placeRepeatCopy;
@@ -5198,16 +3035,17 @@
   $('#rulerRotateLeft').onclick = () => rotateRuler(-15);
   $('#rulerRotateRight').onclick = () => rotateRuler(15);
   $('#rulerAngleInput').oninput = event => { const degrees = Number(event.target.value); if (Number.isFinite(degrees)) { const normalized = ((degrees % 360) + 360) % 360; state.ruler.angle = normalized * Math.PI / 180; state.snapTargets = []; scheduleSave(); draw(); } };
-  $('#rulerLengthInput').oninput = event => {
-    const value = event.target.valueAsNumber;
-    if (!Number.isFinite(value) || value <= 0) return;
-    state.ruler.lengthValue = value;
-    state.ruler.lengthCustomized = true;
-    syncRulerLength(); scheduleSave(); draw();
+  $('#rulerLengthInput').oninput = event => { state.ruler.lengthValue = positiveNumber(event.target.value, state.ruler.lengthValue); syncRulerLength(); scheduleSave(); draw(); };
+  $('#rulerUnit').onchange = event => {
+    const worldLength = state.ruler.length;
+    state.ruler.unit = safeUnit(event.target.value, 'in');
+    state.units = state.ruler.unit;
+    state.ruler.lengthValue = Number(fromWorldUnits(worldLength, state.ruler.unit).toFixed(4));
+    syncRulerLength(); updateRulerUI();
+    const last = [...state.shapes].reverse().find(shape => shape.type === 'measure');
+    if (last) updateMeasurement(last.a, last.b);
+    scheduleSave(); draw();
   };
-  const selectMeasurementUnit = event => { setMeasurementUnit(event.target.value); scheduleSave(); draw(); };
-  $('#rulerUnit').onchange = selectMeasurementUnit;
-  $('#measureUnit').onchange = selectMeasurementUnit;
   $('#rulerHideBtn').onclick = () => toggleRuler(false);
   $('#repeatDoneBtn').onclick = stopRepeatMode;
   $('#repeatMoveBtn').onclick = moveRepeatOriginal;
@@ -5218,26 +3056,35 @@
     const button = event.target.closest('[data-recall-index]'); if (button) recallShape(Number(button.dataset.recallIndex), button.dataset.recallKind);
   });
   $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
-  $('#newCanvasBtn').onclick = event => runProjectAction(startGalleryCanvas, event.currentTarget);
+  $('#newCanvasBtn').onclick = newCanvas;
   const mobileDrawers = matchMedia('(max-width: 700px), (max-width: 1000px) and (orientation: landscape) and (pointer: coarse), (max-width: 900px) and (orientation: landscape)');
   const closeMobileTools = () => {
-    $('.toolrail').classList.remove('mobile-open'); closeRailColor(); $('#mobileToolsBtn').setAttribute('aria-expanded', 'false'); $('#mobileToolsBtn').setAttribute('aria-label', 'Open drawing tools');
+    $('.toolrail').classList.remove('mobile-open'); $('#railStyleDock').classList.remove('mobile-open'); $('#mobileToolsBtn').setAttribute('aria-expanded', 'false'); $('#mobileToolsBtn').setAttribute('aria-label', 'Open drawing tools');
   };
   $('#mobileToolsBtn').onclick = () => {
     const open = !$('.toolrail').classList.contains('mobile-open');
     closeMobileInspector();
-    $('.toolrail').classList.toggle('mobile-open', open); $('#mobileToolsBtn').setAttribute('aria-expanded', String(open)); $('#mobileToolsBtn').setAttribute('aria-label', open ? 'Close drawing tools' : 'Open drawing tools');
+    $('.toolrail').classList.toggle('mobile-open', open); $('#railStyleDock').classList.toggle('mobile-open', open); $('#mobileToolsBtn').setAttribute('aria-expanded', String(open)); $('#mobileToolsBtn').setAttribute('aria-label', open ? 'Close drawing tools' : 'Open drawing tools');
   };
   $('.toolrail').addEventListener('click', event => { if (event.target.closest('.tool') && mobileDrawers.matches) closeMobileTools(); });
   const closeMobileInspector = () => { $('#inspector').classList.remove('mobile-open'); $('#mobileInspectorBtn').setAttribute('aria-expanded', 'false'); $('#mobileInspectorBtn').setAttribute('aria-label', 'Open drawing settings'); };
   $('#mobileInspectorBtn').onclick = () => { const open = !$('#inspector').classList.contains('mobile-open'); closeMobileTools(); $('#inspector').classList.toggle('mobile-open', open); $('#mobileInspectorBtn').setAttribute('aria-expanded', String(open)); $('#mobileInspectorBtn').setAttribute('aria-label', open ? 'Close drawing settings' : 'Open drawing settings'); };
-  function showDesktopInspector(visible) {
-    $('main').classList.toggle('inspector-collapsed', !visible);
-    $('#inspectorToggle').setAttribute('aria-expanded', String(visible));
-    resize();
+  function setWorkspaceMenu(open) {
+    $('#workspaceMenu').classList.toggle('is-open', open);
+    $('#workspaceMenuToggle').setAttribute('aria-expanded', String(open));
+    if (open) setExportMenu(false);
   }
-  $('#inspectorToggle').onclick = () => showDesktopInspector($('#inspectorToggle').getAttribute('aria-expanded') === 'false');
-  mobileDrawers.addEventListener('change', () => { closeMobileTools(); closeMobileInspector(); setExportMenu(false); });
+  $('#workspaceMenuToggle').onclick = () => {
+    const open = !$('#workspaceMenu').classList.contains('is-open');
+    setWorkspaceMenu(open);
+    if (open) $('#learnBtn').focus({ preventScroll: true });
+  };
+  $('#workspaceMenuActions').addEventListener('click', event => {
+    if (!mobileDrawers.matches || !event.target.closest('button')) return;
+    setWorkspaceMenu(false);
+    if ($('#workspaceMenuActions').contains(document.activeElement)) $('#workspaceMenuToggle').focus({ preventScroll: true });
+  });
+  mobileDrawers.addEventListener('change', () => { closeMobileTools(); closeMobileInspector(); setWorkspaceMenu(false); setExportMenu(false); });
   let mobileHintTimer;
   const showMobileActionHint = button => {
     if (!matchMedia('(max-width: 700px) and (orientation: portrait)').matches) return;
@@ -5251,26 +3098,10 @@
     button.addEventListener('blur', () => hideMobileActionHint());
     button.addEventListener('pointerdown', () => { showMobileActionHint(button); hideMobileActionHint(1200); });
   });
-  function dismissActionDrawer(focus = true) {
-    if (!mobileDrawers.matches) return;
-    closeMobileInspector();
-    if (focus) $('#mobileInspectorBtn').focus({ preventScroll: true });
-  }
-  $('#importBtn').onclick = () => { $('#importInput').click(); dismissActionDrawer(false); };
+  $('#importBtn').onclick = () => $('#importInput').click();
   const setCymaticDock = open => { $('#cymaticDock').hidden = !open; $('#cymaticBridgeBtn').setAttribute('aria-expanded', String(open)); };
-  function closeCymaticDock() {
-    setCymaticDock(false);
-    const opener = mobileDrawers.matches ? '#mobileInspectorBtn'
-      : $('main').classList.contains('inspector-collapsed') ? '#inspectorToggle' : '#cymaticBridgeBtn';
-    $(opener).focus({ preventScroll: true });
-  }
-  $('#cymaticBridgeBtn').onclick = () => {
-    if (!$('#cymaticDock').hidden) { closeCymaticDock(); return; }
-    dismissActionDrawer(false);
-    setCymaticDock(true);
-    $('#closeCymaticDock').focus({ preventScroll: true });
-  };
-  $('#closeCymaticDock').onclick = closeCymaticDock;
+  $('#cymaticBridgeBtn').onclick = () => setCymaticDock($('#cymaticDock').hidden);
+  $('#closeCymaticDock').onclick = () => setCymaticDock(false);
   $('#cymaticImportBtn').onclick = () => { setCymaticDock(false); $('#importInput').click(); };
   $('#generateCymaticBtn').onclick = generateCymaticSeal;
   $('#importInput').onchange = event => {
@@ -5281,95 +3112,7 @@
   };
   $('#traceSketchBtn').onclick = () => openTraceStudio();
   $('#closeTraceStudio').onclick = closeTraceStudio;
-  $('#traceCancelBtn').onclick = () => { closeTraceStudio(); setTool('pan'); };
-  $('#traceCorners').onclick = () => {
-    if (!traceSession.original || $('#traceAnalyzeBtn').disabled) return;
-    traceSession.pick = 'corners'; traceSession.corners = []; traceSession.calibration = []; traceSession.manual = [];
-    $('#traceResetCorners').hidden = false;
-    $('#traceStatus').textContent = 'Tap page corners clockwise, starting at top left';
-    refreshTracePreview();
-  };
-  $('#traceResetCorners').onclick = () => {
-    traceSession.pick = null; traceSession.corners = []; traceSession.calibration = []; traceSession.manual = [];
-    analyzeTrace();
-  };
-  $('#traceAspect').onchange = () => {
-    if (traceSession.corners.length !== 4) return;
-    traceSession.calibration = []; traceSession.manual = [];
-    analyzeTrace();
-  };
-  $('#traceCalibrate').onclick = () => {
-    if (!traceSession.previewImage || $('#traceAnalyzeBtn').disabled || traceSession.pick === 'corners') return;
-    traceSession.pick = 'scale'; traceSession.calibration = [];
-    $('#traceStatus').textContent = 'Tap the first point of a known distance';
-    refreshTracePreview();
-  };
-  $('#traceEqualRadii').onchange = refreshTracePreview;
-  for (const [id, kind, hint] of [
-    ['traceAddCircle', 'circle', 'Tap three widely spaced points on the circle'],
-    ['traceAddLine', 'line', 'Tap both line endpoints'],
-    ['traceAddOutline', 'outline', 'Tap each corner in order, then close the outline']
-  ]) {
-    $(`#${id}`).onclick = () => {
-      if (!traceSession.previewImage || $('#traceAnalyzeBtn').disabled) return;
-      traceSession.pick = kind; traceSession.manualMarks = [];
-      $('#traceStatus').textContent = hint;
-      refreshTracePreview();
-    };
-  }
-  $('#traceFinishOutline').onclick = () => {
-    if (traceSession.manualMarks.length >= 3) finishTraceMarks({ type: 'outline', points: traceSession.manualMarks });
-  };
-  $('#traceCancelMarks').onclick = () => {
-    traceSession.pick = null; traceSession.manualMarks = [];
-    $('#traceStatus').textContent = 'Review the overlay';
-    refreshTracePreview();
-  };
-  $('#tracePreview').onclick = event => {
-    const { pick, corners, calibration } = traceSession;
-    const preview = event.currentTarget, rect = preview.getBoundingClientRect();
-    const point = { x: (event.clientX - rect.left) * preview.width / rect.width, y: (event.clientY - rect.top) * preview.height / rect.height };
-    if (!pick) {
-      if ($('#traceAnalyzeBtn').disabled) return;
-      let closest = -1, limit = 14 * preview.width / rect.width;
-      const reviewed = new Map(reviewedTrace().map(shape => [shape.index, shape]));
-      traceSession.detections.forEach((original, index) => {
-        const shape = reviewed.get(index) || original;
-        const distance = shape.type === 'circle' ? Math.abs(dist(point, shape) - shape.radius)
-          : shape.type === 'line' ? segmentDistance(point, shape.a, shape.b)
-          : Math.min(...shape.points.map((start, i) => segmentDistance(point, start, shape.points[(i + 1) % shape.points.length])));
-        if (distance < limit) { closest = index; limit = distance; }
-      });
-      if (closest >= 0) $('#traceReview').querySelectorAll('input')[closest].click();
-      return;
-    }
-    if (pick === 'corners') {
-      corners.push(point);
-      if (corners.length === 4) { traceSession.pick = null; analyzeTrace(); return; }
-      $('#traceStatus').textContent = `${corners.length} of 4 corners marked`;
-    } else if (pick === 'scale') {
-      if (calibration.length && dist(calibration[0], point) < 2) return;
-      calibration.push(point);
-      if (calibration.length === 2) {
-        traceSession.pick = null;
-        $('#traceStatus').textContent = 'Enter the known distance between the marks';
-        $('#traceKnownWidth').focus();
-      } else $('#traceStatus').textContent = 'Tap the second point';
-    }
-    if (['circle', 'line', 'outline'].includes(pick)) {
-      const points = traceSession.manualMarks;
-      if (points.length >= 200 || points.some(mark => dist(mark, point) < 2)) return;
-      points.push(point);
-      if (pick === 'line' && points.length === 2) { finishTraceMarks({ type: 'line', a: points[0], b: points[1] }); return; }
-      if (pick === 'circle' && points.length === 3) {
-        const circle = traceCircumcircle(...points);
-        if (circle && circle.radius <= Math.hypot(preview.width, preview.height)) { finishTraceMarks({ type: 'circle', ...circle }); return; }
-        traceSession.manualMarks = [];
-        $('#traceStatus').textContent = 'Try three points farther apart around the circle';
-      }
-    }
-    refreshTracePreview();
-  };
+  $('#traceCancelBtn').onclick = closeTraceStudio;
   $('#traceAnalyzeBtn').onclick = analyzeTrace;
   $('#traceAcceptBtn').onclick = acceptTraceReconstruction;
   $('#traceSensitivity').oninput = event => { $('#traceSensitivityOutput').textContent = `${event.target.value}%`; };
@@ -5383,18 +3126,11 @@
     shape.opacity = Number(event.target.value) / 100; $('#imageOpacityOutput').textContent = `${event.target.value}%`; draw();
   };
   $('#imageOpacity').onchange = scheduleSave;
+  $('#clearBtn').onclick = () => { if (state.shapes.length && confirm('Clear every shape from this drawing?')) { snapshot(); state.shapes = []; state.selected = -1; state.multiSelected = []; state.lastCopyId = null; scheduleSave(); draw(); } };
   function setExportMenu(open) {
     $('#exportMenu').hidden = !open;
     $('#exportBtn').setAttribute('aria-expanded', String(open));
-    if (open) {
-      const shapes = vectorShapes();
-      $('#vectorExport').open = false;
-      $('[data-export="scaled-svg"]').disabled = !shapes.length;
-      const bounds = shapes.length ? svgBounds(shapes) : null;
-      $('#vectorDimensions').textContent = bounds
-        ? `True-scale page ${(bounds.width / 96).toFixed(3)} × ${(bounds.height / 96).toFixed(3)} in`
-        : 'Add visible geometry for a true-scale export.';
-    }
+    if (open) setWorkspaceMenu(false);
   }
   $('#exportBtn').onclick = () => setExportMenu($('#exportMenu').hidden);
   $$('[data-export]').forEach(button => button.onclick = () => exportDrawing(button.dataset.export));
@@ -5409,20 +3145,10 @@
     queueZoom(Math.exp(-delta * .0022), event.clientX, event.clientY);
   }, { passive: false });
   window.addEventListener('keydown', event => {
-    if (projectBusy || document.querySelector('dialog[open]')) return;
-    if (!$('#patternLibrary').hidden) {
-      if (event.key === 'Escape') {
-        event.preventDefault(); $('#patternLibrary').hidden = true;
-        (mobileDrawers.matches ? $('#mobileToolsBtn') : $('#openPatternLibrary')).focus();
-      }
-      return;
-    }
     if (event.key === 'Escape') {
-      if (!$('#exportMenu').hidden) {
-        setExportMenu(false); $('#exportBtn').focus(); return;
-      }
-      if (!$('#cymaticDock').hidden) {
-        closeCymaticDock(); return;
+      const menuTrigger = !$('#exportMenu').hidden ? $('#exportBtn') : $('#workspaceMenu').classList.contains('is-open') ? $('#workspaceMenuToggle') : null;
+      if (menuTrigger) {
+        setExportMenu(false); setWorkspaceMenu(false); menuTrigger.focus(); return;
       }
       if (shapeEdit) { endShapeEdit(); return; }
       if ($('#selectionMore').open) { $('#selectionMore').open = false; $('#selectionMore summary').focus(); return; }
@@ -5439,12 +3165,8 @@
     if (key === '[' && state.selected >= 0) { event.preventDefault(); transformSelected('rotate', -15); }
     if (key === ']' && state.selected >= 0) { event.preventDefault(); transformSelected('rotate', 15); }
     if (key === 'i' && state.selected >= 0) { event.preventDefault(); transformSelected('invert'); }
-    if (event.key === 'Enter' && !event.repeat && !event.target.closest('button,summary,a') && (state.repeatMode || state.tool === 'paste')) {
-      event.preventDefault();
-      if (state.repeatMode) placeRepeatCopy();
-      else placeClipboard();
-    }
-    if (event.key === 'Escape') { if (!$('#traceStudio').hidden) closeTraceStudio(); else if (state.repeatMode) stopRepeatMode(); else if (state.tool === 'paste') setTool('select'); else { state.draft = null; state.multiSelected = []; hideDimensionPopover(); $('#patternLibrary').hidden = true; draw(); } }
+    if (event.key === 'Enter' && state.repeatMode) { event.preventDefault(); placeRepeatCopy(); }
+    if (event.key === 'Escape') { if (!$('#learningStudio').hidden) closeLearning(); else if (!$('#traceStudio').hidden) closeTraceStudio(); else if (state.repeatMode) stopRepeatMode(); else if (state.tool === 'paste') setTool('select'); else { state.draft = null; state.multiSelected = []; hideDimensionPopover(); $('#patternLibrary').hidden = true; draw(); } }
     if ((event.key === 'Backspace' || event.key === 'Delete') && state.multiSelected.length) { snapshot(); state.shapes = state.shapes.filter((shape, index) => !state.multiSelected.includes(index)); state.multiSelected = []; scheduleSave(); draw(); }
     else if ((event.key === 'Backspace' || event.key === 'Delete') && state.selected >= 0 && !layerForShape(state.shapes[state.selected])?.locked) { snapshot(); state.shapes.splice(state.selected, 1); state.selected = -1; scheduleSave(); draw(); }
   });
@@ -5453,117 +3175,17 @@
   window.addEventListener('pagehide', persistState);
   document.addEventListener('click', event => {
     if (!event.target.closest('.export-wrap')) setExportMenu(false);
+    if (!event.target.closest('#workspaceMenu')) setWorkspaceMenu(false);
     if (!event.target.closest('#selectionMore')) $('#selectionMore').open = false;
   });
 
-  const workspaceFields = ['grid', 'gridSnap', 'gridType', 'gridValue', 'gridUnit', 'lineSnapMode', 'sides',
-    'measurementUnit', 'canvasPreset', 'canvasWidth', 'canvasHeight', 'canvasUnit',
-    'dimensionMemory', 'lastDimensionMode', 'starterSize', 'starterUnit', 'stroke', 'strokeWidth', 'fillOpacity', 'ruler'];
-  const workspaceSettings = document => Object.fromEntries(workspaceFields
-    .filter(key => Object.hasOwn(document, key)).map(key => [key, document[key]]));
-  function readWorkspaceDefaults() {
-    try {
-      const data = JSON.parse(localStorage.getItem(WORKSPACE_DEFAULTS_KEY));
-      if (!data?.settings || typeof data.settings !== 'object') return null;
-      return { ...data, settings: workspaceSettings(data.settings) };
-    } catch { return null; }
-  }
-  let workspaceDefaults = readWorkspaceDefaults();
-  const workspaceToolOptions = () => [...$('#workspaceTool').options].map(option => option.value);
-  function applyWorkspaceOpening() {
-    if (!workspaceDefaults) return;
-    showDesktopInspector(workspaceDefaults.inspector !== false);
-    if (practiceSession) return;
-    if (workspaceDefaults.rulerVisible === true) toggleRuler(true);
-    setTool(workspaceToolOptions().includes(workspaceDefaults.tool) ? workspaceDefaults.tool : 'select');
-  }
-  function syncWorkspaceDefaultsDialog(message = '') {
-    const setup = workspaceDefaults;
-    $('#workspaceLaunch').value = setup?.launch === 'blank' ? 'blank' : 'resume';
-    $('#workspaceTool').value = workspaceToolOptions().includes(setup?.tool) ? setup.tool : 'select';
-    $('#workspaceInspector').checked = setup?.inspector ?? !$('main').classList.contains('inspector-collapsed');
-    $('#workspaceRuler').checked = setup?.rulerVisible ?? state.ruler.visible;
-    $('#removeWorkspaceDefaults').disabled = !setup;
-    const pattern = $('#gridType').selectedOptions[0].textContent;
-    const canvasSize = state.canvasPreset === 'infinite' ? 'Infinite canvas' : `${state.canvasWidth} × ${state.canvasHeight} ${state.canvasUnit} canvas`;
-    $('#workspaceCapture').textContent = `Current setup · ${pattern} grid, ${state.gridValue} ${state.gridUnit} spacing · ${canvasSize} · ${state.units} measurements · stroke ${state.strokeWidth} · ${Math.round(state.zoom * 100)}% zoom. Saving also captures color, snapping, ruler size and angle, exact dimensions, starter scale, and fill opacity.`;
-    $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases currently inherit your workspace settings.');
-  }
-  function restoreHelpFocus(button) {
-    const opener = mobileDrawers.matches ? '#mobileInspectorBtn'
-      : $('main').classList.contains('inspector-collapsed') ? '#inspectorToggle' : button;
-    $(opener).focus({ preventScroll: true });
-  }
-  let manualFromLearning = false;
-  function openManual(fromLearning) {
-    manualFromLearning = fromLearning;
-    if (fromLearning) closeLearning();
-    closeMobileInspector();
-    $('#manualDialog').showModal();
-    $(matchMedia('(pointer: coarse)').matches ? '#manualTitle' : '#manualSearch').focus();
-  }
-  $('#openManual').onclick = () => openManual(false);
-  $('#manualFromLearn').onclick = () => openManual(true);
-  $('#manualDialog').addEventListener('close', () => {
-    if (manualFromLearning) {
-      openLearning();
-      $('#manualFromLearn').focus({ preventScroll: true });
-    } else restoreHelpFocus('#openManual');
-  });
-  $('#openWorkspaceDefaults').onclick = () => {
-    syncWorkspaceDefaultsDialog();
-    closeMobileInspector();
-    $('#workspaceDefaultsDialog').showModal();
-  };
-  $('#workspaceDefaultsDialog').addEventListener('close', () => restoreHelpFocus('#openWorkspaceDefaults'));
-  $('#workspaceDefaultsForm').onsubmit = event => {
-    event.preventDefault();
-    const settings = workspaceSettings(savedState());
-    settings.ruler = { ...settings.ruler, c: { x: 0, y: 0 } };
-    const next = { settings, zoom: state.zoom, launch: $('#workspaceLaunch').value, tool: $('#workspaceTool').value,
-      inspector: $('#workspaceInspector').checked, rulerVisible: $('#workspaceRuler').checked };
-    try {
-      localStorage.setItem(WORKSPACE_DEFAULTS_KEY, JSON.stringify(next));
-      workspaceDefaults = next;
-      syncWorkspaceDefaultsDialog('Workspace defaults saved.');
-    } catch { $('#workspaceDefaultsStatus').textContent = 'This browser could not save workspace defaults.'; }
-  };
-  $('#removeWorkspaceDefaults').onclick = () => {
-    try {
-      localStorage.removeItem(WORKSPACE_DEFAULTS_KEY);
-      workspaceDefaults = null;
-      syncWorkspaceDefaultsDialog('Saved workspace defaults removed.');
-    } catch { $('#workspaceDefaultsStatus').textContent = 'This browser could not remove workspace defaults.'; }
-  };
-  async function openWithWorkspaceDefaults(returning) {
-    if (!workspaceDefaults) return;
-    if (!returning || workspaceDefaults.launch === 'blank') {
-      const keepPrevious = practiceSession || state.shapes.length || state.layers.length > 1 || activeProjectName !== draftProjectName;
-      if (keepPrevious) await saveGalleryProject(true);
-      const id = keepPrevious ? projectId() : activeProjectId;
-      useGalleryProject({ id, name: draftProjectName, document: blankProjectDocument() });
-      applyWorkspaceOpening();
-      persistState();
-    } else applyWorkspaceOpening();
-  }
-
   load(); loadLearning();
   $$('[data-pattern-icon]').forEach(element => { element.innerHTML = patternIconMarkup(element.dataset.patternIcon); });
-  async function initializeStudio() {
-    const active = readActiveProject(), returning = Boolean(active.id || state.shapes.length);
-    if (!active.practice) learning.activeLessonId = null;
-    projectBusy = true;
-    try {
-      await loadGalleryProject();
-      await openWithWorkspaceDefaults(returning);
-    } catch (error) {
-      console.warn('Could not open the saved workspace', error);
-      $('#saveState').lastChild.textContent = ' Could not open workspace defaults';
-    } finally { projectBusy = false; }
-    indexActiveProject();
-    syncDocumentUI(); resize();
+  syncDocumentUI(); resize();
+  if (!state.shapes.length) {
+    try { if (!localStorage.getItem(FIRST_DRAWING_KEY)) setFirstDrawingStep('welcome'); }
+    catch { /* Drawing works when storage is unavailable. */ }
   }
-  initializeStudio();
   if (!window.SynergyAndroid && 'serviceWorker' in navigator && ['https:', 'http:'].includes(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline mode could not start', error)));
   }

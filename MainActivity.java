@@ -112,10 +112,7 @@ public final class MainActivity extends Activity {
     private static String assetType(String path) {
         switch (path) {
             case "/index.html": return "text/html";
-            case "/app.js":
-            case "/constructions.js":
-            case "/cymatics.js":
-            case "/manual.js": return "text/javascript";
+            case "/app.js": return "text/javascript";
             case "/style.css": return "text/css";
             case "/manifest.webmanifest": return "application/manifest+json";
             case "/forma-sacra-icon.svg": return "image/svg+xml";
@@ -139,8 +136,6 @@ public final class MainActivity extends Activity {
             }
             String mime;
             if ("forma-sacra.svg".equals(filename)) mime = "image/svg+xml";
-            else if ("forma-sacra.pdf".equals(filename) || "forma-sacra-scale-test.pdf".equals(filename)) mime = "application/pdf";
-            else if ("forma-sacra.dxf".equals(filename)) mime = "image/vnd.dxf";
             else if ("drawing.formasacra".equals(filename)) mime = "application/octet-stream";
             else return;
             runOnUiThread(() -> {

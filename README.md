@@ -1,28 +1,4 @@
-# Forma Sacra
-
-Forma Sacra is a browser-based sacred geometry studio. This source package
-includes the drawing workspace, Projects gallery, guided course, Compass & Ruler
-workshop, and Android wrapper.
-
-## Browser preview
-
-From the project folder, run `python3 -m http.server 8000 --directory dist` and
-open `http://localhost:8000`.
-
-- Start a separate drawing with **New canvas**. Use **Projects**, beside
-  **Open / import** and **Export**, to reopen an earlier drawing.
-- Choose **Learn → Quick start** for the workspace basics. Each lesson offers
-  **Watch construction** and **Draw it yourself**.
-- Open **Manual** from the Inspector or Learn for searchable instructions.
-- Choose **Workspace defaults** in the Inspector to save your preferred canvas setup and startup behavior.
-- Open **Learn → Compass & ruler** for the illustrated construction workshop.
-- Open **Measure** to choose a unit or follow the most recent unit selected
-  elsewhere in the workspace.
-
-Read `AGENTS.md` before changing the shared source. It records the header
-layout and the browser checks that catch regressions across devices.
-
-## Android test build
+# Forma Sacra Android test build
 
 The test APK bundles the same drafting app as the website and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
 
@@ -40,22 +16,3 @@ The build uses a local test key. Keep it out of Git and retain it if you need to
 3. Rotate the device to landscape and back. Confirm both tool menus remain reachable.
 4. Export PNG and open the result in the device's gallery or in **Pictures / Forma Sacra**.
 5. Export a project and import it again through **Open / import**. Reopen the app and confirm the drawing persists.
-
-## Google Play release bundle
-
-Install Android SDK Platform 36, Build Tools 36.0.0, a JDK (21 was used for this build),
-and Google's bundletool. Set `JAVA_HOME`, `ANDROID_SDK_ROOT`, and `BUNDLETOOL_JAR`.
-The release manifest uses the permanent application ID
-`com.luxconvergence.formasacra` and targets API 36.
-
-Set `ANDROID_UPLOAD_KEYSTORE` and `ANDROID_UPLOAD_KEY_ALIAS` to sign with your
-Google Play upload key. The signing tool can prompt for the password or read it
-from `ANDROID_UPLOAD_STORE_PASSWORD` in your environment. If the key password
-is different, provide `ANDROID_UPLOAD_KEY_PASSWORD` through your secret store.
-
-```sh
-bash android/build-release.sh /absolute/path/Forma-Sacra.aab 1 0.81.0
-```
-
-Use a higher version code for each new Play upload. Retain an encrypted
-backup of the upload keystore and its password separately from the source.
