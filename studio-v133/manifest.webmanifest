@@ -1,0 +1,31 @@
+{
+  "name": "Forma Sacra — Sacred Geometry Studio",
+  "short_name": "Forma Sacra",
+  "description": "A precise, luminous studio for constructing, studying, and sharing sacred geometry.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0b13",
+  "theme_color": "#100d19",
+  "categories": [
+    "design",
+    "education",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "forma-sacra-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "forma-sacra-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
