@@ -1,6 +1,26 @@
-The active release source in the shared GitHub repository is `Forma-Sacra 4/`. Build web and Android releases from its shared `dist/` directory.
-
 # Forma Sacra
+
+[Open the hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133)
+· [Snapshot user and developer notes](Forma-Sacra%204/README.md)
+
+## Source and version map
+
+| Build | Where to find it | Purpose |
+| --- | --- | --- |
+| v133 | [Hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133) | The live studio serves v133 assets. Its source commit has not been verified. |
+| v129 | [Project archive](Forma-Sacra-GitHub-v129.zip) | A separate snapshot containing web files, Android scripts, tests, and launch assets. |
+| v125 | [Root `index.html`](index.html) | A checked-in web snapshot with its assets at the repository root. |
+| v119.4 | [`Forma-Sacra 4/dist/`](Forma-Sacra%204/dist/) | The browser snapshot used by the checked-in Android wrapper and the tests below. |
+
+The earlier numbered directories and archives are retained for reference.
+[Synergy](https://github.com/Foxroar/SYNERGY) is an earlier rendition kept
+separately, as is Sacred Guidance.
+
+Before consolidating, establish the hosted build’s source provenance, verify
+the drawing workspace and Android build from that source, and record the
+deployment commit. Preserve the snapshots until the replacement is verified.
+
+## Working with the checked-in snapshot
 
 Forma Sacra is a browser-based sacred geometry studio. This source package
 includes the drawing workspace, Projects gallery, guided course, Compass & Ruler
@@ -8,8 +28,14 @@ workshop, and Android wrapper.
 
 ## Browser preview
 
-From the project folder, run `python3 -m http.server 8000 --directory dist` and
-open `http://localhost:8000`.
+From the repository root, run:
+
+```sh
+python3 -m http.server 3000 --bind 127.0.0.1 --directory "Forma-Sacra 4/dist"
+```
+
+Then open `http://localhost:3000` on the same computer. To open the hosted
+v133 build, use the studio link above.
 
 - Start a separate drawing with **New canvas**. Use **Projects**, beside
   **Open / import** and **Export**, to reopen an earlier drawing.
@@ -42,17 +68,22 @@ open `http://localhost:8000`.
 Read `AGENTS.md` before changing the shared source. It records the header
 layout and the browser checks that catch regressions across devices.
 
-Run `node --test tests/cymatics.test.cjs` with Node.js 20 or later to check
-the Cymatica model and contour extraction.
+With Node.js 20 or later, run both checked-in test files from the repository root:
+
+```sh
+node --test "Forma-Sacra 4"/tests/*.test.cjs
+```
+
+These tests cover the v119.4 snapshot's Cymatica model and iPad editing logic.
 
 ## Android test build
 
-The test APK bundles the same drafting app as the website and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
+The test APK bundles the web files from the checked-in snapshot and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
 
-Install Java 17 and Android SDK Platform 35, Build Tools 35.0.0, and Platform Tools. Set `JAVA_HOME` and `ANDROID_SDK_ROOT`, then run:
+Install Java 17 and Android SDK Platform 35, Build Tools 35.0.0, and Platform Tools. Set `JAVA_HOME` and `ANDROID_SDK_ROOT`, then run from the repository root:
 
 ```sh
-bash android/build-test.sh /absolute/path/Forma-Sacra-Android-test.apk
+bash "Forma-Sacra 4/android/build-test.sh" /absolute/path/Forma-Sacra-Android-test.apk
 adb install -r /absolute/path/Forma-Sacra-Android-test.apk
 ```
 
@@ -77,14 +108,15 @@ from `ANDROID_UPLOAD_STORE_PASSWORD` in your environment. If the key password
 is different, provide `ANDROID_UPLOAD_KEY_PASSWORD` through your secret store.
 
 ```sh
-bash android/build-release.sh /absolute/path/Forma-Sacra.aab 1 0.81.0
+bash "Forma-Sacra 4/android/build-release.sh" /absolute/path/Forma-Sacra.aab 1 0.81.0
 ```
 
 Use a higher version code for each new Play upload. Retain an encrypted
 backup of the upload keystore and its password separately from the source.
 
-## Release checks and launch assets
+## Launch assets
 
-Run `node tests/cymatics.test.cjs`. With Python Playwright and its WebKit browser installed, run `python tests/learn_touch.py` for the study and discovery regressions in two iPad layouts. It serves the checked-out web files through browser request interception and uses fresh browser contexts.
-
-When publishing the web app, serve `dist/` at the site root. Copy the two HTML pages, MP4 files and Vesica-sample.zip from `launch/` into the public `/launch/` directory. Keep the full collection in the owner’s distribution bundle until its sales terms are set. Campaign links use `?explore=vesica` and `?explore=cymatics`. See launch/Pilot.md for the user session and shop checks.
+The v129 project archive contains a `Forma-Sacra/launch/` directory with
+the Vesica and Cymatics campaign pages, their videos, and `Vesica-sample.zip`.
+The campaign links use `?explore=vesica` and `?explore=cymatics`. The
+[launch pilot notes](Pilot.md) cover the sample, session, and print checks.
