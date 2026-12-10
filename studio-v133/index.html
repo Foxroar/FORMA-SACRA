@@ -26,6 +26,8 @@
           </h1>
           <div class="project-state"><input id="activeProjectName" type="text" value="Untitled drawing" aria-label="Project name" maxlength="120" autocomplete="off" spellcheck="false" title="Name this project" /><span id="saveState" role="status"> Opening drawing…</span></div>
         </div>
+      </div>
+      <div class="header-work-actions">
         <div class="header-left-actions">
           <button class="icon-button history-button" id="undoBtn" title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
           <button class="header-projects" id="openProjectsBtn" type="button" aria-haspopup="dialog" aria-controls="projectsDialog" title="Open your Projects gallery">
@@ -34,11 +36,11 @@
           </button>
           <button class="icon-button history-button" id="redoBtn" title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo" data-mobile-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H9a5 5 0 0 0-5 5v3"/></svg></button>
         </div>
-      </div>
       <button class="new-canvas-button" id="newCanvasBtn" type="button" aria-label="New canvas" title="Start a new drawing">
         <span class="new-canvas-plus" aria-hidden="true"></span>
         <span>New<span class="new-canvas-word"> canvas</span></span>
       </button>
+      </div>
       <div class="top-actions">
         <input id="importInput" type="file" accept=".formasacra,.synergy,.cymatica,.dxf,application/json,image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
         <button class="import-button header-import" id="importBtn" type="button" aria-label="Open Forma Sacra project or import sketch" title="Open / import" data-mobile-label="Open / import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v2M3 18l3-7h15a1 1 0 0 1 1 1.4L19.4 19H5a2 2 0 0 1-2-1z"/></svg><span>Open / import</span></button>

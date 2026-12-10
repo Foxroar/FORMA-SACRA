@@ -1907,12 +1907,11 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 
 .project-state #activeProjectName { width: 125px; min-width: 0; max-width: 100%; padding: 3px 5px; height: 23px; border: 1px solid rgba(164,239,213,.25); border-radius: 5px; background: rgba(164,239,213,.04); color: var(--ink); font: inherit; font-size: 11px; }
 .project-state #activeProjectName:focus { outline: 1px solid #a4efd5; background: #211c2c; }
-/* Center the working controls in the space between brand and file actions. */
+/* Center the working controls between brand and file actions. */
+.header-work-actions { display: contents; }
 @media (min-width: 801px) {
-  .topbar { grid-template-columns: auto 1fr auto; column-gap: 20px; }
-  .header-left { display: contents; }
-  .topbar .brand { grid-column: 1; grid-row: 1; }
-  .header-left-actions { grid-column: 2; grid-row: 1; justify-self: center; transform: translateX(-80px); gap: 8px; }
-  .topbar .new-canvas-button { grid-column: 2; grid-row: 1; justify-self: center; transform: translateX(108px); margin: 0; }
-  .top-actions { grid-column: 3; grid-row: 1; }
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 20px; }
+  .header-work-actions { display: flex; justify-content: center; align-items: center; gap: 24px; }
+  .header-left-actions { gap: 8px; }
+  .topbar .new-canvas-button { margin: 0; }
 }
