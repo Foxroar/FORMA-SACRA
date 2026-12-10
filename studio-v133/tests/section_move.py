@@ -119,6 +119,7 @@ def check_arc_move(browser, url):
         status = page.locator("#canvasStatus")
         page.mouse.move(cx + 32, cy + 18)
         expect(status).to_have_text("Move sections · Line endpoint")
+        page.locator(".grid-more summary").click()
         bypass = page.locator("#bypassSnap")
         bypass.check()
         expect(status).to_have_text("Move sections")
