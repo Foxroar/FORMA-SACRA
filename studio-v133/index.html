@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=138-header.1" />
+  <link rel="stylesheet" href="style.css?v=139-project-name.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,7 +24,7 @@
             <img class="sigil" src="forma-sacra-icon.svg" alt="" width="48" height="48" />
             <span class="brand-lettering">Forma Sacra</span>
           </h1>
-          <div class="project-state"><strong id="activeProjectName">Untitled drawing</strong><span id="saveState" role="status"> Opening drawing…</span></div>
+          <div class="project-state"><input id="activeProjectName" type="text" value="Untitled drawing" aria-label="Project name" maxlength="120" autocomplete="off" spellcheck="false" title="Name this project" /><span id="saveState" role="status"> Opening drawing…</span></div>
         </div>
         <div class="header-left-actions">
           <button class="icon-button history-button" id="undoBtn" title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
@@ -729,6 +729,6 @@
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=138-header.1"></script>
+  <script src="app.js?v=139-project-name.1"></script>
 </body>
 </html>

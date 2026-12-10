@@ -1904,3 +1904,6 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
   .header-projects { margin-inline-start: 0; }
 }
 @media (min-width: 701px) { .topbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } }
+
+.project-state #activeProjectName { width: 125px; min-width: 0; max-width: 100%; padding: 3px 5px; height: 23px; border: 1px solid rgba(164,239,213,.25); border-radius: 5px; background: rgba(164,239,213,.04); color: var(--ink); font: inherit; font-size: 11px; }
+.project-state #activeProjectName:focus { outline: 1px solid #a4efd5; background: #211c2c; }

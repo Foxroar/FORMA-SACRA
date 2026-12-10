@@ -4524,10 +4524,30 @@
     catch { return {}; }
   };
   function indexActiveProject() {
-    $('#activeProjectName').textContent = activeProjectName;
+    $('#activeProjectName').value = activeProjectName;
     try { localStorage.setItem(PROJECT_INDEX_KEY, JSON.stringify({ id: activeProjectId, name: activeProjectName, practice: practiceSession, mirrorSavedAt })); }
     catch { /* IndexedDB remains available when local storage is full. */ }
   }
+  $('#activeProjectName').addEventListener('focus', event => event.target.select());
+  $('#activeProjectName').addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); }
+    if (event.key === 'Escape') { event.target.value = activeProjectName; event.target.blur(); }
+  });
+  $('#activeProjectName').addEventListener('change', async event => {
+    activeProjectName = event.target.value.trim().slice(0, 120) || draftProjectName;
+    indexActiveProject();
+    const id = activeProjectId, name = activeProjectName;
+    try {
+      await saveGalleryProject();
+      await projectTransaction('readwrite', store => {
+        const current = store.get(id);
+        current.onsuccess = () => { if (current.result) store.put({ ...current.result, name }); };
+        return current;
+      });
+      $('#saveState').textContent = 'Saved locally';
+    } catch { $('#saveState').textContent = 'Name could not be saved'; }
+  });
   function openProjectDatabase() {
     if (!projectDatabase) projectDatabase = new Promise((resolve, reject) => {
       if (!window.indexedDB) { reject(new Error('Project storage is unavailable in this browser.')); return; }
