@@ -1854,7 +1854,7 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 @media (min-width: 701px) and (min-height: 760px) {
   .toolrail { display: flex; flex-direction: column; }
   .toolrail .starters-panel { flex: 1 0 auto; display: flex; flex-direction: column; }
-  .toolrail .starter-grid { flex: 1 0 auto; grid-auto-rows: minmax(44px, 1fr); }
+  .toolrail .starter-grid { flex: 1 0 auto; grid-auto-rows: minmax(52px, 64px); align-content: space-evenly; }
   .inspector { overflow-y: auto; }
   .inspector .grid-toggles { display: grid; gap: 1px; }
   .inspector .grid-toggle { min-height: 22px; }
