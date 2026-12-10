@@ -1,41 +1,89 @@
-# FORMA SACRA
+# Forma Sacra
 
-FORMA SACRA is the active version of Foxroar’s sacred geometry drawing studio. It combines precision drafting, repeat and snapping tools, starter constructions, and guided lessons.
+[Open the hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133)
+· [Snapshot user and developer notes](Forma-Sacra%204/README.md)
 
-- [Open the hosted app](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=121)
-- [Read the repository snapshot’s user and developer notes](Forma-Sacra%204/README.md)
-- [SYNERGY](https://github.com/Foxroar/SYNERGY) is an earlier rendition kept separately, as is Sacred Guidance.
+## Source and version map
 
-## Find the right version
+| Build | Where to find it | Purpose |
+| --- | --- | --- |
+| v133 | [Hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133) | The live studio serves v133 assets. Its source commit has not been verified. |
+| v129 | [Project archive](Forma-Sacra-GitHub-v129.zip) | A separate snapshot containing web files, Android scripts, tests, and launch assets. |
+| v125 | [Root `index.html`](index.html) | A checked-in web snapshot with its assets at the repository root. |
+| v119.4 | [`Forma-Sacra 4/dist/`](Forma-Sacra%204/dist/) | The browser snapshot used by the checked-in Android wrapper and the tests below. |
 
-| Where | What it is |
-| --- | --- |
-| Hosted app above | The browser demo. Its exact Git commit has not been verified. |
-| [`Forma-Sacra 4/dist/`](Forma-Sacra%204/dist/) | A checked-in browser snapshot from the v119 upload. Use its own README for local testing. |
-| [Root `index.html`](index.html), earlier numbered directories, and ZIPs | Earlier checked-in material. Preserved for comparison and recovery; do not assume it matches the hosted app. |
+The earlier numbered directories and archives are retained for reference.
+[Synergy](https://github.com/Foxroar/SYNERGY) is an earlier rendition kept
+separately, as is Sacred Guidance.
 
-To open the checked-in v119 snapshot locally, run from the repository root:
+Before consolidating, establish the hosted build’s source provenance, verify
+the drawing workspace and Android build from that source, and record the
+deployment commit. Preserve the snapshots until the replacement is verified.
+
+## Working with the checked-in snapshot
+
+Forma Sacra is a browser-based sacred geometry studio. This source package
+includes the drawing workspace, Projects gallery, guided course, Compass & Ruler
+workshop, and Android wrapper.
+
+## Browser preview
+
+From the repository root, run:
 
 ```sh
-python3 -m http.server 8000 --directory "Forma-Sacra 4/dist"
+python3 -m http.server 3000 --bind 127.0.0.1 --directory "Forma-Sacra 4/dist"
 ```
 
-Then open `http://localhost:8000`. This previews a repository snapshot, not necessarily the hosted build.
+Then open `http://localhost:3000` on the same computer. To open the hosted
+v133 build, use the studio link above.
 
-### Before consolidating source
+- Start a separate drawing with **New canvas**. Use **Projects**, beside
+  **Open / import** and **Export**, to reopen an earlier drawing.
+- Choose **Learn → Quick start** for the workspace basics. Each lesson offers
+  **Watch construction** and **Draw it yourself**.
+- Open **Manual** from the Inspector or Learn for searchable instructions.
+- Choose **Workspace defaults** in the Inspector to save your preferred canvas setup and startup behavior.
+- Open **Learn → Compass & ruler** for the illustrated construction workshop.
+- Open **Measure** to choose a unit or follow the most recent unit selected
+  elsewhere in the workspace.
+- When several geometry anchors are close together, use **Next target** and
+  **Use target** to choose the exact point for placement.
+- Select a circle or lasso two circles and open **Check geometry** to compare
+  radii and center spacing. Manual image tracing reports deviation from the
+  source points you marked.
+- Choose **Export → Print & vector export** to preview print size and inspect
+  SVG, PDF, and DXF output options.
+- Try **Learn → Vesica challenge** to build and fill a Vesica Piscis, then save
+  the result as an editable project.
+- Open **Cymatics Studio** from the Inspector or **Study cymatics** in Learn
+  for editable frequency rosettes and contours from Cymatica’s default
+  square-plate model. Set the size in drawing units, mm, cm, or inches before
+  placing. The full Cymatica lab link and PNG reference import are available
+  from the studio.
+- From the paired Cymatica build, use **Send to Forma Sacra** to review a
+  frequency seal or a custom plate over the active drawing. Use **Open / import**
+  for a saved `.cymatica` file. The original model settings are retained on the
+  placed layer when the drawing is saved.
 
-1. Recover the exact source used by the hosted build and verify its provenance.
-2. Verify the drawing workspace, project import/export, and Android build paths from that checkout.
-3. Select one maintained source location and document the deployment commit. Publish future distributable ZIPs as versioned release assets rather than adding more root copies. Keep existing material until the replacement is verified.
+Read `AGENTS.md` before changing the shared source. It records the header
+layout and the browser checks that catch regressions across devices.
 
-## Forma Sacra Android test build
-
-The test APK bundles the same drafting app as the website and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
-
-Install Java 17 and Android SDK Platform 35, Build Tools 35.0.0, and Platform Tools. Set `JAVA_HOME` and `ANDROID_SDK_ROOT`, then run:
+With Node.js 20 or later, run both checked-in test files from the repository root:
 
 ```sh
-bash android/build-test.sh /absolute/path/Forma-Sacra-Android-test.apk
+node --test "Forma-Sacra 4"/tests/*.test.cjs
+```
+
+These tests cover the v119.4 snapshot's Cymatica model and iPad editing logic.
+
+## Android test build
+
+The test APK bundles the web files from the checked-in snapshot and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
+
+Install Java 17 and Android SDK Platform 35, Build Tools 35.0.0, and Platform Tools. Set `JAVA_HOME` and `ANDROID_SDK_ROOT`, then run from the repository root:
+
+```sh
+bash "Forma-Sacra 4/android/build-test.sh" /absolute/path/Forma-Sacra-Android-test.apk
 adb install -r /absolute/path/Forma-Sacra-Android-test.apk
 ```
 
@@ -60,8 +108,15 @@ from `ANDROID_UPLOAD_STORE_PASSWORD` in your environment. If the key password
 is different, provide `ANDROID_UPLOAD_KEY_PASSWORD` through your secret store.
 
 ```sh
-bash android/build-release.sh /absolute/path/Forma-Sacra.aab 1 0.81.0
+bash "Forma-Sacra 4/android/build-release.sh" /absolute/path/Forma-Sacra.aab 1 0.81.0
 ```
 
 Use a higher version code for each new Play upload. Retain an encrypted
 backup of the upload keystore and its password separately from the source.
+
+## Launch assets
+
+The v129 project archive contains a `Forma-Sacra/launch/` directory with
+the Vesica and Cymatics campaign pages, their videos, and `Vesica-sample.zip`.
+The campaign links use `?explore=vesica` and `?explore=cymatics`. The
+[launch pilot notes](Pilot.md) cover the sample, session, and print checks.

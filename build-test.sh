@@ -17,7 +17,7 @@ key="${SYNERGY_TEST_KEYSTORE:-$ANDROID_SDK_ROOT/synergy-test.keystore}"
 export PATH="$JAVA_HOME/bin:$PATH"
 
 mkdir -p "$stage/assets/web" "$stage/classes" "$stage/dex"
-for asset in index.html app.js style.css manifest.webmanifest forma-sacra-icon.svg forma-sacra-icon-{180,192,512}.png; do
+for asset in index.html app.js constructions.js cymatics.js manual.js style.css manifest.webmanifest forma-sacra-icon.svg forma-sacra-icon-{180,192,512}.png; do
   cp "$root/dist/$asset" "$stage/assets/web/$asset"
 done
 
