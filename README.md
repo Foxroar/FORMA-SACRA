@@ -7,7 +7,7 @@
 
 | Build | Where to find it | Purpose |
 | --- | --- | --- |
-| v133 | [Hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133) | The live studio serves v133 assets. Its source commit has not been verified. |
+| v133 | [Hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133) | Current review source. The public studio serves these files with the balanced side panel layout. |
 | v129 | [Project archive](Forma-Sacra-GitHub-v129.zip) | A separate snapshot containing web files, Android scripts, tests, and launch assets. |
 | v125 | [Root `index.html`](index.html) | A checked-in web snapshot with its assets at the repository root. |
 | v119.4 | [`Forma-Sacra 4/dist/`](Forma-Sacra%204/dist/) | The browser snapshot used by the checked-in Android wrapper and the tests below. |
@@ -16,9 +16,7 @@ The earlier numbered directories and archives are retained for reference.
 [Synergy](https://github.com/Foxroar/SYNERGY) is an earlier rendition kept
 separately, as is Sacred Guidance.
 
-Before consolidating, establish the hosted build’s source provenance, verify
-the drawing workspace and Android build from that source, and record the
-deployment commit. Preserve the snapshots until the replacement is verified.
+The public studio uses `studio-v133/` from the consolidated `main` branch. The older snapshots remain available for reference. The Android wrapper still has its own `dist/` and has not been verified against this web build.
 
 ## Working with the checked-in snapshot
 
