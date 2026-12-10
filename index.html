@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=125" />
+  <link rel="stylesheet" href="style.css?v=133-mobile-settings.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,16 +23,16 @@
           <img class="sigil" src="forma-sacra-icon.svg" alt="" width="48" height="48" />
           <span class="brand-lettering">Forma Sacra</span>
         </h1>
+        <div class="project-state"><strong id="activeProjectName">Untitled drawing</strong><span id="saveState" role="status"> Opening drawing…</span></div>
       </div>
       <button class="new-canvas-button" id="newCanvasBtn" type="button" aria-label="New canvas" title="Start a new drawing">
         <span class="new-canvas-plus" aria-hidden="true"></span>
         <span>New<span class="new-canvas-word"> canvas</span></span>
       </button>
       <div class="top-actions">
-        <input id="importInput" type="file" accept=".formasacra,.synergy,.cymatica,application/json,image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
+        <input id="importInput" type="file" accept=".formasacra,.synergy,.cymatica,.dxf,application/json,image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
         <button class="icon-button history-button" id="undoBtn" title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
         <button class="icon-button history-button" id="redoBtn" title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo" data-mobile-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H9a5 5 0 0 0-5 5v3"/></svg></button>
-        <span class="save-state" id="saveState" title="Saved in this browser. Use Export for an editable file."><i></i> Saved locally</span>
         <button class="inspector-toggle" id="inspectorToggle" type="button" title="Show or hide the right sidebar" aria-controls="inspector" aria-expanded="true">Inspector</button>
         <button class="header-projects" id="openProjectsBtn" type="button" aria-haspopup="dialog" aria-controls="projectsDialog" title="Open your Projects gallery">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10M10.5 11h6m-6 4h6"/></svg>
@@ -45,7 +45,7 @@
             <button data-export="project">Save editable project (.formasacra)</button>
             <button data-export="png">Save image · PNG</button>
             <button id="openOutputBtn" type="button" aria-haspopup="dialog">Print &amp; vector export</button>
-            <button data-export="recovery">Recover previous autosave</button>
+            <button data-export="recovery">Review recovery copy</button>
           </div>
         </div>
       </div>
@@ -70,6 +70,7 @@
               <button class="tool erase-tool" data-tool="eraser" title="Erase one shape (E)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 14 9-10a1.5 1.5 0 0 1 2.1 0l5 4.8a1.5 1.5 0 0 1 0 2.1L13 19H8Z M8 10l8 7m-3 2h8"/></svg></span><small>Erase</small></button>
               <button class="tool segment-erase-tool" data-tool="segment-eraser" title="Erase one edge or arc (X)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="m8 8 13 12M8 16 21 4"/></svg></span><small>Trim</small></button>
               <button class="tool reveal-tool" data-tool="reveal" title="Fill an enclosed region with color (F)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 3 3 3m-5 7 7-8 7 7-7 7a2 2 0 0 1-3 0l-4-4a1.6 1.6 0 0 1 0-2Zm1 0h12m3 0s-2.4 3-2.4 4.5a2.4 2.4 0 0 0 4.8 0C22.4 16 20 13 20 13Z"/></svg></span><small>Fill</small></button>
+              <button class="tool" data-tool="region" title="Create a vector outline from a region"><span class="tool-icon" aria-hidden="true">◈</span><small>Region</small></button>
               <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
               <button class="tool" data-tool="line" title="Line (L)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 18 12-12"/><circle cx="4.5" cy="19.5" r="1.7"/><circle cx="19.5" cy="4.5" r="1.7"/></svg></span><small>Line</small></button>
               <button class="tool" data-tool="circle" title="Circle (C)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg></span><small>Circle</small></button>
@@ -135,8 +136,16 @@
       </div>
 
       <section class="stage" id="stage">
+        <button id="exitCanvasFocus" type="button" hidden>Show panels</button>
         <canvas id="drawingCanvas" aria-label="Sacred geometry drawing canvas"></canvas>
-        <div class="coordinate-pill" id="coordinatePill">X 0.0 &nbsp; Y 0.0</div>
+        <button id="clearIsolation" type="button" hidden>Show all geometry</button>
+        <div id="geometryInspectBar" class="multi-actions parts-bar" hidden>
+          <div class="parts-info"><b id="geometryInspectTitle"></b><small id="geometryInspectDetail" role="status"></small></div>
+          <button id="inspectLinks" type="button" hidden>Links</button>
+          <button id="nextOverlap" type="button" hidden>Next stroke</button>
+          <button id="inspectSize" type="button" hidden>Dimensions</button>
+        </div>
+        <div class="coordinate-pill" id="coordinatePill"><span id="canvasStatus">Select · tap a shape</span><span id="canvasCoordinates" hidden></span></div>
         <label class="line-placement" id="linePlacement" hidden>
           Line snap
           <select id="lineSnapMode" aria-label="Line snap">
@@ -163,6 +172,7 @@
           <button type="button" id="rulerHideBtn" aria-label="Hide drafting ruler">×</button>
         </div>
         <div class="selection-actions" id="selectionActions" hidden>
+          <button class="repeat-start" id="pickSectionBtn" type="button" hidden>Pick section</button>
           <button class="repeat-start" id="pickPartsBtn" type="button" hidden>Pick parts</button>
           <button id="copySelectedBtn" type="button">Copy + place</button>
           <button id="editShapeBtn" type="button" aria-controls="shapeEditForm" aria-expanded="false" hidden>Dimensions</button>
@@ -185,6 +195,12 @@
           <details class="selection-more" id="selectionMore" hidden>
             <summary aria-label="More shape actions">More</summary>
             <div class="selection-more-panel">
+              <button type="button" class="arrange-launch">Arrange &amp; array</button>
+              <button id="editLinkedArray" type="button" hidden>Edit linked array</button>
+              <button type="button" id="editNodes">Edit coordinates</button>
+              <button type="button" id="offsetGeometry">Offset</button>
+              <button type="button" id="showNodeHandles">Edit nodes on canvas</button>
+              <button type="button" class="isolate-launch">Isolate selection</button>
               <div class="transform-controls" id="transformControls" hidden>
                 <button id="scaleDownBtn" type="button" title="Scale down 10%" aria-label="Scale selected shape down">− Scale</button>
                 <button id="scaleUpBtn" type="button" title="Scale up 10%" aria-label="Scale selected shape up">+ Scale</button>
@@ -200,6 +216,7 @@
         </div>
         <form class="shape-edit" id="shapeEditForm" aria-labelledby="shapeEditTitle" hidden>
           <h2 id="shapeEditTitle" tabindex="-1">Edit shape</h2>
+          <p>Apply to save these dimensions to the drawing.</p>
           <div class="shape-edit-fields">
             <label><span id="shapeEditSizeLabel">Size</span><input id="shapeEditSize" type="number" inputmode="decimal" step="any" required /></label>
             <label id="shapeEditHeightField" hidden><span>Height</span><input id="shapeEditHeight" type="number" inputmode="decimal" step="any" disabled /></label>
@@ -212,14 +229,36 @@
             <button id="applyShapeEdit" type="submit">Apply</button>
           </div>
         </form>
+        <div id="regionBar" class="multi-actions parts-bar" hidden>
+          <div class="parts-info"><b>Region outline</b><small id="regionHint" role="status">Tap inside a bounded region.</small></div>
+          <button id="keepRegion" type="button">Keep outline</button>
+          <button id="closeRegion" type="button">Done</button>
+        </div>
+        <div id="nodeHandleBar" class="multi-actions parts-bar" hidden>
+          <div class="parts-info"><b>Node editing</b><small>Drag a handle. Linked points stay fixed.</small></div>
+          <button id="nodeHandleExact" type="button">Coordinates</button>
+          <button id="closeNodeHandles" type="button">Done</button>
+        </div>
+        <div id="sectionBar" class="multi-actions parts-bar" hidden aria-label="Edit sections">
+          <div class="parts-info"><b id="sectionTitle" role="status"></b><small id="sectionHint"></small></div>
+          <button id="sectionMove" type="button">Move</button>
+          <button id="sectionCopy" type="button">Copy</button>
+          <button id="sectionErase" class="multi-erase" type="button">Erase</button>
+          <button id="sectionCancel" type="button" hidden>Cancel placement</button>
+          <button id="sectionDone" type="button">Done</button>
+        </div>
         <div id="partsBar" class="multi-actions parts-bar" hidden>
           <div class="parts-info"><b id="partsName" aria-live="polite"></b><small id="partsHint"></small></div>
           <select id="overlapPart" aria-label="Choose an overlapping stroke" hidden></select>
+          <button id="pickLens" type="button" hidden>Pick lens arcs</button>
           <button id="useParts" type="button">Use selection</button>
           <button id="editParts" type="button">Edit parts</button>
           <button id="copyParts" type="button">Copy + place</button>
           <button id="invertParts" type="button" title="Reflect vertically around the selection’s center">Invert</button>
           <button id="detachParts" type="button">Unlink outside connections</button>
+          <button type="button" class="arrange-launch">Arrange &amp; array</button>
+          <button type="button" class="join-launch">Join connected strokes</button>
+          <button type="button" class="isolate-launch">Isolate selection</button>
           <button id="closeParts" type="button">Done</button>
         </div>
         <div class="multi-actions" id="multiActions" hidden>
@@ -230,6 +269,9 @@
           <form id="multiRotateForm" class="multi-rotate"><input id="multiRotateAngle" type="number" min="-360" max="360" step="any" value="90" aria-label="Rotate selection by degrees" /><button type="submit">Rotate</button></form>
           <button id="multiEraseBtn" class="multi-erase" type="button">Erase</button>
           <button class="multi-copy" id="multiCopyBtn" type="button">⧉ Copy + place</button>
+          <button type="button" class="arrange-launch">Arrange &amp; array</button>
+          <button type="button" class="join-launch">Join connected strokes</button>
+          <button type="button" class="isolate-launch">Isolate selection</button>
           <button class="multi-done" id="closeMultiActions" type="button">Done</button>
         </div>
         <div class="paste-toolbar" id="pasteToolbar" hidden>
@@ -254,6 +296,9 @@
         </div>
         <div id="exportFindingBar" class="export-findings" hidden>
           <span id="exportFindingStatus" role="status"></span>
+          <button id="nextFinding" type="button" hidden>Next cut issue</button>
+          <button id="nextGap" type="button" hidden>Next gap</button>
+          <button id="joinGap" type="button" hidden>Bridge gap</button>
           <button id="hideExportFindings" type="button">Done</button>
         </div>
         <div id="touchMagnifier" class="touch-magnifier" aria-hidden="true" hidden>
@@ -403,12 +448,20 @@
           </svg>
           <span>Learn<small>Tutorial &amp; lessons</small></span>
         </button>
+        <button id="focusCanvas" type="button" aria-pressed="false">Canvas view</button>
+        <details class="panel input-settings">
+          <summary>Touch &amp; Pencil</summary>
+          <label class="grid-toggle"><input id="pencilMode" type="checkbox" role="switch" /> Pencil draws, fingers navigate</label>
+          <label class="grid-toggle"><input id="touchUndo" type="checkbox" role="switch" /> Two-finger tap to undo</label>
+        </details>
         <section class="panel grid-settings-panel">
           <div class="panel-heading"><h3>Grid spacing</h3></div>
           <div class="grid-toggles">
             <label class="grid-toggle"><input id="gridEnabled" type="checkbox" role="switch" checked /> Show grid</label>
             <label class="grid-toggle"><input id="gridSnapEnabled" type="checkbox" role="switch" /> Snap to grid</label>
             <label class="grid-toggle"><input id="geometrySnapEnabled" type="checkbox" role="switch" checked /> Snap to geometry</label>
+            <label class="grid-toggle"><input id="bypassSnap" type="checkbox" role="switch" /> Bypass snapping</label>
+            <label class="grid-toggle"><input id="showCoordinates" type="checkbox" role="switch" /> Show X/Y coordinates</label>
             <label class="grid-toggle"><input id="touchMagnifierEnabled" type="checkbox" role="switch" /> Touch magnifier</label>
             <button class="tool-guide" data-manual-chapter="precision" type="button">Snapping guide</button>
           </div>
@@ -437,6 +490,7 @@
         <section class="panel layers-panel">
           <div class="panel-heading"><h3>Layers</h3><button class="add-layer" id="addLayerBtn" aria-label="Add layer">＋</button></div>
           <div class="layer-list" id="layerList"></div>
+          <label class="fabrication-role">Layer role <select id="fabricationRole"><option value="">Artwork</option><option value="cut">Cut</option><option value="engrave">Engrave</option><option value="guide">Guide</option></select></label>
           <label class="guide-layer-control"><input id="activeGuideLayer" type="checkbox" /> Active layer is a guide</label>
           <button id="editCymaticsLayer" class="tool-guide" type="button" hidden>Edit in Cymatics Studio</button>
         </section>
@@ -457,6 +511,17 @@
       <div class="lesson-practice-actions"><button id="lessonCoachComplete" type="button">Complete</button><button id="alignPracticeBtn" type="button" hidden>Align this step</button><button id="practiceBackBtn" type="button" hidden>Previous step</button><button id="lessonCoachRead" type="button">Read lesson</button><button id="practiceGuidesBtn" type="button" aria-pressed="false" hidden>Hide guides</button><button id="practiceRetryBtn" type="button" hidden>Try from memory</button></div>
       <button class="lesson-coach-close" id="lessonCoachClose" type="button" aria-label="Pause lesson">×</button>
     </aside>
+    <dialog class="studio-dialog precision-dialog" id="vesicaResult" aria-labelledby="vesicaResultTitle">
+      <form method="dialog">
+        <header><h2 id="vesicaResultTitle">Vesica saved to Projects</h2></header>
+        <p>Keep editing the drawing, or preview its printed dimensions at 100%.</p>
+        <footer>
+          <button id="retryVesica" type="button">Try again</button>
+          <button id="keepVesicaEditing" value="edit" autofocus>Keep editing</button>
+          <button id="printVesicaExact" class="studio-primary" type="button">Print at exact size</button>
+        </footer>
+      </form>
+    </dialog>
     <dialog class="studio-dialog manual-dialog" id="manualDialog" aria-labelledby="manualTitle">
       <header><div><h2 id="manualTitle" tabindex="-1">Forma Sacra manual</h2><p>Find a tool, setting, or workflow.</p></div><button class="studio-dialog-close" type="button" aria-label="Close manual">×</button></header>
       <div class="manual-search">
@@ -559,11 +624,63 @@
         <a href="https://cymatica-fox-2026.rachelgrundon.chatgpt.site/" target="_blank" rel="noopener">Open full Cymatica lab ↗</a>
       </footer>
     </dialog>
+    <dialog class="studio-dialog precision-dialog" id="offsetDialog" aria-labelledby="offsetTitle">
+      <form id="offsetForm">
+        <header><h2 id="offsetTitle">Offset geometry</h2></header>
+        <label><span id="offsetLabel">Distance</span><input id="offsetDistance" type="number" step="any" required value="1"></label>
+        <p id="offsetHint" role="status"></p>
+        <footer><button type="button" data-precision-close>Cancel</button><button type="submit">Create offset</button></footer>
+      </form>
+    </dialog>
+    <dialog class="studio-dialog precision-dialog" id="arrangeDialog" aria-labelledby="arrangeTitle">
+      <form id="arrangeForm">
+        <header><h2 id="arrangeTitle">Arrange &amp; array</h2></header>
+        <label>Operation <select id="arrangeMode">
+          <option value="radial">Radial array</option><option value="linear">Linear array</option>
+          <option value="mirror">Mirror across vertical axis</option><option value="alignX">Align centers on X</option>
+          <option value="alignY">Align centers on Y</option><option value="spaceX">Distribute centers on X</option>
+          <option value="spaceY">Distribute centers on Y</option>
+        </select></label>
+        <div id="arrayFields">
+          <label id="arrayCountField">Total including original <input id="arrayCount" type="number" min="2" max="36" value="6" required></label>
+          <label id="arrayAngleField">Angle between copies (°) <input id="arrayAngle" type="number" step="any" value="60" required></label>
+          <label id="arrayXField"><span id="arrayXLabel">Pivot X</span> <input id="arrayX" type="number" step="any" value="0" required></label>
+          <label id="arrayYField"><span id="arrayYLabel">Pivot Y</span> <input id="arrayY" type="number" step="any" value="0" required></label>
+          <label><input id="arrayLinked" type="checkbox" checked> Keep copies linked to originals</label>
+        </div>
+        <img id="arrangePreview" alt="Preview of the original geometry and proposed copies" hidden>
+        <p id="arrangeStatus" role="status"></p>
+        <footer><button type="button" data-precision-close>Cancel</button><button type="submit">Apply</button></footer>
+      </form>
+    </dialog>
+    <dialog class="studio-dialog precision-dialog" id="nodeDialog" aria-labelledby="nodeTitle">
+      <form id="nodeForm">
+        <header><h2 id="nodeTitle">Edit coordinates</h2></header>
+        <label>Point <select id="nodeChoice"></select></label>
+        <label>X <input id="nodeX" type="number" step="any" required></label>
+        <label>Y <input id="nodeY" type="number" step="any" required></label>
+        <p id="nodeUnits"></p><p id="nodeStatus" role="status"></p>
+        <footer><button type="button" data-precision-close>Cancel</button><button type="submit">Apply point</button></footer>
+      </form>
+    </dialog>
+    <dialog class="studio-dialog precision-dialog" id="vectorImportDialog" aria-labelledby="vectorImportTitle">
+      <form id="vectorImportForm">
+        <header><h2 id="vectorImportTitle">Import editable vectors</h2></header>
+        <label id="dxfUnitField">Units for a unitless DXF <select id="dxfImportUnit"><option value="">Choose units</option><option value="1">Inches</option><option value="4">Millimeters</option></select></label>
+        <p id="vectorImportSummary" role="status"></p>
+        <footer><button type="button" data-precision-close>Cancel</button><button id="svgAsReference" type="button" hidden>Use as reference</button><button id="placeVectorImport" type="submit">Import to new layer</button></footer>
+      </form>
+    </dialog>
+    <dialog class="studio-dialog precision-dialog" id="recoveryDialog" aria-labelledby="recoveryTitle">
+      <header><h2 id="recoveryTitle">Recovery copy</h2><button class="studio-dialog-close" type="button" aria-label="Close recovery">×</button></header>
+      <p id="recoveryDescription"></p>
+      <footer><button id="openRecoveryCopy" class="studio-primary" type="button">Open as separate project</button></footer>
+    </dialog>
     <dialog class="studio-dialog print-dialog" id="printDialog" aria-labelledby="printTitle">
       <header><h2 id="printTitle">Print &amp; vector export</h2><button class="studio-dialog-close" type="button" aria-label="Close export preview">×</button></header>
       <div class="output-modes" role="group" aria-label="Preview type">
-        <button type="button" id="showPrintOutput" aria-pressed="true">Print</button>
-        <button type="button" id="showVectorOutput" aria-pressed="false">Vector</button>
+        <button type="button" id="showPrintOutput" aria-pressed="true">Print / stencil</button>
+        <button type="button" id="showVectorOutput" aria-pressed="false">Use in another app</button>
       </div>
       <section id="vectorOutput" class="output-vector" aria-label="Vector export" hidden>
               <button data-export="svg">Editable SVG</button>
@@ -573,7 +690,10 @@
               <label class="vector-guide-control"><input id="exportGuides" type="checkbox" /> Include guide layers</label>
               <img id="vectorPreview" class="vector-preview" alt="Shared vector drawing preview" hidden />
               <p id="vectorDimensions" aria-live="polite"></p>
+              <p class="stale-export-warning" id="vectorStaleWarning" role="status"></p>
               <p id="vectorDxfChecks"></p>
+              <p id="fabricationSummary"></p>
+              <label>Check gaps up to <input id="gapTolerance" type="number" value="0.1" min="0.001" max="10" step="any" aria-label="Maximum gap in millimeters"> mm</label>
               <button id="showExportFindings" type="button" hidden>Show findings on canvas</button>
               <button data-export="scaled-svg">True-scale SVG</button>
               <button data-export="pdf">Vector PDF</button>
@@ -587,20 +707,24 @@
           <label>Page<select id="printPaper"><option value="letter">US Letter</option><option value="a4">A4</option></select></label>
           <label>Orientation<select id="printOrientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
           <label>Content<select id="printMode"><option value="art">Finished artwork</option><option value="construction">Construction sheet</option></select></label>
-          <label>Scale<select id="printScale"><option value="fit">Fit to page</option><option value="actual">Actual size</option></select></label>
+          <label>Scale<select id="printScale"><option value="actual" selected>Actual Size (100%)</option><option value="fit">Fit to Page</option></select></label>
+          <label>Artwork units<select id="printUnits"><option value="in">Inches</option><option value="mm">Millimeters</option><option value="cm">Centimeters</option></select></label>
           <label class="studio-check"><input id="printCalibration" type="checkbox" checked /> One-inch calibration square</label>
         </div>
         <img id="printPreview" alt="Drawing preview on the selected page" />
         <p class="studio-status" id="printStatus" role="status"></p>
+        <p class="stale-export-warning" id="printStaleWarning" role="status"></p>
       </div>
-      <footer><button id="printDownloadBtn" type="button">Save print SVG</button><button class="studio-primary" id="printNowBtn" type="button">Print</button></footer>
+      <footer><button id="printDownloadBtn" type="button">Save stencil SVG</button><button class="studio-primary" id="printNowBtn" type="button">Print</button></footer>
       </section>
     </dialog>
   </div>
   <div id="printSheet"></div>
-  <script src="constructions.js?v=125"></script>
-  <script src="manual.js?v=125"></script>
-  <script src="cymatics.js?v=125"></script>
-  <script src="app.js?v=125"></script>
+  <script src="constructions.js?v=133"></script>
+  <script src="manual.js?v=133"></script>
+  <script src="cymatics.js?v=133"></script>
+  <script src="sections.js?v=133"></script>
+  <script src="vector-import.js?v=133"></script>
+  <script src="app.js?v=133-section-move.1"></script>
 </body>
 </html>

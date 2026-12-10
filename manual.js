@@ -25,7 +25,7 @@
     `],
     ['precision', 'Grid, canvas and alignment', `
       <h4>Grid and artboard</h4>
-      <p>Set a Square grid, Isometric grid, or Dot matrix. Set Spacing and its unit, then set Show grid, Snap to grid, and Snap to geometry independently. Use an Infinite canvas for open composition or choose US Letter, A4, Square, or Custom to set artboard dimensions. A fixed artboard is centered at the origin. Use Fit canvas before checking its edges or export framing.</p>
+      <p>The lower-left status shows what to do next and the active snap. Enable Show X/Y coordinates in Grid spacing when you need numeric positions. Set a Square grid, Isometric grid, or Dot matrix. Set Spacing and its unit, then set Show grid, Snap to grid, and Snap to geometry independently. Use an Infinite canvas for open composition or choose US Letter, A4, Square, or Custom to set artboard dimensions. A fixed artboard is centered at the origin. Use Fit canvas before checking its edges or export framing.</p>
       <h4>Understand mint locks</h4>
       <p>Hover, tap, or drag near an existing center, vertex, endpoint, or intersection. A mint ring and label identify the active Center, Midpoint, Intersection, Grid, or other snap. Grid snapping can help with initial placement on an empty drawing. As geometry accumulates, aim for the specific construction point you want. For a crowded drawing, zoom in or hide guide layers to make the intended anchor easier to reach.</p>
       <p>In Repeat, the six mint rings around the original circle mark exact places for the next center. Tap a ring to place a copy. For an enlarged view beside your finger, enable Touch magnifier under Grid spacing. The mint border and label show the current lock. If several anchors are close, use Next target while holding the placement, then release to place the selected point.</p>
@@ -35,8 +35,10 @@
       <p>Repeat a circle of the same radius and aim its center at the exact crossing or on the intended circle edge. Place it when the desired lock appears. For a relationship that must survive later edits, use Link geometry and choose its source.</p>
     `],
     ['drawing', 'Draw and size shapes', `
+      <p>In the Inspector, open Touch &amp; Pencil to let Pencil draw while fingers pan or pinch. Two-finger tap to undo is optional. Turn on Bypass snapping in Grid spacing for temporary free placement, or hold Alt with a keyboard.</p>
+      <p>When strokes overlap, Next stroke cycles the candidates. Use Isolate selection to hide other geometry while editing, then Show all geometry to exit. Use More → Edit nodes on canvas to drag a node or open its Coordinates. Offset creates a parallel line or a concentric circle or arc. Join connected strokes combines matching straight paths on the same layer into one outline. On a linked selection, open Links and choose Show source to find the shape driving the relationship.</p>
       <h4>Place freehand or exact dimensions</h4>
-      <p>Choose a shape and place its first point. Aim the second point to see the live size. Click or tap to place, or enter a value and click Place exact. Freehand hides the exact panel. The exact controls remember values by shape, dimension type, and unit. Circle also supports dragging from center to edge on touch screens.</p>
+      <p>Choose a shape and place its first point. Aim the second point to see the live size. Click or tap to place, or enter a value and click Place exact. Freehand hides the exact panel. The exact controls remember values by shape, dimension type, and unit. On touchscreens, lift after setting the circle center, then enter a size or tap the rim.</p>
       <ul>
         <li><strong>Line</strong> starts at the first endpoint. Aim at the second endpoint or enter a length. After each line, the tool is ready for a new first point.</li>
         <li><strong>Circle</strong> starts at its center. Place the edge, or choose Radius or Diameter and enter the exact size.</li>
@@ -64,6 +66,12 @@
       <h4>Edit one shape</h4>
       <p>Choose Select, then click or tap a shape’s outline. Drag to move it or choose Erase to remove it. Tap a polygon edge and choose More → Erase tapped edge to remove only that side. Undo restores the previous shape. With Erase or Trim on a touchscreen, touch the target to highlight it and lift to confirm. Moving away or adding a second finger cancels the edit. Use Dimensions for the selected shape’s exact size when that option is available. The expanded selection controls let you scale in steps, rotate with an angle or 15° steps, and invert across the horizontal center. A rotation handle lets you turn the shape directly.</p>
       <p>Use Mark center to highlight a shape’s anchor. For a circle it is the center. The floating crosshair also helps align copies. When a copy preview is active, Move original returns to moving the source shape.</p>
+      <h4>Coordinates, arrays and alignment</h4>
+      <p>Open More → Edit coordinates on a selected vector to enter a point in the current units. Arrange &amp; array previews radial, linear and mirrored copies. Keep copies linked to have them follow the original. Select an original or copy and choose More → Edit linked array to change the count or spacing. Arrange also aligns or evenly distributes selected centers. Use More → Link geometry for concentric or externally tangent circles, equal radii, reflected centers, or coincident line ends.</p>
+      <p>Choose Region and tap inside a bounded face. Keep outline adds its boundary on a new vector layer. Hide unrelated layers on dense artwork. Choose Canvas view in the Inspector to hide both side panels, then Show panels to return.</p>
+      <p>On a touchscreen, tap and lift to set a circle’s center. The size panel stays open. Enter a radius or diameter and choose Place exact, or tap the rim on the canvas to draw freehand. Choose Freehand to leave numeric entry and aim the rim on the canvas.</p>
+      <h4>Pick sections</h4>
+      <p>With Select, tap a vector stroke and choose Pick section. Tap between crossings or corners to highlight a section. Tap it again to deselect it. Choose Move or Copy and tap to place the result, or choose Erase. For two intersecting circles selected with Pick parts, choose Pick lens arcs to highlight both inner arcs. Tap one arc to deselect it if you only want to edit the other.</p>
       <h4>Pick individual parts</h4>
       <p>With Select, tap a line or circle and choose Pick parts. Tap each additional stroke, or tap it again to remove it. Where strokes coincide, choose the one to add or remove. The name updates for a triangle, square, rectangle, or Vesica Piscis constructed from those parts. You can use any custom selection. Choose Use selection and drag, copy, or invert the group across its horizontal centerline. This works with whole drawn lines and circles. Done releases the selection.</p>
       <h4>Select a group</h4>
@@ -76,7 +84,7 @@
       <ol>
         <li>Choose Select and click an outline. Choose Copy + place for a movable copy or Repeat to stamp more copies.</li>
         <li>Alternatively choose Copy in the tool rail, then click the source. This lets you choose a particular circle or shape after placing others.</li>
-        <li>Aim with the floating preview and place at its snapped anchor. Use Place to commit the dashed preview or tap the canvas. Choose Cancel before the first placement or Done after placing.</li>
+        <li>Aim with the floating preview and place at its snapped anchor. Use Place to commit the dashed preview or tap the canvas. For circles, each placement suggests another available center in view. Aim at any other center to choose it yourself. In Pencil mode use Pencil on the canvas, or tap Place with a finger. Choose Cancel before the first placement or Done after placing.</li>
       </ol>
       <p>Most shape tools enter Repeat after the original is placed. When you switch to another tool or Sacred Starter, that tool takes over the next placement.</p>
       <h4>Copy and recall groups</h4>
@@ -143,11 +151,12 @@
       <h4>Print and verify the scale</h4>
       <ol>
         <li>Open Export and choose Print &amp; vector export. Set US Letter or A4, orientation, and Finished artwork or Construction sheet. The sheet can include guides and measurements.</li>
-        <li>Choose Fit to page for a quick layout or Actual size for dimensioned work. Enable the calibration square when available to verify the printed scale.</li>
+        <li>Actual size starts at 100% artwork scale. Choose Fit to page when you want the artwork resized. Check the reported artwork dimensions and measure both the artwork and the calibration square on paper.</li>
         <li>Print or save a print SVG. In the printer dialog, choose 100% or Actual size and measure the calibration mark on the result.</li>
       </ol>
       <h4>Check a vector handoff</h4>
-      <p>Open Print &amp; vector export and choose Vector for the shared 1:1 drawing preview for true-scale SVG, vector PDF, and DXF. Choose inches or millimeters. For DXF, use Show findings on canvas to locate unpaired endpoints in gold and duplicate geometry in pink. Open ends can be intentional. The checks flag common issues and do not verify cut readiness.</p>
+      <p>Use Open / import to bring in supported SVG and ASCII DXF geometry. Review the units, physical dimensions and skipped entities before importing to a new layer. SVG files can also be used as a tracing reference.
+      </p><p>Open Print &amp; vector export and choose Vector for the shared 1:1 drawing preview for true-scale SVG, vector PDF, and DXF. Choose inches or millimeters. For DXF, use Show findings on canvas to locate unpaired endpoints in gold and duplicate geometry in pink. Open ends can be intentional. Assign Cut, Engrave or Guide to the active layer to include its role in the handoff preview and vector files. Set the gap threshold in millimeters and use Show findings on canvas to step through nearby gaps, partial line overlaps and self-crossings. Bridge gap adds a straight line between the highlighted endpoints. Inspect the result and use Undo if the gap is intentional.</p>
       <p>Use the separate 1-inch scale test PDF to check a print workflow at Actual size or 100%. The square measures one inch between the stroke centerlines.</p>
     `],
     ['learn', 'Learn, practice and Cymatics', `

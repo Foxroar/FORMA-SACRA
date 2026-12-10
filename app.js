@@ -11,6 +11,8 @@
   const exactTools = ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon'];
   let tappedEdge = null;
   let partSelection = null;
+  let regionPreview = [];
+  let sections = [], sectionPlacement = null, sectionMessage = '';
   const state = {
     tool: 'select', grid: true, gridSnap: false, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
     stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'in',
@@ -125,14 +127,20 @@
   const $$ = q => [...document.querySelectorAll(q)];
   const escapeHTML = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-  const clean = n => Math.abs(n) < .005 ? 0 : n;
   const imageCache = new Map();
   const intersectionMemo = new WeakMap();
   let dpr = 1;
   let zoomTarget = 1, zoomAnimation = 0, zoomFocus = null;
   const touchPointers = new Map();
+  let navigationFinger = null, touchUndoGesture = null;
+  let canvasNotice = '', lastCanvasPoint = null, showCoordinates = false;
+  let pencilMode = false, touchUndo = false, bypassSnap = false, altSnap = false;
+  let isolatedIds = null, overlaps = [], overlapPoint = null, linkHighlight = [];
+  let nodeModeId = null, nodeDrag = null;
+  const snapsBypassed = () => bypassSnap || altSnap;
   const editContacts = new Set();
   let pendingErase = null;
+  let highlightedEraseShape = null;
   let pinchGesture = null, pinchFrame = 0, shapeRotation = null;
   let touchDraftStarted = false, touchPlacementCandidate = null, touchLens = null;
   const clampZoom = zoom => Math.max(.001, Math.min(4, zoom));
@@ -176,7 +184,10 @@
   }
   function activeLayer() { return state.layers.find(layer => layer.id === state.activeLayerId) || state.layers[0]; }
   function layerForShape(shape) { return state.layers.find(layer => layer.id === (shape.layerId || 'layer-1')) || state.layers[0]; }
-  function shapeIsVisible(shape) { return layerForShape(shape)?.visible !== false; }
+  function layerShowsShape(shape) { return layerForShape(shape)?.visible !== false; }
+  function shapeIsVisible(shape) {
+    return layerShowsShape(shape) && (!isolatedIds || state.exporting || isolatedIds.has(shape.id));
+  }
   function ensureShapeId(shape) {
     if (!shape.id) shape.id = `shape-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
     return shape;
@@ -260,6 +271,8 @@
       points.push(...shape.points.map(point => ({ ...point, kind: 'vertex' })), { ...center, kind: 'center' });
       shape.points.forEach((point, index) => { const next = shape.points[(index + 1) % 3]; points.push({ x: (point.x + next.x) / 2, y: (point.y + next.y) / 2, kind: 'midpoint' }); });
     }
+    const arc = shape.arcDirection && SectionGeometry.arc(shape);
+    if (arc) return [0, .5, 1].map(t => ({ ...SectionGeometry.at(arc, t), kind: t === .5 ? 'midpoint' : 'endpoint' }));
     if (shape.type === 'path' && shape.points?.length) {
       points.push({ ...shape.points[0], kind: 'endpoint' }, { ...shape.points.at(-1), kind: 'endpoint' });
       if (shape.snapPoints) points.push(...shape.snapPoints.map(point => ({ ...point, kind: 'vertex' })));
@@ -301,25 +314,6 @@
     const segments = points.slice(1).map((point, index) => ({ a: points[index], b: point }));
     if (closed) segments.push({ a: points.at(-1), b: points[0] });
     return segments;
-  }
-  function segmentIntersection(first, second) {
-    const rx = first.b.x - first.a.x, ry = first.b.y - first.a.y, sx = second.b.x - second.a.x, sy = second.b.y - second.a.y;
-    const cross = rx * sy - ry * sx, epsilon = .0001;
-    if (Math.abs(cross) < epsilon) return [];
-    const qx = second.a.x - first.a.x, qy = second.a.y - first.a.y;
-    const t = (qx * sy - qy * sx) / cross, u = (qx * ry - qy * rx) / cross;
-    if (t < -epsilon || t > 1 + epsilon || u < -epsilon || u > 1 + epsilon) return [];
-    return [{ x: first.a.x + t * rx, y: first.a.y + t * ry, kind: 'intersection' }];
-  }
-  function circleSegmentIntersections(circle, segment) {
-    const dx = segment.b.x - segment.a.x, dy = segment.b.y - segment.a.y;
-    const fx = segment.a.x - circle.c.x, fy = segment.a.y - circle.c.y;
-    const a = dx * dx + dy * dy, epsilon = .0001; if (a < epsilon) return [];
-    const b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - circle.r * circle.r;
-    const discriminant = b * b - 4 * a * c; if (discriminant < -epsilon) return [];
-    const root = Math.sqrt(Math.max(0, discriminant)), values = [(-b - root) / (2 * a)];
-    if (root > epsilon) values.push((-b + root) / (2 * a));
-    return values.filter(value => value >= -epsilon && value <= 1 + epsilon).map(value => ({ x: segment.a.x + value * dx, y: segment.a.y + value * dy, kind: 'intersection' }));
   }
   function uniquePoints(points, tolerance = .02) {
     return points.filter((point, index) => points.findIndex(candidate => dist(point, candidate) < tolerance) === index);
@@ -446,12 +440,10 @@
     return placementCenter ? offerSnapChoice(scope, placementCenter, best, registered) : best;
   }
   function shapeIntersections(first, second) {
-    const points = [], firstSegments = shapeSegments(first), secondSegments = shapeSegments(second);
-    if (first.type === 'circle' && second.type === 'circle') points.push(...circleIntersections(first, second));
-    if (first.type === 'circle') secondSegments.forEach(segment => points.push(...circleSegmentIntersections(first, segment)));
-    if (second.type === 'circle') firstSegments.forEach(segment => points.push(...circleSegmentIntersections(second, segment)));
-    firstSegments.forEach(firstSegment => secondSegments.forEach(secondSegment => points.push(...segmentIntersection(firstSegment, secondSegment))));
-    return uniquePoints(points);
+    const firstEdges = sectionEdges(first), secondEdges = sectionEdges(second);
+    const points = firstEdges.flatMap(a => secondEdges.flatMap(b =>
+      SectionGeometry.crossings(a, b).map(point => ({ ...point, kind: 'intersection' }))));
+    return uniquePoints(points, 1e-8);
   }
   function cachedShapeIntersections(first, second) {
     let firstCache = intersectionMemo.get(first);
@@ -494,26 +486,35 @@
     return clusterAnchors(points.slice(0, 1600), Math.max(.05 / state.zoom, .00001));
   }
 
-  function snapShapeGroup(shapes, dx, dy, excludedIndices = new Set()) {
+  function snapShapeGroup(shapes, dx, dy, excludedIndices = new Set(), sectionRemainders = null) {
     let moved = shapes.map(shape => translatedShape(shape, dx, dy));
     if (!moved.length) return { shapes: moved, matches: [] };
+    if (snapsBypassed()) return { shapes: moved, matches: [] };
     const fixedShapes = state.shapes.filter((shape, index) => !excludedIndices.has(index) && shapeIsVisible(shape));
-    const fixed = state.snap ? groupAnchors(fixedShapes, true) : [];
+    const stationary = sectionRemainders ? fixedShapes.flatMap(shape => sectionRemainders.get(shape) ?? [shape]) : fixedShapes;
+    const fixed = state.snap ? groupAnchors(stationary, true) : [];
     const ownerCoverage = shapes.length > 1 ? Math.min(3, shapes.length) : 1;
     const center = boundsCenter(shapeGroupBounds(moved));
-    const scope = state.tool === 'paste' ? 'paste' : touchLens && state.multiDrag ? 'group-drag' : '';
+    const scope = sectionRemainders ? 'section-move' :
+      state.tool === 'paste' ? 'paste' : touchLens && state.multiDrag ? 'group-drag' : '';
     let moving = [];
     if (fixed.length) {
       if (scope) {
         if (pasteAnchorCache?.shapes !== shapes || pasteAnchorCache.zoom !== state.zoom) {
           pasteAnchorCache = { shapes, zoom: state.zoom, anchors: groupAnchors(shapes, true) };
         }
-        // A paste preview only translates its originals. Its internal crossings move with it.
+        // The preview only translates its originals, so its internal crossings move with it.
         moving = pasteAnchorCache.anchors.map(point => ({ ...point, x: point.x + dx, y: point.y + dy }));
       } else moving = groupAnchors(moved);
     }
     const best = bestGroupTranslation(moving, fixed, 16 / state.zoom, shapes.length > 1 ? 2 : 1, ownerCoverage, scope ? center : null, scope);
     if (!best) {
+      // A cut endpoint can lock to a midpoint or an intersection even when the group cannot register.
+      const match = sectionRemainders && bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
+      if (match) {
+        moved = moved.map(shape => translatedShape(shape, match.target.x - match.source.x, match.target.y - match.source.y));
+        return { shapes: moved, matches: [{ ...match.target, snapped: true }] };
+      }
       const anchor = bestAnchorMatch([center], fixed, 14 / state.zoom, .25 / state.zoom, scope)?.target;
       const target = anchor ? { ...anchor, snapped: true } : snapToGrid(center);
       if (!target.snapped) return { shapes: moved, matches: [] };
@@ -521,7 +522,7 @@
       return { shapes: moved, matches: [target] };
     }
     moved = moved.map(shape => translatedShape(shape, best.dx, best.dy));
-    const matches = best.matches.map(match => ({ x: match.target.x, y: match.target.y, kind: match.target.kind || 'group anchor', detail: match.target.detail, snapped: true }));
+    const matches = best.matches.filter(({ source, target }) => Math.hypot(source.x + best.dx - target.x, source.y + best.dy - target.y) <= 1e-8).map(match => ({ x: match.target.x, y: match.target.y, kind: match.target.kind || 'group anchor', detail: match.target.detail, snapped: true }));
     return { shapes: moved, matches: matches.slice(0, 160) };
   }
 
@@ -541,21 +542,50 @@
     });
     return clusterAnchors(points, Math.max(.05 / state.zoom, .00001)).slice(0, 160).map(point => ({ ...point, snapped: true }));
   }
-  function snapToGeometryAnchor(point, excludeIndex = -1, thresholdPixels = 18) {
-    if (!state.snap) return null;
+  let pointSnapIndex;
+  function nearbyPointAnchors(point, excludeIndex, threshold) {
     const tolerance = Math.max(.05 / state.zoom, .00001);
-    const targets = clusterAnchors(anchors(excludeIndex), tolerance);
+    const cellSize = 18 / state.zoom;
+    if (pointSnapIndex?.zoom !== state.zoom || pointSnapIndex.excludeIndex !== excludeIndex ||
+        pointSnapIndex.shapes.length !== state.shapes.length ||
+        state.shapes.some((shape, index) => shape !== pointSnapIndex.shapes[index] ||
+          shapeIsVisible(shape) !== pointSnapIndex.visible[index])) {
+      const cells = new Map();
+      const targets = clusterAnchors(anchors(excludeIndex), tolerance);
+      targets.forEach((target, index) => {
+        const key = Math.floor(target.x / cellSize) + ',' + Math.floor(target.y / cellSize);
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(index);
+      });
+      pointSnapIndex = { zoom: state.zoom, excludeIndex, shapes: state.shapes.slice(),
+        visible: state.shapes.map(shapeIsVisible), cells, targets };
+    }
+    const { cells, targets } = pointSnapIndex;
+    const nearby = [];
+    for (let x = Math.floor((point.x - threshold) / cellSize); x <= Math.floor((point.x + threshold) / cellSize); x++) {
+      for (let y = Math.floor((point.y - threshold) / cellSize); y <= Math.floor((point.y + threshold) / cellSize); y++) {
+        const cell = cells.get(x + ',' + y);
+        if (cell) for (const index of cell) nearby.push(index);
+      }
+    }
+    // Preserve the full scan's order when two candidates have equal scores.
+    return nearby.sort((a, b) => a - b).map(index => targets[index]);
+  }
+  function snapToGeometryAnchor(point, excludeIndex = -1, thresholdPixels = 18) {
+    if (!state.snap || snapsBypassed()) return null;
+    const threshold = thresholdPixels / state.zoom;
+    const targets = nearbyPointAnchors(point, excludeIndex, threshold);
     // Distance is decisive.  Anchor popularity is only allowed to break a
     // sub-pixel tie, so the mint ring and the committed coordinate agree.
-    const best = bestAnchorMatch([point], targets, thresholdPixels / state.zoom, .25 / state.zoom, 'point');
+    const best = bestAnchorMatch([point], targets, threshold, .25 / state.zoom, 'point');
     if (!best) return null;
     return { ...best.target, snapped: true, snapKind: best.target.kind || 'exact vertex lock' };
   }
   function snapToGrid(point) {
-    if (!state.gridSnap) return { ...point, snapped: false };
+    if (!state.gridSnap || snapsBypassed()) return { ...point, snapped: false };
     const spacing = Math.max(.001, state.gridSize);
     if (state.gridType !== 'iso') return { x: Math.round(point.x / spacing) * spacing, y: Math.round(point.y / spacing) * spacing, snapped: true, snapKind: 'grid lock' };
-    const height = spacing * .8660254038, rowGuess = Math.round(point.y / height), columnGuess = Math.round(point.x / spacing - rowGuess / 2);
+    const height = spacing * Math.sqrt(3) / 2, rowGuess = Math.round(point.y / height), columnGuess = Math.round(point.x / spacing - rowGuess / 2);
     let closest = null;
     for (let row = rowGuess - 1; row <= rowGuess + 1; row++) for (let column = columnGuess - 1; column <= columnGuess + 1; column++) {
       const candidate = { x: (column + row / 2) * spacing, y: row * height }, distance = dist(point, candidate);
@@ -572,6 +602,7 @@
     if (snapChoice?.scope === 'point' && dist(raw, snapChoice.raw) > 12 / state.zoom) snapChoice = null;
     const guided = practiceAim(raw);
     if (guided) return guided;
+    if (snapsBypassed()) return { ...raw, snapped:false };
     if (state.tool === 'line') {
       linePointer = raw;
       const mode = state.lineSnapMode;
@@ -586,7 +617,7 @@
   const hexDirections = Array.from({ length: 6 }, (_, index) => polar(1, index * Math.PI / 3));
   function sacredCircleTargets(circle, excludeIndex) {
     if (circle.type !== 'circle' || !(circle.r > 0)) return { targets: [], dualTargets: [], conflict: false };
-    const radiusTolerance = Math.max(.04, circle.r * .0025);
+    const radiusTolerance = circle.r * 1e-10;
     const peers = state.shapes.map((shape, index) => ({ shape, index })).filter(({ shape, index }) => index !== excludeIndex && shapeIsVisible(shape) && shape.type === 'circle' && Math.abs(shape.r - circle.r) <= radiusTolerance);
     const targets = [], dualTargets = [], threshold = 20 / state.zoom;
     peers.forEach(({ shape }) => {
@@ -620,6 +651,7 @@
 
   function snapTranslatedShape(shape, dx, dy, excludeIndex) {
     let moved = translatedShape(shape, dx, dy);
+    if (snapsBypassed()) return { shape:moved,matches:[],phaseConflict:false };
     const fixed = state.snap ? clusterAnchors(anchors(excludeIndex), Math.max(.05 / state.zoom, .00001)) : [];
     const primary = shapeAnchor(moved);
     const sacred = state.snap ? sacredCircleTargets(moved, excludeIndex) : { targets: [], dualTargets: [] };
@@ -639,7 +671,7 @@
     moved = translatedShape(moved, best.target.x - best.source.x, best.target.y - best.source.y);
     const matches = [{ x: best.target.x, y: best.target.y, kind: best.target.kind, detail: best.target.detail, snapped: true }];
     shapeAnchors(moved).forEach(source => fixed.forEach(target => {
-      if (dist(source, target) < .025 / state.zoom && !matches.some(point => dist(point, target) < .025 / state.zoom)) {
+      if (dist(source, target) < 1e-8 && !matches.some(point => dist(point, target) < .025 / state.zoom)) {
         matches.push({ x: target.x, y: target.y, kind: target.kind, snapped: true });
       }
     }));
@@ -703,6 +735,35 @@
     if (kind === 'edge angle') return 'Edge angle';
     return kind === 'midpoint' ? 'Midpoint' : 'Anchor';
   }
+  function updateCanvasStatus(activeSnap) {
+    const tool = state.tool, selected = state.shapes[state.selected];
+    const instructions = {
+      select: selected && state.copyPanelOpen ? shapeDescription(selected) + ' selected' : 'Select · tap a shape',
+      pan: 'Pan · drag the canvas', lasso: 'Lasso · drag around shapes',
+      circle: state.draft ? (state.draft.measured ? 'Circle · choose Place exact' : 'Circle · tap rim or enter size') : 'Circle · tap center',
+      line: state.draft ? 'Line · tap end or enter length' : 'Line · tap start',
+      measure: state.draft ? 'Measure · tap second point' : 'Measure · tap first point',
+      reveal: 'Fill · tap an enclosed area', region: 'Region · tap inside a shape',
+      section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke', paste: 'Copy · tap or choose Place',
+      repeat: pencilMode ? 'Repeat · use Pencil or Place' : 'Repeat · tap a new center',
+      'copy-pick': 'Repeat · tap the source shape',
+      eraser: highlightedEraseShape ? 'Erase · tap highlighted shape again' : state.eraseHover >= 0 ? 'Erase · highlighted shape' : 'Erase · tap a stroke',
+      'segment-eraser': pendingErase ? 'Lift to trim the highlighted segment' : 'Trim · tap an edge or arc'
+    };
+    let label = canvasNotice || (nodeModeId ? 'Nodes · drag a handle' : partSelection?.picking ? 'Pick parts · tap a stroke' :
+      state.multiSelected.length ? `${state.multiSelected.length} shapes selected` :
+      instructions[tool] || (state.draft ? 'Tap the next point or enter a size' : `${$('#toolBadge').textContent} · tap to start`));
+    if (!canvasNotice && state.phaseConflict) label = 'Alignment conflict · choose another point';
+    else if (!canvasNotice && activeSnap?.snapped && !snapsBypassed()) label += ' · ' + snapLabel(activeSnap);
+    const status = $('#canvasStatus'), coordinates = $('#canvasCoordinates');
+    if (status.textContent !== label) status.textContent = label;
+    coordinates.hidden = !showCoordinates;
+    if (showCoordinates) {
+      const p = activeSnap?.snapped ? activeSnap : lastCanvasPoint || {x:0,y:0};
+      const position = `X ${liveValue(p.x)}  Y ${liveValue(p.y)} ${state.units}`;
+      if (coordinates.textContent !== position) coordinates.textContent = position;
+    }
+  }
   function drawSnapLabel(point) {
     if (!point?.snapped || state.exporting) return;
     drawCanvasTag(point, snapLabel(point), '#daffed', false);
@@ -718,6 +779,7 @@
       if (start && state.draft) state.draft.a = { x: state.hover.x, y: state.hover.y };
     } else if (choice.scope === 'repeat') updateRepeatGhost(choice.raw);
     else if (choice.scope === 'paste') updatePasteGhost(pasteAim = choice.pointer);
+    else if (choice.scope === 'section-move') aimSectionPlacement(choice.pointer);
     else state.hover = drawingPoint(choice.raw);
     draw();
   }
@@ -728,6 +790,7 @@
     choice.pinned = choice.selected.target;
     if (choice.scope === 'repeat') { updateRepeatGhost(choice.raw); placeRepeatCopy(); }
     else if (choice.scope === 'paste') placeClipboard(choice.pointer);
+    else if (choice.scope === 'section-move') sectionTap(choice.pointer);
     else {
       state.hover = drawingPoint(choice.raw);
       ensureWritableLayer();
@@ -881,7 +944,8 @@
   function strokeBoundary(context, shape) {
     if (shape.type === 'fill' || shape.type === 'image' || shape.type === 'measure') return;
     context.beginPath();
-    if (shape.type === 'circle') context.arc(shape.c.x, shape.c.y, shape.r, 0, Math.PI * 2);
+    const arc = SectionGeometry.arc(shape);
+    if (arc) context.arc(arc.c.x, arc.c.y, arc.r, arc.start, arc.start + arc.sweep, arc.sweep < 0);
     else if (shape.type === 'line') { context.moveTo(shape.a.x, shape.a.y); context.lineTo(shape.b.x, shape.b.y); }
     else if (shape.type === 'polygon') {
       for (let index = 0; index < shape.sides; index++) { const point = polar(shape.r, shape.angle + index * Math.PI * 2 / shape.sides, shape.c); index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y); } context.closePath();
@@ -996,7 +1060,10 @@
     if (shape.type === 'polygon') { polygonPath(shape); ctx.stroke(); }
     if (shape.type === 'triangle') { trianglePath(shape); ctx.stroke(); }
     if (shape.type === 'path' && shape.points?.length) {
-      ctx.beginPath(); shape.points.forEach((point, pointIndex) => pointIndex ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+      ctx.beginPath();
+      const arc = SectionGeometry.arc(shape);
+      if (arc) ctx.arc(arc.c.x, arc.c.y, arc.r, arc.start, arc.start + arc.sweep, arc.sweep < 0);
+      else shape.points.forEach((point, pointIndex) => pointIndex ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
       if (shape.closed) ctx.closePath(); ctx.stroke();
     }
     if (shape.type === 'rectangle') {
@@ -1174,13 +1241,17 @@
   }
   function draw() {
     updateLinkedGeometry();
+    if (state.tool === 'section') {
+      const valid = sections.filter(s => state.shapes.includes(s.source) && isCopyable(s.source));
+      if (valid.length !== sections.length) { sections = valid; cancelSectionPlacement(); }
+    }
     if (partSelection) syncParts();
     if (shapeEdit && !canKeepShapeEdit()) closeShapeEdit();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); setTransform(); drawArtboard(); drawGrid();
     state.shapes.forEach((shape, index) => { if (shape.type === 'fill' && shapeIsVisible(shape)) renderShape(shape, false, index); });
     state.shapes.forEach((shape, index) => {
       if (shape.type === 'fill' || !shapeIsVisible(shape)) return;
-      const preview = shapeEdit?.index === index && shapeEdit.preview;
+      const preview = nodeDrag?.id===shape.id ? nodeDrag.preview : shapeEdit?.index === index && shapeEdit.preview;
       if (preview) {
         renderShape({ ...preview, color: '#9fffd7' }, true);
         drawPlacementCrosshair(shapeAnchor(preview));
@@ -1188,6 +1259,7 @@
       else renderShape(shape, false, index);
     });
     drawPracticeGuide();
+    drawStaleIntersections();
     let draftPreview = null;
     if (state.draft) {
       const a = state.draft.a, b = state.hover; let preview;
@@ -1235,11 +1307,12 @@
       if (subject && shapeIsVisible(subject)) drawCanvasTag(shapeAnchor(subject), state.repeatMode ? 'Original' : 'Selected', '#baffdf', true);
     }
     drawSnapLabel(activeSnap);
+    updateCanvasStatus(activeSnap);
     const choice = snapChoice;
     const canChoose = !state.exporting && !pinchGesture && !state.dragging && !state.shapeDrag &&
       (!state.multiDrag || touchLens) && !state.rulerDrag;
     if (canChoose && choice?.candidates.length > 1 && activeSnap?.snapped && dist(activeSnap, choice.selected.target) < .1 / state.zoom) {
-      recentSnapChoice = { ...choice, pointer: pasteAim };
+      recentSnapChoice = { ...choice, pointer: choice.scope === 'section-move' ? sectionPlacement?.raw : pasteAim };
     } else if (touchLens) recentSnapChoice = null;
     const shown = recentSnapChoice;
     $('#snapChooser').hidden = !canChoose || !shown;
@@ -1253,6 +1326,14 @@
     drawLasso();
     drawVectorFindings();
     drawSegmentEraseHover();
+    drawSections();
+    drawLinkHighlights();
+    drawNodeHandles();
+    if (state.tool === 'region' && !state.exporting) {
+      for (const shape of regionPreview) renderShape({ ...shape, color:'#9fffd7' }, true, -1, true);
+    }
+    $('#regionBar').hidden = state.tool !== 'region';
+    $('#keepRegion').disabled = !regionPreview.length;
     updateSelectionUI();
     $('#linePlacement').hidden = state.tool !== 'line';
     $('#measureControls').hidden = state.tool !== 'measure';
@@ -1274,7 +1355,10 @@
     if (shape.type === 'circle' || shape.type === 'polygon') return { left: shape.c.x - shape.r, right: shape.c.x + shape.r, top: shape.c.y - shape.r, bottom: shape.c.y + shape.r };
     if (['rectangle', 'image', 'fill'].includes(shape.type)) points = boxCorners(shape);
     else if (shape.a && shape.b) points = [shape.a, shape.b];
-    if (shape.points?.length) points = shape.points;
+    if (shape.points?.length) {
+      const arc = shape.arcDirection && SectionGeometry.arc(shape);
+      points = arc ? SectionGeometry.extrema(arc) : shape.points;
+    }
     if (!points.length) { const c = shapeAnchor(shape); return { left: c.x, right: c.x, top: c.y, bottom: c.y }; }
     const xs = points.map(point => point.x), ys = points.map(point => point.y);
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
@@ -1323,6 +1407,7 @@
     if (copy.c) copy.c = invertPoint(copy.c);
     if (copy.a) { copy.a = invertPoint(copy.a); copy.b = invertPoint(copy.b); }
     if (copy.points) copy.points = copy.points.map(invertPoint);
+    if (copy.arcDirection) copy.arcDirection *= -1;
     if (copy.snapPoints) copy.snapPoints = copy.snapPoints.map(invertPoint);
     if (Number.isFinite(copy.angle)) copy.angle = -copy.angle;
     if (Number.isFinite(copy.rotation)) copy.rotation = -copy.rotation;
@@ -1393,6 +1478,156 @@
     const ids = [link.target, ...linkSources(link)];
     return ids.some(id => partSelection.ids.has(id)) && ids.some(id => !partSelection.ids.has(id));
   }
+  function sectionEdges(shape) {
+    const arc = SectionGeometry.arc(shape);
+    return arc ? [arc] : shapeSegments(shape);
+  }
+  function makeSection(source, index, edge, interval) {
+    return {source, index, edge, interval, piece:SectionGeometry.piece(edge, ...interval, source)};
+  }
+  function startSections() {
+    setTool('section', {redraw:false});
+    state.selected = -1; state.copyPanelOpen = false; draw();
+  }
+  function pickSection(raw) {
+    sectionMessage = '';
+    const geometry = state.shapes.filter(shapeIsVisible).map(source => ({source, edges:sectionEdges(source)}));
+    let hit, best = 12 / state.zoom;
+    for (const {source, edges} of geometry) {
+      if (!isCopyable(source)) continue;
+      edges.forEach((edge,index) => {
+        const near = SectionGeometry.nearest(edge,raw);
+        if (near.distance <= best) { best = near.distance; hit = {source,index,edge,t:near.t}; }
+      });
+    }
+    if (!hit) { sectionMessage = 'Tap directly on a stroke.'; draw(); return; }
+    const {source,index,edge,t} = hit;
+    const previous = sections.find(s => s.source===source && s.index===index && [t,t+1].some(v =>
+      v>=s.interval[0]-1e-9 && v<=s.interval[1]+1e-9));
+    if (previous) sections = sections.filter(s => s!==previous);
+    else sections.push(makeSection(source,index,edge,SectionGeometry.sectionAt(edge,t,geometry.flatMap(g=>g.edges))));
+    draw();
+  }
+  function pickLens() {
+    const pair = state.multiSelected.map(i=>state.shapes[i]);
+    if (pair.length!==2 || !pair.every(s=>isCopyable(s) && s.type==='circle')) return;
+    const intervals = SectionGeometry.lens(...pair);
+    if (!intervals) return;
+    startSections();
+    sections = pair.map((s,i)=>makeSection(s,0,SectionGeometry.arc(s),intervals[i]));
+    draw();
+  }
+  function sectionRemainder(source, picked) {
+    const kept = [];
+    const curved = !!SectionGeometry.arc(source);
+    for (const [i,edge] of sectionEdges(source).entries()) {
+      const cuts = picked.filter(s=>s.index===i).map(s=>s.interval);
+      for (const [a,b] of SectionGeometry.complement(cuts,edge.loop)) kept.push(SectionGeometry.piece(edge,a,b,source));
+    }
+    if (curved || kept.length<2) return kept;
+    // Keep contiguous surviving sides editable as one open outline.
+    const runs = [];
+    for (const line of kept) {
+      const last = runs.at(-1);
+      if (last && dist(last.at(-1),line.a)<1e-8) last.push(line.b);
+      else runs.push([line.a,line.b]);
+    }
+    if (runs.length>1 && dist(runs.at(-1).at(-1),runs[0][0])<1e-8)
+      runs[0] = runs.pop().concat(runs[0].slice(1));
+    const style = {color:source.color,width:source.width,layerId:source.layerId};
+    return runs.map(points=>points.length===2 ? {...style,type:'line',a:points[0],b:points[1]} :
+      {...style,type:'path',closed:false,points});
+  }
+  function beginSectionPlacement(mode) {
+    if (!sections.length) return;
+    const pieces = sections.map(section => section.piece);
+    const anchor = boundsCenter(shapeGroupBounds(pieces));
+    const remainders = new Map();
+    if (mode === 'move') {
+      for (const source of new Set(sections.map(section => section.source))) {
+        remainders.set(source, sectionRemainder(source, sections.filter(section => section.source === source)));
+      }
+    }
+    state.snapTargets = [];
+    recentSnapChoice = snapChoice = null;
+    sectionPlacement = { mode, anchor, aim: anchor, pieces, remainders };
+    sectionMessage = '';
+    draw();
+  }
+  function aimSectionPlacement(raw) {
+    const placement = sectionPlacement;
+    if (placement.mode !== 'move') {
+      placement.aim = drawingPoint(raw);
+      return;
+    }
+    const { anchor, pieces, remainders } = placement;
+    const result = snapShapeGroup(pieces, raw.x - anchor.x, raw.y - anchor.y, undefined, remainders);
+    placement.raw = raw;
+    placement.preview = result.shapes;
+    placement.aim = boundsCenter(shapeGroupBounds(result.shapes));
+    state.snapTargets = result.matches;
+    recentSnapChoice = null;
+    if (!result.matches.length) snapChoice = null;
+  }
+  function cancelSectionPlacement() {
+    sectionPlacement = null;
+    state.snapTargets = [];
+    recentSnapChoice = snapChoice = null;
+  }
+  function finishSections(mode, aim) {
+    if (!sections.length || sections.some(s=>!state.shapes.includes(s.source) || !isCopyable(s.source))) return;
+    const delta = aim ? {x:aim.x-sectionPlacement.anchor.x,y:aim.y-sectionPlacement.anchor.y} : {x:0,y:0};
+    if (mode==='move' && Math.hypot(delta.x,delta.y)<1e-9) { cancelSectionPlacement(); draw(); return; }
+    const changed = new Set(sections.map(s=>s.source.id));
+    const next = state.shapes.flatMap(shape => {
+      if (mode==='copy' || !changed.has(shape.id)) return [shape];
+      return sectionRemainder(shape,sections.filter(s=>s.source===shape)).map(ensureShapeId);
+    });
+    if (mode !== 'erase') {
+      const placed = sectionPlacement.preview ?? sections.map(section => translatedShape(section.piece, delta.x, delta.y));
+      next.push(...placed.map(ensureShapeId));
+    }
+    snapshot();
+    if (mode!=='copy') state.links=state.links.filter(link=>![link.target,...linkSources(link)].some(id=>changed.has(id)));
+    state.shapes=next; setTool('select'); scheduleSave();
+  }
+  function sectionTap(raw) {
+    if (!sectionPlacement) { pickSection(raw); return; }
+    aimSectionPlacement(raw);
+    finishSections(sectionPlacement.mode, sectionPlacement.aim);
+  }
+  function drawSections() {
+    if (state.tool!=='section' || state.exporting) return;
+    ctx.save(); ctx.strokeStyle='#ffb292'; ctx.lineWidth=3/state.zoom; ctx.lineCap='round';
+    for (const s of sections) {
+      ctx.beginPath();
+      if (s.edge.c) ctx.arc(s.edge.c.x,s.edge.c.y,s.edge.r,s.edge.start+s.edge.sweep*s.interval[0],
+        s.edge.start+s.edge.sweep*s.interval[1],s.edge.sweep<0);
+      else { ctx.moveTo(s.piece.a.x,s.piece.a.y);ctx.lineTo(s.piece.b.x,s.piece.b.y); }
+      ctx.stroke();
+    }
+    if (sectionPlacement) {
+      const { aim, anchor, pieces, preview } = sectionPlacement;
+      if (!preview) ctx.translate(aim.x - anchor.x, aim.y - anchor.y);
+      for (const piece of preview ?? pieces) renderShape({ ...piece, color: '#9fffd7' }, true, -1, true);
+    }
+    ctx.restore();
+  }
+  function sectionUI() {
+    $('#sectionBar').hidden=state.tool!=='section';
+    if (state.tool!=='section') return;
+    const count=sections.length, mode=sectionPlacement?.mode;
+    $('#sectionTitle').textContent = mode ? (mode==='move'?'Move sections':'Place a copy') :
+      count ? count + (count===1?' section selected':' sections selected') : 'Pick section';
+    const ids=new Set(sections.map(s=>s.source.id));
+    const linked=state.links.some(l=>[l.target,...linkSources(l)].some(id=>ids.has(id)));
+    const hint=mode === 'move' ? 'Tap or drag to place. Mint markers show geometry locks.' : mode ? 'Tap the new center to place.' : sectionMessage || 'Tap between crossings or corners. Tap again to remove.';
+    $('#sectionHint').textContent=hint+(linked && mode!=='copy'?' Cutting releases links to the edited shapes.':'');
+    for (const button of [$('#sectionMove'),$('#sectionCopy'),$('#sectionErase')]) {
+      button.disabled=!count; button.hidden=!!mode;
+    }
+    $('#sectionCancel').hidden=!mode;
+  }
   function syncParts() {
     const indices = [], shapes = [];
     state.shapes.forEach((shape, i) => {
@@ -1414,6 +1649,7 @@
     $('#editParts').hidden = $('#copyParts').hidden = $('#invertParts').hidden = picking;
     $('#invertParts').disabled = linked;
     $('#detachParts').hidden = picking || !linked;
+    $('#pickLens').hidden = !(shapes.length===2 && shapes.every(s=>s.type==='circle') && SectionGeometry.lens(...shapes));
     if (!picking) $('#overlapPart').hidden = true;
   }
   function transformMulti(mode, factor = 1) {
@@ -1483,6 +1719,10 @@
       $('#pasteToolbar small').textContent = 'Already placed here · aim at another point';
       return;
     }
+    if (pattern?.id === 'vesica' && (state.links.length + 4 > 1000 || state.shapes.length + 6 > 20000)) {
+      $('#pasteToolbar small').textContent = 'This drawing has reached its geometry or link limit.';
+      return;
+    }
     snapshot();
     const layer = pattern ? addLayer(pattern.name, { redraw: false }) : ensureWritableLayer();
     const start = state.shapes.length;
@@ -1499,6 +1739,12 @@
       layer.cymaticaShapeIds = placed.map(shape => shape.id);
     }
     if (pattern) {
+      if (pattern.id === 'vesica') {
+        layer.name = 'Vesica construction';
+        layer.guide = true;
+        const extras = addLinkedVesica(placed, layer);
+        extras.forEach((_, index) => indices.push(start + placed.length + index));
+      }
       rememberLassoGroup(placed);
       linkStarterCircles(pattern.id, placed);
       setTool('lasso', { redraw: false });
@@ -1531,9 +1777,22 @@
   }
   function updateSelectionUI() {
     const selected = state.shapes[state.selected], shape = copySource();
+    syncGeometryInspection(selected);
+    $('#clearIsolation').hidden = !isolatedIds;
+    $('#editLinkedArray').hidden = !isCopyable(selected) || !state.links.some(l =>
+      l.kind === 'array' && l.group && (l.source === selected.id || l.target === selected.id));
+    $('#offsetGeometry').hidden = !isCopyable(selected) ||
+      !(['line','circle'].includes(selected.type) || selected.arcDirection);
+    for (const button of $$('.join-launch')) button.hidden = state.multiSelected.length<2 || Boolean(partSelection?.picking);
+    $('#editNodes').hidden = !isCopyable(selected) || !nodePoints(selected).length;
+    $('#showNodeHandles').hidden = $('#editNodes').hidden || Boolean(selected?.arcDirection);
+    $('#nodeHandleBar').hidden = !nodeModeId;
+    for (const button of $$('.arrange-launch')) button.hidden = !arrangeSelection().length || Boolean(partSelection?.picking);
     const visible = isCopyable(shape), hasCopyableShapes = state.shapes.some(isCopyable);
     const hasMulti = state.multiSelected.length > 0;
-    $('#selectionActions').hidden = !state.copyPanelOpen || state.repeatMode || hasMulti || state.tool === 'paste';
+    $('#selectionActions').hidden = Boolean(nodeModeId) || !state.copyPanelOpen || state.repeatMode || hasMulti || state.tool === 'paste';
+    sectionUI();
+    $('#pickSectionBtn').hidden = state.tool!=='select' || !isCopyable(selected) || ['image','fill'].includes(selected.type);
     $('#partsBar').hidden = !partSelection;
     $('#pickPartsBtn').hidden = state.tool !== 'select' || !pickablePart(selected);
     if (partSelection) $('#selectionActions').hidden = true;
@@ -1545,7 +1804,8 @@
     $('#repeatToolbar').hidden = !state.repeatMode;
     if (state.repeatMode) {
       const hint = state.phaseConflict ? 'Alignment conflict · choose another point' : repeatNotice ||
-        (state.repeatGhost ? 'Dashed copy · tap to place or drag to aim' : 'Copy placed · tap to place the next');
+        (state.repeatGhost ? (pencilMode ? 'Dashed copy · use Pencil or the Place button' : 'Dashed copy · tap the canvas or choose Place') :
+          (pencilMode ? 'Aim with Pencil, or turn off Pencil mode in Settings' : 'Tap a new center to place the next copy'));
       if ($('#repeatHint').textContent !== hint) $('#repeatHint').textContent = hint;
     }
     $('#copyPickerToolbar').hidden = state.tool !== 'copy-pick';
@@ -1569,11 +1829,14 @@
     $('#selectionMore').hidden = !isTransformable(selected);
     if ($('#selectionActions').hidden || $('#selectionMore').hidden) $('#selectionMore').open = false;
     $('#transformControls').hidden = !isTransformable(selected);
-    $('#linkGeometryBtn').hidden = !isCopyable(selected) || !['circle', 'line'].includes(selected.type);
+    $('#linkGeometryBtn').hidden = !isCopyable(selected) || !(['circle', 'line'].includes(selected.type) || state.links.some(link => link.kind === 'array' && link.target === selected.id));
     $('#centerMarkBtn').hidden = !isTransformable(selected);
     $('#centerMarkBtn').classList.toggle('active', Boolean(selected?.centerMark));
     $('#centerMarkBtn').setAttribute('aria-pressed', String(Boolean(selected?.centerMark)));
     $('#centerMarkBtn').textContent = selected?.centerMark ? '⌖ Center shown' : '⌖ Mark center';
+    if (isCopyable(selected) && state.links.some(link => link.target === selected.id)) {
+      $('#selectionLabel').textContent += ' · Linked';
+    }
     const imageSelected = isCopyable(selected) && selected.type === 'image';
     $('#imageOptions').hidden = !imageSelected;
     if (imageSelected) { $('#imageOpacity').value = Math.round((shape.opacity ?? .45) * 100); $('#imageOpacityOutput').textContent = `${$('#imageOpacity').value}%`; }
@@ -1847,7 +2110,8 @@
     canvas.style.cursor = 'crosshair'; hideDimensionPopover();
     // Enter repeat with a visible, precision-snapped preview instead of an
     // invisible copy sitting directly on top of the source shape.
-    updateRepeatGhost(suggestedRepeatPoint(source));
+    if (source.type === 'circle') suggestNextCircle(source);
+    else updateRepeatGhost(suggestedRepeatPoint(source));
     draw();
   }
   function moveRepeatOriginal() {
@@ -1869,15 +2133,11 @@
   function snapRepeatedCircle(source, raw) {
     const anchor = source.c;
     const rowHeight = source.r * Math.sqrt(3) / 2;
-    const phaseTargets = sacredCircleTargets({ ...source, c: raw }, -1).targets.filter(target => {
+    const phaseTargets = sacredCircleTargets({ ...source, c: raw }, -1).targets.flatMap(target => {
       const row = Math.round((target.y - anchor.y) / rowHeight);
       const column = Math.round((target.x - anchor.x) / source.r - row / 2);
-      // Use the source circle's lattice, even when the drawing already
-      // contains circles placed off phase.
-      return Math.hypot(
-        target.x - (anchor.x + (column + row / 2) * source.r),
-        target.y - (anchor.y + row * rowHeight)
-      ) < 1e-7 * source.r;
+      const x = anchor.x + (column + row / 2) * source.r, y = anchor.y + row * rowHeight;
+      return Math.hypot(target.x - x, target.y - y) <= 1e-8 * source.r ? [{ ...target, x, y }] : [];
     });
     const best = bestAnchorMatch([raw], phaseTargets, 20 / state.zoom, .25 / state.zoom, 'repeat');
     const target = best?.target || snapToGrid(raw);
@@ -1892,16 +2152,43 @@
     repeatNotice = '';
     const source = repeatSource(); if (!source) { stopRepeatMode(); return; }
     const anchor = shapeAnchor(source);
-    const result = state.snap && source.type === 'circle' && source.r > 0
+    const result = state.snap && !snapsBypassed() && source.type === 'circle' && source.r > 0
       ? snapRepeatedCircle(source, raw)
       : snapTranslatedShape(source, raw.x - anchor.x, raw.y - anchor.y, -1);
     state.repeatGhost = result.shape; state.snapTargets = result.matches; state.phaseConflict = Boolean(result.phaseConflict);
+  }
+  function repeatPositionOccupied(ghost) {
+    return state.shapes.some(shape => shapeIsVisible(shape) && sameRepeatPlacement(shape,ghost));
+  }
+  function suggestNextCircle(source) {
+    state.repeatGhost = null;
+    state.snapTargets = [];
+    state.phaseConflict = false;
+    repeatNotice = '';
+    if (!source || source.type !== 'circle') return;
+    const sacred = state.snap && !snapsBypassed();
+    const step = !sacred && state.gridSnap && !snapsBypassed() ? Math.max(source.r,state.gridSize) : source.r;
+    for (let ring = 1; ring <= 3; ring++) {
+      for (const {x,y} of hexDirections) {
+        const raw = {x:source.c.x+x*step*ring,y:source.c.y+y*step*ring};
+        const center = sacred ? raw : snapToGrid(raw);
+        const screen = worldToScreen(center);
+        if (screen.x < 16 || screen.y < 16 || screen.x > canvas.clientWidth-16 || screen.y > canvas.clientHeight-16) continue;
+        const candidate = {...source,c:{x:center.x,y:center.y}};
+        if (repeatPositionOccupied(candidate)) continue;
+        repeatAim = raw;
+        state.repeatGhost = candidate;
+        state.snapTargets = sacred || center.snapped ?
+          [{...candidate.c,snapped:true,kind:sacred?'sacred hex lock':center.snapKind}] : [];
+        return;
+      }
+    }
   }
   function placeRepeatCopy() {
     recentSnapChoice = snapChoice = null;
     if (!state.repeatGhost) return;
     if (state.phaseConflict) return;
-    if (state.shapes.some(shape => shapeIsVisible(shape) && sameRepeatPlacement(shape, state.repeatGhost))) {
+    if (repeatPositionOccupied(state.repeatGhost)) {
       repeatNotice = 'Already placed here · aim at another point';
       draw();
       return;
@@ -1909,7 +2196,7 @@
     snapshot(); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
     if (duplicate.type === 'circle') duplicate.centerMark = true;
     state.shapes.push(duplicate); state.selected = state.shapes.length - 1; rememberCopySource(duplicate); state.repeatCount++;
-    state.repeatGhost = null; state.snapTargets = [];
+    suggestNextCircle(repeatSource());
     $('#repeatCount').textContent = `${state.repeatCount} placed`;
     $('#repeatDoneBtn').textContent = 'Done';
     scheduleSave(); draw();
@@ -1984,24 +2271,28 @@
       view: { pan: state.pan, zoom: state.zoom }
     };
   }
-  function archiveRecoverySnapshot(raw) {
-    if (!raw || raw.length > 1500000) return;
+  function archiveRecoverySnapshot(raw, project) {
+    if (!raw || raw.length > 1500000) return false;
     try {
       const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
-      if (entries[0]?.document === raw) return;
-      entries.unshift({ savedAt: new Date().toISOString(), document: raw });
+      if (entries[0]?.document === raw && entries[0]?.projectId === project.id) return true;
+      entries.unshift({ savedAt: new Date().toISOString(), projectId: project.id, name: project.name, document: raw });
       localStorage.setItem(RECOVERY_KEY, JSON.stringify(entries.slice(0, 5)));
-    } catch (error) { console.warn('Could not create recovery snapshot', error); }
+      return true;
+    } catch (error) { console.warn('Could not create recovery snapshot', error); return false; }
   }
   function persistState() {
     clearTimeout(saveTimer);
+    saveTimer = undefined;
     updateLinkedGeometry();
     const next = JSON.stringify(savedState()), sequence = ++projectSaveSequence;
     let mirrored = false;
     try {
       const previous = localStorage.getItem(STORAGE_KEY);
-      if (!practiceSession && previous && previous !== next && Date.now() - lastRecoveryAt > 60000) {
-        archiveRecoverySnapshot(previous); lastRecoveryAt = Date.now();
+      const previousProject = readActiveProject();
+      if (previousProject.id === activeProjectId && previousProject.mirrorSavedAt &&
+          previous && previous !== next && Date.now() - lastRecoveryAt > 60000) {
+        archiveRecoverySnapshot(previous, previousProject); lastRecoveryAt = Date.now();
       }
       localStorage.setItem(STORAGE_KEY, next); mirrored = true; mirrorSavedAt = Date.now();
     } catch (error) { console.warn('Could not update the browser recovery copy', error); }
@@ -2141,7 +2432,7 @@
     return dist(point, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
   }
   function pickShapeEdge(shape, point) {
-    if (!shape || !['polygon', 'triangle', 'rectangle', 'path'].includes(shape.type)) return null;
+    if (!shape || shape.arcDirection || !['polygon', 'triangle', 'rectangle', 'path'].includes(shape.type)) return null;
     let closest = null, limit = 12 / state.zoom;
     shapeSegments(shape).forEach(({ a, b }, segmentIndex) => {
       const distance = segmentDistance(point, a, b);
@@ -2149,7 +2440,7 @@
     });
     return closest;
   }
-  function hitTest(point) {
+  function hitTest(point, candidates = null) {
     let best = -1, interior = -1, score = 12 / state.zoom;
     state.shapes.forEach((shape, index) => {
       if (!isCopyable(shape)) return;
@@ -2158,6 +2449,8 @@
         const radial = dist(point, shape.c);
         distance = Math.abs(radial - shape.r);
         inside = radial <= shape.r;
+      } else if (shape.arcDirection && SectionGeometry.arc(shape)) {
+        distance = SectionGeometry.nearest(SectionGeometry.arc(shape), point).distance;
       } else if (shape.type === 'image' || shape.type === 'fill') {
         const local = rotatedPoint(point, shape.c, -(shape.rotation || 0));
         inside = Math.abs(local.x - shape.c.x) <= shape.w / 2 && Math.abs(local.y - shape.c.y) <= shape.h / 2;
@@ -2171,6 +2464,7 @@
         inside = ['polygon', 'rectangle', 'triangle'].includes(shape.type) && crossings % 2 === 1;
       }
       if (inside && (index === state.selected || ['eraser','lasso'].includes(state.tool) || ['image','fill'].includes(shape.type))) interior = index;
+      if (candidates && distance <= 12 / state.zoom) candidates.push({index,distance});
       if (distance <= score) { best = index; score = distance; }
     });
     return best >= 0 ? best : interior;
@@ -2179,9 +2473,17 @@
     let best = null, bestDistance = 14 / state.zoom;
     state.shapes.forEach((shape, index) => {
       const layer = layerForShape(shape); if (!layer?.visible || layer.locked || shape.type === 'image' || shape.type === 'fill') return;
-      if (shape.type === 'circle') {
-        const distance = Math.abs(dist(point, shape.c) - shape.r);
-        if (distance < bestDistance) { bestDistance = distance; best = { index, segmentIndex: 0, angle: Math.atan2(point.y - shape.c.y, point.x - shape.c.x) }; }
+      const arc = SectionGeometry.arc(shape);
+      if (arc) {
+        const { t, distance } = SectionGeometry.nearest(arc, point);
+        if (distance < bestDistance) {
+          const half = Math.min(.45, Math.max(.13, 18 / Math.max(arc.r, 1)) / Math.abs(arc.sweep));
+          const interval = arc.loop
+            ? [((t - half) % 1 + 1) % 1, ((t - half) % 1 + 1) % 1 + 2 * half]
+            : [Math.max(0, t - half), Math.min(1, t + half)];
+          bestDistance = distance;
+          best = { index, segmentIndex: 0, arc, interval };
+        }
         return;
       }
       shapeSegments(shape).forEach((segment, segmentIndex) => {
@@ -2207,13 +2509,13 @@
     scheduleSave(); draw();
   }
   function clearErasePreview() {
-    if (pendingErase) $('#coordinatePill').textContent = 'Tap a stroke to edit';
     pendingErase = null;
+    highlightedEraseShape = null;
     state.eraseHover = -1;
     state.segmentEraseHover = null;
   }
   function cancelErasePreview() {
-    if (pendingErase) { clearErasePreview(); draw(); }
+    if (pendingErase || highlightedEraseShape) { clearErasePreview(); draw(); }
   }
   function eraseDrifted(event) {
     return Math.hypot(event.clientX - pendingErase.x, event.clientY - pendingErase.y) > 12;
@@ -2222,27 +2524,40 @@
     const { target, shape } = pendingErase;
     const release = event.type === 'pointerup' && !eraseDrifted(event)
       ? eraseTarget(screenToWorld(event.clientX, event.clientY)) : null;
+    const confirmed = highlightedEraseShape === shape;
     clearErasePreview();
-    if (release && state.shapes[release.index] === shape && release.index === target.index &&
-        release.segmentIndex === target.segmentIndex) commitErase(target);
-    else draw();
+    const sameTarget = release && state.shapes[release.index] === shape &&
+      release.index === target.index && release.segmentIndex === target.segmentIndex;
+    if (sameTarget && (state.tool === 'segment-eraser' || confirmed)) {
+      commitErase(target);
+      return;
+    }
+    if (sameTarget && state.tool === 'eraser') {
+      highlightedEraseShape = shape;
+      state.eraseHover = release.index;
+    }
+    draw();
   }
   function drawSegmentEraseHover() {
     const hover = state.segmentEraseHover; if (!hover || state.exporting) return;
     const shape = state.shapes[hover.index]; if (!shape) return;
     ctx.save(); ctx.strokeStyle = '#ffb17f'; ctx.lineWidth = 4 / state.zoom; ctx.shadowColor = '#ff8e76'; ctx.shadowBlur = 12 / state.zoom; ctx.lineCap = 'round';
     ctx.beginPath();
-    if (shape.type === 'circle') { const gap = Math.max(.13, 18 / Math.max(shape.r, 1)); ctx.arc(shape.c.x, shape.c.y, shape.r, hover.angle - gap, hover.angle + gap); }
+    if (hover.arc) {
+      const { arc, interval: [a, b] } = hover;
+      ctx.arc(arc.c.x, arc.c.y, arc.r, arc.start + a * arc.sweep, arc.start + b * arc.sweep, arc.sweep < 0);
+    }
     else if (hover.segment) { ctx.moveTo(hover.segment.a.x, hover.segment.a.y); ctx.lineTo(hover.segment.b.x, hover.segment.b.y); }
     ctx.stroke(); ctx.restore();
   }
   function eraseShapeSegment(hover) {
     if (!hover) return; const shape = state.shapes[hover.index]; if (!shape) return;
     snapshot(); const replacements = [], common = { color: shape.color, width: shape.width, layerId: shape.layerId };
-    if (shape.type === 'circle') {
-      const gap = Math.max(.13, 18 / Math.max(shape.r, 1)), count = 80, start = hover.angle + gap, span = Math.PI * 2 - gap * 2;
-      const points = Array.from({ length: count + 1 }, (_, index) => ({ x: shape.c.x + Math.cos(start + span * index / count) * shape.r, y: shape.c.y + Math.sin(start + span * index / count) * shape.r }));
-      replacements.push({ type: 'path', name: 'Open circle arc', points, closed: false, ...common });
+    if (hover.arc) {
+      for (const [a, b] of SectionGeometry.complement([hover.interval], hover.arc.loop)) {
+        replacements.push(SectionGeometry.piece(hover.arc, a, b, shape));
+      }
+      state.links = state.links.filter(link => ![link.target, ...linkSources(link)].includes(shape.id));
     } else if (shape.type === 'path' && shape.points?.length > 1) {
       const index = hover.segmentIndex;
       if (shape.closed) {
@@ -2270,6 +2585,7 @@
   function renderLayers() {
     const list = $('#layerList');
     $('#activeGuideLayer').checked = activeLayer()?.guide === true;
+    $('#fabricationRole').value = fabricationRole(activeLayer()) === 'artwork' ? '' : fabricationRole(activeLayer());
     $('#editCymaticsLayer').hidden = !activeLayer()?.cymatica;
     list.innerHTML = state.layers.map(layer => `
       <div class="layer-row ${layer.id === state.activeLayerId ? 'active' : ''}" data-layer-id="${layer.id}">
@@ -2293,7 +2609,7 @@
     const names = { line: 'line', circle: 'circle', triangle: 'triangle', square: 'square', rectangle: 'rectangle', polygon: 'polygon' };
     $('#dimensionTitle').textContent = `Exact ${names[state.tool]}`;
     $('#dimensionHint').textContent = state.tool === 'circle'
-      ? (isTouch ? 'Drag or tap the edge, or enter a size.' : 'Aim at the edge, or enter a size.')
+      ? (isTouch ? 'Lift to set the center. Enter a size or tap the edge.' : 'Aim at the edge, or enter a size.')
       : 'Aim at the endpoint, or enter a size.';
     mode.innerHTML = state.tool === 'line' ? '<option value="length">Length</option>' : isRectangle ? '<option value="size">Width × height</option>' : isTriangle ? '<option value="angles">Base + angles</option>' : state.tool === 'circle'
       ? '<option value="radius">Radius</option><option value="diameter">Diameter</option>'
@@ -2354,6 +2670,7 @@
   function previewExactCircle() {
     if (state.tool !== 'circle' || !state.draft) return;
     state.draft.measured = true;
+    $('#dimensionHint').textContent = 'Choose Place exact to use this size.';
     draw();
   }
   function commitCircle(radius) {
@@ -2362,6 +2679,7 @@
   function circleTouchPoint(raw, excludeCenter = true) {
     const guided = practiceAim(raw);
     if (guided) return guided;
+    if (snapsBypassed()) return { ...raw, snapped:false };
     const anchor = excludeCenter ? state.draft?.a : null;
     const geometry = snapToGeometryAnchor(raw, -1, 10);
     if (anchor && state.draft.measured) {
@@ -2404,7 +2722,10 @@
   }
 
   function setTool(tool, { redraw = true } = {}) {
-    partSelection = null;
+    canvasNotice='';
+    overlaps=[]; overlapPoint=null; linkHighlight=[]; nodeModeId=null; nodeDrag=null;
+    if (!['select','lasso','pan'].includes(tool)) isolatedIds=null;
+    partSelection = null; regionPreview=[]; sections=[]; sectionPlacement=null; sectionMessage='';
     clearErasePreview();
     pasteAnchorCache = null;
     recentSnapChoice = snapChoice = null;
@@ -2426,17 +2747,21 @@
     if (redraw) draw();
   }
   function pointerDown(event) {
-    if (projectBusy) return;
+    if (projectBusy || (pencilMode && event.pointerType === 'pen' && touchPointers.size)) return;
     if (shapeEdit && !state.spaceDown) closeShapeEdit();
     canvas.setPointerCapture(event.pointerId); const raw = screenToWorld(event.clientX, event.clientY);
+    canvasNotice=''; lastCanvasPoint=raw;
     if (!state.repeatMode && state.tool !== 'paste') state.snapTargets = [];
     if (event.pointerType === 'touch') {
       touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (touchPointers.size > 2) return;
+      if (touchPointers.size > 2) { touchUndoGesture = null; return; }
       if (touchPointers.size === 2) {
         touchPlacementCandidate = null; touchLens = null;
         recentSnapChoice = snapChoice = null;
-        const points = [...touchPointers.values()], midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+        const points = [...touchPointers.values()];
+        touchUndoGesture = touchUndo ? { start:performance.now(), points:new Map(touchPointers), moved:false } : null;
+        navigationFinger = null; nodeDrag=null;
+        const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         pinchGesture = { distance: Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
         if (touchDraftStarted) { state.draft = null; hideDimensionPopover(); touchDraftStarted = false; }
         if (shapeRotation?.moved || state.shapeDrag?.moved || state.multiDrag?.moved || state.rulerDrag) scheduleSave();
@@ -2446,16 +2771,41 @@
         draw(); return;
       }
     }
+    if (pencilMode && event.pointerType === 'touch') {
+      navigationFinger = { id:event.pointerId, x:event.clientX, y:event.clientY, pan:{...state.pan} };
+      return;
+    }
     if (event.pointerType === 'touch') {
-      recentSnapChoice = snapChoice = null;
+      if (sectionPlacement?.mode !== 'move') recentSnapChoice = snapChoice = null;
       if (state.repeatMode || ['paste', 'line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool)) {
         updateTouchLens(event.clientX, event.clientY);
       }
     }
-    if (!state.repeatMode && state.tool !== 'paste') {
+    if (!state.repeatMode && state.tool !== 'paste' && sectionPlacement?.mode !== 'move') {
       state.hover = event.pointerType === 'touch' && state.tool === 'circle' ? circleTouchPoint(raw) : drawingPoint(raw);
     }
     if (state.spaceDown || state.tool === 'pan') { state.dragging = true; state.dragOrigin = { client: { x: event.clientX, y: event.clientY }, pan: { ...state.pan } }; canvas.style.cursor = 'grabbing'; return; }
+    if (nodeModeId) {
+      const shape = state.shapes.find(s=>s.id===nodeModeId && isCopyable(s));
+      const hit = nodePoints(shape).map(n=>({...n,distance:dist(n.point,raw)})).sort((a,b)=>a.distance-b.distance)[0];
+      if (hit?.distance<=15/state.zoom && !nodeIsLinked(shape,hit.key)) {
+        nodeDrag={id:shape.id, original:shape, key:hit.key, pointer:event.pointerId, start:raw, preview:shape};
+      }
+      return;
+    }
+    if (state.tool === 'region') {
+      if (event.pointerType === 'touch') touchPlacementCandidate={mode:'region',pointerId:event.pointerId,startX:event.clientX,startY:event.clientY};
+      else selectRegion(raw);
+      return;
+    }
+    if (state.tool==='section') {
+      if (event.pointerType === 'touch') {
+        touchPlacementCandidate = { mode: 'section', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
+        if (sectionPlacement?.mode === 'move') { aimSectionPlacement(raw); draw(); }
+      }
+      else sectionTap(raw);
+      return;
+    }
     if (partSelection?.picking) {
       if (event.pointerType === 'touch') touchPlacementCandidate = { mode: 'parts', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
       else pickAt(raw);
@@ -2527,20 +2877,28 @@
     if (state.tool === 'eraser' || state.tool === 'segment-eraser') {
       const target = eraseTarget(raw);
       if (event.pointerType === 'mouse') {
-        if (!editContacts.size) commitErase(target);
+        if (!editContacts.size) {
+          if (state.tool === 'eraser') cancelErasePreview();
+          commitErase(target);
+        }
       } else if (editContacts.size === 1 && !pinchGesture && target) {
         pendingErase = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
           target, shape: state.shapes[target.index] };
         state.eraseHover = state.tool === 'eraser' ? target.index : -1;
         state.segmentEraseHover = state.tool === 'segment-eraser' ? target : null;
-        $('#coordinatePill').textContent = state.segmentEraseHover ? 'Lift to trim the highlighted segment'
-          : 'Lift to erase ' + shapeDescription(pendingErase.shape);
         draw();
+      } else if (state.tool === 'eraser' && !target) {
+        cancelErasePreview();
       }
       return;
     }
     if (state.tool === 'select') {
-      state.selected = hitTest(raw);
+      const candidates = [];
+      state.selected = hitTest(raw,candidates);
+      overlaps = candidates.sort((a,b)=>a.distance-b.distance || b.index-a.index)
+        .map(item=>state.shapes[item.index].id);
+      overlapPoint = raw;
+      linkHighlight = [];
       tappedEdge = pickShapeEdge(state.shapes[state.selected], raw);
       if (state.selected >= 0) {
         state.copyPanelOpen = true;
@@ -2575,10 +2933,7 @@
     commitDraftPoint();
   }
   function commitDraftPoint() {
-    if (state.tool === 'circle' && state.draft.measured) {
-      if ($('#dimensionValue').reportValidity()) applyExactDimension();
-      return;
-    }
+    if (state.tool === 'circle' && state.draft.measured) return;
     const a = state.draft.a, b = { x: state.hover.x, y: state.hover.y };
     if (dist(a, b) < (state.tool === 'line' ? .00001 : 1)) return;
     if (state.tool === 'line') commit({ type: 'line', a, b, color: state.stroke, width: state.strokeWidth });
@@ -2589,14 +2944,22 @@
     if (state.tool === 'measure') commit({ type: 'measure', a, b, color: state.stroke, width: 1 });
   }
   function pointerMove(event) {
+    lastCanvasPoint=screenToWorld(event.clientX,event.clientY);
     if (event.pointerType === 'touch' && touchPointers.has(event.pointerId)) {
       touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const start = touchUndoGesture?.points.get(event.pointerId);
+      if (start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>7) touchUndoGesture.moved=true;
+      if (navigationFinger?.id === event.pointerId) {
+        state.pan = { x:navigationFinger.pan.x+event.clientX-navigationFinger.x,
+          y:navigationFinger.pan.y+event.clientY-navigationFinger.y };
+        draw(); return;
+      }
       if (pinchGesture && touchPointers.size < 2) return;
       if (pinchGesture) {
         const points = [...touchPointers.values()].slice(0, 2), midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         const distance = Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
         const factor = Math.pow(distance / pinchGesture.distance, 1.45);
-        updateZoomAt(factor, pinchGesture.midpoint, midpoint);
+        if (!touchUndoGesture || touchUndoGesture.moved) updateZoomAt(factor, pinchGesture.midpoint, midpoint);
         pinchGesture = { distance, midpoint };
         if (!pinchFrame) pinchFrame = requestAnimationFrame(() => { pinchFrame = 0; draw(); });
         return;
@@ -2604,7 +2967,11 @@
       if (touchPlacementCandidate?.pointerId === event.pointerId) {
         if (Math.hypot(event.clientX - touchPlacementCandidate.startX, event.clientY - touchPlacementCandidate.startY) > 12) touchPlacementCandidate.moved = true;
         const candidate = touchPlacementCandidate;
-        if (candidate.mode === 'reveal' || candidate.mode === 'parts') return;
+        if (candidate.mode==='section') {
+          if (sectionPlacement) { aimSectionPlacement(lastCanvasPoint); draw(); }
+          return;
+        }
+        if (['reveal','parts','region'].includes(candidate.mode)) return;
         updateTouchLens(event.clientX, event.clientY);
         const raw = touchLens.raw;
         if (candidate.mode === 'draw' || candidate.mode === 'lesson') state.hover = drawingPoint(raw);
@@ -2617,6 +2984,15 @@
         }
         draw(); return;
       }
+    }
+    if (nodeDrag?.pointer===event.pointerId) {
+      const raw=screenToWorld(event.clientX,event.clientY);
+      if (dist(raw,nodeDrag.start)>2/state.zoom) {
+        const index=state.shapes.indexOf(nodeDrag.original);
+        nodeDrag.preview=replaceNode(nodeDrag.original,nodeDrag.key,snapPoint(raw,index));
+        draw();
+      }
+      return;
     }
     if (editContacts.size && (state.tool === 'eraser' || state.tool === 'segment-eraser') && !state.dragging && !state.rulerDrag && !shapeRotation) {
       if (pendingErase?.pointerId === event.pointerId && eraseDrifted(event)) cancelErasePreview();
@@ -2635,6 +3011,10 @@
       state.shapes[index] = rotatedShape(shape, delta, center); draw(); return;
     }
     if (state.dragging) { state.pan.x = state.dragOrigin.pan.x + event.clientX - state.dragOrigin.client.x; state.pan.y = state.dragOrigin.pan.y + event.clientY - state.dragOrigin.client.y; draw(); return; }
+    if (state.tool==='section') {
+      if (sectionPlacement) { aimSectionPlacement(lastCanvasPoint); draw(); }
+      return;
+    }
     if (state.rulerDrag) {
       const raw = screenToWorld(event.clientX, event.clientY);
       if (state.rulerDrag.mode === 'move') {
@@ -2654,12 +3034,10 @@
     }
     if (state.repeatMode) {
       const raw = screenToWorld(event.clientX, event.clientY); state.hover = raw; updateRepeatGhost(raw);
-      $('#coordinatePill').innerHTML = `X ${clean(raw.x).toFixed(1)} &nbsp; Y ${clean(raw.y).toFixed(1)}${state.phaseConflict ? ' &nbsp; · phase conflict' : state.snapTargets.length ? ` &nbsp; · ${snapLabel(state.snapTargets[0])}` : ''}`;
       draw(); return;
     }
     if (state.tool === 'paste') {
       const raw = screenToWorld(event.clientX, event.clientY); state.hover = raw; updatePasteGhost(raw);
-      $('#coordinatePill').innerHTML = `X ${clean(raw.x).toFixed(1)} &nbsp; Y ${clean(raw.y).toFixed(1)}${state.snapTargets.length ? ` &nbsp; · ${snapLabel(state.snapTargets[0])}` : ''}`;
       draw(); return;
     }
     if (state.multiDrag) {
@@ -2671,7 +3049,6 @@
     if (state.tool === 'copy-pick') {
       const raw = screenToWorld(event.clientX, event.clientY); state.copyPickHover = hitTest(raw); state.hover = raw;
       canvas.style.cursor = 'crosshair';
-      $('#coordinatePill').innerHTML = state.copyPickHover >= 0 ? `Choose ${shapeDescription(state.shapes[state.copyPickHover])}` : 'Tap a shape to repeat';
       draw(); return;
     }
     if (state.shapeDrag) {
@@ -2690,11 +3067,11 @@
       const grip = selectedRotationGrip();
       canvas.style.cursor = hitRuler(raw) || (grip && dist(raw, grip) <= 20 / state.zoom) ? 'grab' : 'default';
     }
-    if (state.tool === 'eraser') { state.eraseHover = hitTest(raw); draw(); }
+    if (state.tool === 'eraser') {
+      state.eraseHover = highlightedEraseShape ? state.shapes.indexOf(highlightedEraseShape) : hitTest(raw);
+      draw();
+    }
     if (state.tool === 'segment-eraser') { state.segmentEraseHover = nearestSegment(raw); draw(); }
-    if (state.tool === 'eraser') $('#coordinatePill').textContent = state.eraseHover >= 0 ? `Crosshair · erase ${shapeDescription(state.shapes[state.eraseHover])}` : 'Crosshair · choose a shape';
-    else if (state.tool === 'segment-eraser') $('#coordinatePill').textContent = state.segmentEraseHover ? 'Crosshair · erase highlighted segment' : 'Crosshair · choose a segment';
-    else $('#coordinatePill').innerHTML = `X ${clean(state.hover.x).toFixed(1)} &nbsp; Y ${clean(state.hover.y).toFixed(1)}${state.hover.snapped ? ` &nbsp; · ${snapLabel(state.hover)}` : ''}`;
     draw();
   }
   function aimGroupDrag(raw) {
@@ -2706,9 +3083,17 @@
     group.indices.forEach((index, offset) => { state.shapes[index] = result.shapes[offset]; });
     state.snapTargets = result.matches;
     group.moved = true;
-    $('#coordinatePill').textContent = `X ${clean(raw.x).toFixed(1)}  Y ${clean(raw.y).toFixed(1)}${state.snapTargets.length ? ' · ' + snapLabel(state.snapTargets[0]) : ''}`;
   }
   function pointerUp(event) {
+    if (nodeDrag?.pointer===event.pointerId) {
+      touchPointers.delete(event.pointerId);
+      const {original,preview}=nodeDrag, index=state.shapes.indexOf(original);
+      nodeDrag=null;
+      if (event.type==='pointerup' && index>=0 && preview!==original && isCopyable(original)) {
+        snapshot(); state.shapes[index]=preview; updateLinkedGeometry(); scheduleSave();
+      }
+      draw(); return;
+    }
     if (pendingErase?.pointerId === event.pointerId) {
       touchPointers.delete(event.pointerId);
       finishErase(event);
@@ -2718,8 +3103,15 @@
       const finalAim = touchLens;
       touchLens = null;
       touchPointers.delete(event.pointerId);
+      if (navigationFinger?.id === event.pointerId) { navigationFinger=null; scheduleSave(); return; }
       if (pinchGesture) {
-        if (!touchPointers.size) { pinchGesture = null; if (!pinchFrame) draw(); }
+        if (event.type === 'pointercancel') touchUndoGesture=null;
+        if (!touchPointers.size) {
+          const tap = touchUndoGesture && !touchUndoGesture.moved && performance.now()-touchUndoGesture.start<320;
+          touchUndoGesture=null; pinchGesture=null;
+          if (tap) undo();
+          else if (!pinchFrame) draw();
+        }
         touchPlacementCandidate = null;
         touchDraftStarted = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : state.tool === 'select' ? 'default' : 'crosshair';
         return;
@@ -2728,18 +3120,15 @@
         const candidate = touchPlacementCandidate; touchPlacementCandidate = null;
         if (candidate.mode === 'circle') {
           if (candidate.draft === state.draft) {
-            const travelled = Math.hypot(event.clientX - candidate.startX, event.clientY - candidate.startY);
             if (event.type === 'pointercancel') {
               if (candidate.starting) { state.draft = null; hideDimensionPopover(); }
-            } else if (!candidate.starting || travelled > 12) {
+            } else if (!candidate.starting && !state.draft.measured) {
+              // The first contact sets the center even if the finger slides.
+              // Once the numeric draft is active, Place exact commits it.
               const raw = screenToWorld(event.clientX, event.clientY);
               state.hover = circleTouchPoint(raw);
-              if (state.draft.measured) {
-                if ($('#dimensionValue').reportValidity()) applyExactDimension();
-              } else {
-                const radius = dist(state.draft.a, state.hover);
-                if (radius * state.zoom >= 6) { ensureWritableLayer(); commitCircle(radius); }
-              }
+              const radius = dist(state.draft.a, state.hover);
+              if (radius * state.zoom >= 6) { ensureWritableLayer(); commitCircle(radius); }
             }
           }
         } else if (event.type !== 'pointercancel') {
@@ -2761,6 +3150,10 @@
             placeLessonPoint(raw);
           } else if (candidate.mode === 'paste') placeClipboard(raw);
           else if (candidate.mode === 'repeat') { updateRepeatGhost(raw); placeRepeatCopy(); }
+          else if (candidate.mode === 'region' && !candidate.moved &&
+              Math.hypot(event.clientX-candidate.startX,event.clientY-candidate.startY)<=12) selectRegion(raw);
+          else if (candidate.mode==='section' && state.tool==='section' &&
+              (sectionPlacement || (!candidate.moved && Math.hypot(event.clientX-candidate.startX,event.clientY-candidate.startY)<=12))) sectionTap(raw);
           else if (candidate.mode === 'parts' && partSelection?.picking && !candidate.moved &&
               Math.hypot(event.clientX - candidate.startX, event.clientY - candidate.startY) <= 12) pickAt(raw);
           else if (!candidate.moved && candidate.mode === 'reveal') createRevealFill(event.clientX, event.clientY);
@@ -3371,14 +3764,83 @@
 
   const linkKinds = {
     radius: { property: 'r', label: 'Match circle radius' },
+    concentric: { property: 'c', label: 'Concentric centers' },
+    tangent: { property: 'c', label: 'Externally tangent circles' },
+    symmetric: { property: 'c', label: 'Reflect center across canvas Y axis' },
+    joinStart: { property: 'a', label: 'Start coincident with source end', source: 'line' },
+    joinEnd: { property: 'b', label: 'End coincident with source start', source: 'line' },
+    array: { property: 'shape', label: 'Linked array copy' },
     edge: { property: 'c', label: 'Center on circle edge' },
     center: { property: 'c', label: 'Center at intersection' },
     start: { property: 'a', label: 'Start at intersection' },
-    end: { property: 'b', label: 'End at intersection' }
+    end: { property: 'b', label: 'End at intersection' },
+    vesicaArc: { property: 'shape', label: 'Vesica arc' },
+    vesicaChord: { property: 'shape', label: 'Common chord' },
+    vesicaAxis: { property: 'shape', label: 'Line between centers' }
   };
   const usesIntersection = kind => ['center', 'start', 'end'].includes(kind);
-  const linkSources = link => usesIntersection(link.kind) ? [link.source, link.second] : [link.source];
+  const vesicaLink = kind => ['vesicaArc', 'vesicaChord', 'vesicaAxis'].includes(kind);
+  const usesTwoCircles = kind => usesIntersection(kind) || vesicaLink(kind);
+  const linkSources = link => usesTwoCircles(link.kind) ? [link.source, link.second] : [link.source];
+  const lineLinks = ['start', 'end', 'joinStart', 'joinEnd'];
+  function validLinkTypes(kind, target, source) {
+    if (!target || !source || target === source) return false;
+    if (kind === 'array') return true;
+    if (vesicaLink(kind)) return source.type === 'circle' &&
+      (kind === 'vesicaArc' ? target.type === 'path' && Boolean(target.arcDirection) : target.type === 'line');
+    return source.type === (linkKinds[kind].source || 'circle') &&
+      target.type === (lineLinks.includes(kind) ? 'line' : 'circle');
+  }
+  const arrayMemo = new WeakMap();
+  function arrayCopy(source, link) {
+    const { mode, x, y, step } = link;
+    if (mode === 'radial') return rotatedShape(source, step, { x, y });
+    if (mode === 'linear') return translatedShape(source, x, y);
+    const center = { x, y: 0 };
+    return rotatedShape(invertedShape(source, center), Math.PI, center);
+  }
   let linkDialogShapeId = null;
+  const staleLinkedGeometry = new Map();
+  const vesicaMemo = new WeakMap();
+
+  function vesicaGeometry(first, second) {
+    let cached = vesicaMemo.get(first);
+    if (cached?.second === second) return cached.geometry;
+    const intervals = SectionGeometry.lens(first, second);
+    let geometry = null;
+    if (intervals) {
+      const arcs = [first, second].map((circle, index) => {
+        const arc = SectionGeometry.arc(circle);
+        return { c: circle.c, r: circle.r, arcDirection: 1,
+          points: intervals[index].map(t => SectionGeometry.at(arc, t)) };
+      });
+      const [a, b] = arcs[0].points;
+      // Use the very same crossing coordinates on both arcs and the chord.
+      arcs[1].points = [b, a];
+      geometry = { arcs, chord: { a, b } };
+    }
+    vesicaMemo.set(first, { second, geometry });
+    return geometry;
+  }
+
+  function addLinkedVesica([first, second], guides) {
+    const geometry = vesicaGeometry(first, second);
+    if (!geometry) return [];
+    const { color, width } = first;
+    const artwork = addLayer('Vesica lens', { redraw: false });
+    const shapes = [];
+    function add(kind, name, layerId, data, branch) {
+      const type = kind === 'vesicaArc' ? 'path' : 'line';
+      const shape = ensureShapeId({ type, name, layerId, color, width, ...data });
+      shapes.push(shape);
+      state.links.push({ kind, target: shape.id, source: first.id, second: second.id, branch });
+    }
+    add('vesicaAxis', 'Center line', guides.id, { a: first.c, b: second.c });
+    add('vesicaChord', 'Common chord', guides.id, geometry.chord);
+    geometry.arcs.forEach((arc, index) => add('vesicaArc', 'Vesica arc', artwork.id, arc, index));
+    state.shapes.push(...shapes);
+    return shapes;
+  }
 
   function geometryLinkOrder(links) {
     const byTarget = new Map();
@@ -3386,6 +3848,7 @@
       if (!byTarget.has(link.target)) byTarget.set(link.target, []);
       byTarget.get(link.target).push(link);
     }
+    for (const group of byTarget.values()) group.sort((a,b)=>(b.kind==='radius')-(a.kind==='radius'));
     const pending = new Set(), visited = new Set(), ordered = [];
     function visit(target) {
       if (pending.has(target)) return false;
@@ -3401,22 +3864,60 @@
     return Array.from(byTarget.keys()).every(visit) ? ordered : null;
   }
   function updateLinkedGeometry() {
+    staleLinkedGeometry.clear();
     if (!state.links.length) return;
     const positions = new Map(state.shapes.map((shape, index) => [shape.id, index]));
     const ordered = geometryLinkOrder(state.links);
     if (!ordered) return;
     for (const link of ordered) {
       const index = positions.get(link.target), target = state.shapes[index], source = state.shapes[positions.get(link.source)];
-      if (!target || source?.type !== 'circle') continue;
+      const second = state.shapes[positions.get(link.second)];
       const property = linkKinds[link.kind].property;
+      const markStale = () => {
+        if (!target) return;
+        const points = vesicaLink(link.kind) ? target.points || [target.a, target.b] : [target[property]];
+        staleLinkedGeometry.set(target.id, [...(staleLinkedGeometry.get(target.id) || []), ...points.filter(point => point?.x !== undefined)]);
+      };
+      if (!validLinkTypes(link.kind, target, source) ||
+          (usesTwoCircles(link.kind) && second?.type !== 'circle') ||
+          linkSources(link).some(id => staleLinkedGeometry.has(id))) {
+        markStale();
+        continue;
+      }
+      if (vesicaLink(link.kind)) {
+        const geometry = link.kind === 'vesicaAxis' ? null : vesicaGeometry(source, second);
+        const next = link.kind === 'vesicaAxis' ? { a: source.c, b: second.c }
+          : link.kind === 'vesicaChord' ? geometry?.chord : geometry?.arcs[link.branch];
+        if (!next) markStale();
+        else if (next.points
+          ? target.r !== next.r || target.arcDirection !== next.arcDirection || dist(target.c, next.c) > 1e-8 ||
+            dist(target.points[0], next.points[0]) > 1e-8 || dist(target.points.at(-1), next.points[1]) > 1e-8
+          : dist(target.a, next.a) > 1e-8 || dist(target.b, next.b) > 1e-8) {
+          state.shapes[index] = { ...target, ...next };
+        }
+        continue;
+      }
+      if (link.kind === 'array') {
+        const prior = arrayMemo.get(link);
+        if (prior?.source !== source || prior?.target !== target) {
+          const copy = { ...arrayCopy(source, link), id: target.id, layerId: target.layerId };
+          state.shapes[index] = copy;
+          arrayMemo.set(link, { source, target: copy });
+        }
+        continue;
+      }
       let value;
       if (link.kind === 'radius') value = source.r;
       else if (link.kind === 'edge') value = polar(source.r, link.angle, source.c);
+      else if (link.kind === 'tangent') value = polar(source.r + target.r, link.angle, source.c);
+      else if (link.kind === 'concentric') value = source.c;
+      else if (link.kind === 'symmetric') value = { x: -source.c.x, y: source.c.y };
+      else if (link.kind === 'joinStart') value = source.b;
+      else if (link.kind === 'joinEnd') value = source.a;
       else {
-        const second = state.shapes[positions.get(link.second)];
-        if (second?.type !== 'circle') continue;
         const intersections = circleIntersections(source, second);
-        value = intersections[link.branch] || intersections[0];
+        value = intersections[link.branch];
+        if (!value) markStale();
       }
       if (property === 'r' && target.r !== value) state.shapes[index] = { ...target, r: value };
       else if (property !== 'r' && target[property] && value && dist(target[property], value) > 1e-8) {
@@ -3428,10 +3929,19 @@
     if (!Array.isArray(data)) return [];
     const byId = new Map(state.shapes.map(shape => [shape.id, shape]));
     const links = data.slice(0, 1000).filter(link => {
-      if (!link || !Object.hasOwn(linkKinds, link.kind) || byId.get(link.source)?.type !== 'circle') return false;
-      const type = byId.get(link.target)?.type;
-      if (link.target === link.source || (['start', 'end'].includes(link.kind) ? type !== 'line' : type !== 'circle')) return false;
-      return link.kind === 'edge' ? Number.isFinite(link.angle) : !usesIntersection(link.kind) ||
+      if (!link || !Object.hasOwn(linkKinds, link.kind)) return false;
+      const target = byId.get(link.target), source = byId.get(link.source), second = byId.get(link.second);
+      if (vesicaLink(link.kind)) {
+        return typeof link.source === 'string' && typeof link.second === 'string' &&
+          link.source !== link.second && link.source !== link.target && link.second !== link.target &&
+          validLinkTypes(link.kind, target, source || { type: 'circle' }) && (!second || second.type === 'circle') &&
+          (link.kind !== 'vesicaArc' || [0, 1].includes(link.branch));
+      }
+      if (!validLinkTypes(link.kind, target, source)) return false;
+      if (link.kind === 'array') return ['radial','linear','mirror'].includes(link.mode) &&
+        [link.x,link.y,link.step].every(Number.isFinite) &&
+        (link.group === undefined || (typeof link.group === 'string' && Number.isInteger(link.order) && link.order >= 1 && link.order <= 35));
+      return ['edge','tangent'].includes(link.kind) ? Number.isFinite(link.angle) : !usesIntersection(link.kind) ||
         ((link.branch === 0 || link.branch === 1) && link.second !== link.target && link.second !== link.source && byId.get(link.second)?.type === 'circle');
     });
     return geometryLinkOrder(links) ? links : [];
@@ -3453,7 +3963,7 @@
     if (index >= 0) state.shapes[index] = { ...state.shapes[index], r: shape.r };
   }
   function linkStarterCircles(pattern, placed) {
-    if (!['seed', 'vesica'].includes(pattern) || placed.some(shape => shape.type !== 'circle')) return;
+    if (pattern !== 'seed' || placed.some(shape => shape.type !== 'circle')) return;
     const [center, ...surrounding] = placed;
     if (!center) return;
     surrounding.forEach(circle => {
@@ -3461,12 +3971,97 @@
       state.links.push({ target: circle.id, kind: 'edge', source: center.id, angle: Math.atan2(circle.c.y - center.c.y, circle.c.x - center.c.x) });
     });
   }
+  function linkUnavailable(link) {
+    return staleLinkedGeometry.has(link.target);
+  }
+  function drawStaleIntersections() {
+    if (state.exporting || !staleLinkedGeometry.size) return;
+    const points = state.shapes.filter(shapeIsVisible).flatMap(shape => staleLinkedGeometry.get(shape.id) || []);
+    for (const point of uniquePoints(points, .01)) {
+      ctx.save();
+      ctx.strokeStyle = '#ffb17f'; ctx.lineWidth = 2 / state.zoom;
+      ctx.beginPath(); ctx.arc(point.x, point.y, 5 / state.zoom, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      drawCanvasTag(point, 'Stale · last position', '#ffb17f', false);
+    }
+  }
+  function drawLinkHighlights() {
+    if (state.exporting) return;
+    for (const shape of state.shapes) {
+      if (linkHighlight.includes(shape.id) && shapeIsVisible(shape)) {
+        renderShape({...shape,color:'#ffe397'},true);
+        drawCanvasTag(shapeAnchor(shape),'Link source','#ffe397',false);
+      }
+    }
+  }
+  function visibleOverlapIndices() {
+    return overlaps.map(id=>state.shapes.findIndex(shape=>shape.id===id && isCopyable(shape))).filter(i=>i>=0);
+  }
+  function syncGeometryInspection(shape) {
+    const indices = shape ? visibleOverlapIndices() : [];
+    const links = shape ? state.links.filter(link=>link.target===shape.id) : [];
+    const show = !nodeModeId && !shapeEdit && state.tool==='select' && state.copyPanelOpen && isCopyable(shape) &&
+      !state.multiSelected.length && (indices.length>1 || links.length>0);
+    $('#geometryInspectBar').hidden=!show;
+    if (!show) return;
+    const status = links.some(linkUnavailable) ? 'Stale link · last position' : links.length ? 'Linked' : 'Free';
+    const detail = indices.length>1 ? `Stroke ${indices.indexOf(state.selected)+1} of ${indices.length}` :
+      links.map(link=>linkKinds[link.kind].label).join(' · ');
+    if ($('#geometryInspectTitle').textContent !== status) $('#geometryInspectTitle').textContent=status;
+    if ($('#geometryInspectDetail').textContent !== detail) $('#geometryInspectDetail').textContent=detail;
+    $('#nextOverlap').hidden=indices.length<2;
+    $('#inspectLinks').hidden=!links.length;
+    $('#inspectSize').hidden=!(exactShapeDimensions(shape));
+  }
+  $('#nextOverlap').onclick = () => {
+    const indices=visibleOverlapIndices();
+    if (indices.length<2) return;
+    state.selected=indices[(indices.indexOf(state.selected)+1)%indices.length];
+    const selected=state.shapes[state.selected];
+    linkHighlight=[];
+    tappedEdge=overlapPoint ? pickShapeEdge(selected,overlapPoint) : null;
+    rememberCopySource(selected);
+    draw();
+  };
+  $('#inspectLinks').onclick = () => $('#linkGeometryBtn').click();
+  $('#inspectSize').onclick = () => $('#editShapeBtn').click();
+  for (const button of $$('.isolate-launch')) button.onclick = () => {
+    const indices=state.multiSelected.length ? state.multiSelected : [state.selected];
+    const ids=indices.map(i=>state.shapes[i]).filter(isCopyable).map(s=>s.id);
+    if (!ids.length) return;
+    isolatedIds=new Set(ids); $('#selectionMore').open=false; draw();
+  };
+  $('#clearIsolation').onclick = () => { isolatedIds=null; draw(); };
+  const touchPreferencesKey='forma-sacra-touch-preferences';
+  try {
+    const settings=JSON.parse(localStorage.getItem(touchPreferencesKey) || '{}');
+    pencilMode=settings.pencilMode===true; touchUndo=settings.touchUndo===true; showCoordinates=settings.showCoordinates===true;
+  } catch {}
+  $('#pencilMode').checked=pencilMode;
+  $('#touchUndo').checked=touchUndo;
+  $('#showCoordinates').checked=showCoordinates;
+  $('#pencilMode').onchange=$('#touchUndo').onchange=$('#showCoordinates').onchange=() => {
+    pencilMode=$('#pencilMode').checked; touchUndo=$('#touchUndo').checked;
+    showCoordinates=$('#showCoordinates').checked;
+    try { localStorage.setItem(touchPreferencesKey,JSON.stringify({pencilMode,touchUndo,showCoordinates})); } catch {}
+    draw();
+  };
+  $('#bypassSnap').onchange = event => {
+    bypassSnap=event.target.checked;
+    state.snapTargets=[]; recentSnapChoice=snapChoice=null;
+    if (state.repeatMode && repeatAim) updateRepeatGhost(repeatAim);
+    if (state.tool==='paste' && state.pasteLastRaw) updatePasteGhost(state.pasteLastRaw);
+    if (sectionPlacement?.raw) aimSectionPlacement(sectionPlacement.raw);
+    draw();
+  };
   function geometrySourceOptions() {
     const source = $('#geometryLinkSource'), second = $('#geometryLinkSecond');
+    const type = linkKinds[$('#geometryLinkKind').value]?.source || 'circle';
     const labels = state.shapes.flatMap((shape, index) => {
-      if (shape.type !== 'circle' || !shapeIsVisible(shape) || shape.id === linkDialogShapeId) return [];
-      const position = `X ${liveValue(shape.c.x, state.gridUnit)}, Y ${liveValue(shape.c.y, state.gridUnit)} ${state.gridUnit}`;
-      return [`<option value="${escapeHTML(shape.id)}">${escapeHTML(`Circle ${index + 1} · ${shapeDescription(shape).split(' · ')[1] || ''} · ${position}`)}</option>`];
+      if (shape.type !== type || !shapeIsVisible(shape) || shape.id === linkDialogShapeId) return [];
+      const anchor = shapeAnchor(shape);
+      const position = `X ${liveValue(anchor.x, state.gridUnit)}, Y ${liveValue(anchor.y, state.gridUnit)} ${state.gridUnit}`;
+      return [`<option value="${escapeHTML(shape.id)}">${escapeHTML(`${type === 'line' ? 'Line' : 'Circle'} ${index + 1} · ${shapeDescription(shape).split(' · ')[1] || ''} · ${position}`)}</option>`];
     }).join('');
     source.innerHTML = labels;
     second.innerHTML = labels;
@@ -3478,45 +4073,57 @@
     $('#geometryLinkSecondField').hidden = !intersections;
     for (const option of second.options) option.disabled = option.value === $('#geometryLinkSource').value;
     if (second.selectedOptions[0]?.disabled) second.selectedIndex = Array.from(second.options).findIndex(option => !option.disabled);
-    $('#applyGeometryLink').disabled = !$('#geometryLinkSource').value || (intersections && !second.value);
+    $('#applyGeometryLink').disabled = !kind || !$('#geometryLinkSource').value || (intersections && !second.value);
   }
   function updateGeometryLinkList() {
     $('#geometryLinksList').replaceChildren(...state.links.filter(link => link.target === linkDialogShapeId).map(link => {
       const row = document.createElement('div'), label = document.createElement('span'), button = document.createElement('button');
+      const show = document.createElement('button');
       row.className = 'geometry-link-row';
       const first = state.shapes.find(shape => shape.id === link.source);
-      const second = state.shapes.find(shape => shape.id === link.second);
-      const paused = !first || (usesIntersection(link.kind) && (!second || !circleIntersections(first, second).length));
-      label.textContent = linkKinds[link.kind].label + (paused ? ' · source unavailable' : '');
+      label.textContent = linkKinds[link.kind].label + (linkUnavailable(link) ? ' · stale' : '');
       button.type = 'button'; button.textContent = 'Unlink'; button.setAttribute('aria-label', `Unlink: ${linkKinds[link.kind].label}`);
       button.onclick = () => { snapshot(); state.links = state.links.filter(item => item !== link); updateGeometryLinkList(); scheduleSave(); draw(); };
-      row.append(label, button);
+      show.type='button'; show.textContent='Show source'; show.disabled=!first;
+      show.onclick=()=>{
+        linkHighlight=linkSources(link);
+        isolatedIds=null;
+        $('#geometryDialog').close();
+        const sources=state.shapes.filter(s=>linkHighlight.includes(s.id) && shapeIsVisible(s));
+        if (sources.length) centerFinding(boundsCenter(shapeGroupBounds(sources)));
+        else { canvasNotice='The source layer is hidden.'; draw(); }
+      };
+      row.append(label, show, button);
       return row;
     }));
   }
   $('#linkGeometryBtn').onclick = () => {
     const shape = state.shapes[state.selected];
-    if (!shape || !['circle', 'line'].includes(shape.type)) return;
+    if (!shape || !isCopyable(shape)) return;
     linkDialogShapeId = shape.id;
     $('#selectionMore').open = false;
     $('#geometryLinkShape').textContent = shapeDescription(shape);
-    $('#geometryLinkKind').innerHTML = Object.entries(linkKinds).filter(([kind]) => shape.type === 'circle' ? !['start', 'end'].includes(kind) : ['start', 'end'].includes(kind))
+    $('#geometryLinkKind').innerHTML = Object.entries(linkKinds).filter(([kind]) => kind !== 'array' && !vesicaLink(kind) &&
+      (shape.type === 'circle' ? !lineLinks.includes(kind) : shape.type === 'line' && lineLinks.includes(kind)))
       .map(([kind, details]) => `<option value="${kind}">${details.label}</option>`).join('');
     $('#geometryLinkStatus').textContent = 'Linked points follow their sources. Unlink a relationship to move it freely.';
     geometrySourceOptions(); updateGeometryLinkList();
     $('#geometryDialog').showModal();
   };
   $('#geometryDialog').addEventListener('close', () => $('#selectionMore summary').focus({ preventScroll: true }));
-  $('#geometryLinkKind').onchange = syncGeometryLinkForm;
+  $('#geometryLinkKind').onchange = geometrySourceOptions;
   $('#geometryLinkSource').onchange = syncGeometryLinkForm;
   $('#geometryLinkForm').onsubmit = event => {
     event.preventDefault();
     const kind = $('#geometryLinkKind').value;
     const link = { kind, target: linkDialogShapeId, source: $('#geometryLinkSource').value };
     const target = state.shapes.find(shape => shape.id === link.target), source = state.shapes.find(shape => shape.id === link.source);
-    if (!target || !source) return;
+    if (!kind || !validLinkTypes(kind,target,source) || state.links.some(l => l.target === target.id && l.kind === 'array')) {
+      $('#geometryLinkStatus').textContent = 'Unlink the array copy before adding a relationship.';
+      return;
+    }
     const property = linkKinds[kind].property;
-    if (kind === 'edge') link.angle = Math.atan2(target.c.y - source.c.y, target.c.x - source.c.x);
+    if (kind === 'edge' || kind === 'tangent') link.angle = Math.atan2(target.c.y - source.c.y, target.c.x - source.c.x);
     if (usesIntersection(kind)) {
       link.second = $('#geometryLinkSecond').value;
       const second = state.shapes.find(shape => shape.id === link.second);
@@ -3531,6 +4138,365 @@
     updateGeometryLinkList();
   };
 
+  function selectRegion(raw) {
+    const candidates = state.shapes.filter(s => shapeIsVisible(s) && !['image','fill','measure'].includes(s.type));
+    const edges = candidates.flatMap(sectionEdges);
+    regionPreview = edges.length <= 250 ? SectionGeometry.boundedFace(edges,raw).map(({edge,a,b}) =>
+      SectionGeometry.piece(edge,a,b,{color:state.stroke,width:state.strokeWidth})) : [];
+    $('#regionHint').textContent = edges.length > 250 ? 'Hide unrelated layers to work with up to 250 visible edges.' :
+      regionPreview.length ? 'The highlighted outline is ready to keep.' : 'Tap inside a bounded region.';
+    draw();
+  }
+  $('#keepRegion').onclick = () => {
+    if (!regionPreview.length || state.shapes.length + regionPreview.length > 20000) return;
+    snapshot(); const layer = addLayer('Region outline',{redraw:false});
+    for (const shape of regionPreview) state.shapes.push(ensureShapeId({...shape,layerId:layer.id}));
+    setTool('select',{redraw:false}); scheduleSave(); renderLayers(); draw();
+  };
+  $('#closeRegion').onclick = () => setTool('select');
+
+  let offsetSourceId;
+  $('#offsetGeometry').onclick = () => {
+    const shape=state.shapes[state.selected];
+    if (!isCopyable(shape)) return;
+    offsetSourceId=shape.id;
+    $('#offsetLabel').textContent=`Distance (${state.units})`;
+    $('#offsetHint').textContent=shape.type==='line'
+      ? 'A positive distance offsets toward the right of the line’s start-to-end direction.'
+      : 'Use a positive distance outward or a negative distance inward.';
+    $('#selectionMore').open=false;
+    $('#offsetDialog').showModal();
+  };
+  $('#offsetForm').onsubmit = event => {
+    event.preventDefault();
+    const shape=state.shapes.find(s=>s.id===offsetSourceId);
+    const distance=$('#offsetDistance').valueAsNumber/unitFactors[state.units];
+    if (!isCopyable(shape)) return;
+    if (!Number.isFinite(distance) || !distance) { $('#offsetHint').textContent='Enter a nonzero distance.'; return; }
+    let offset;
+    const arc=SectionGeometry.arc(shape);
+    if (shape.type==='line') {
+      const dx=shape.b.x-shape.a.x,dy=shape.b.y-shape.a.y,length=Math.hypot(dx,dy);
+      if (length) offset=translatedShape(shape,-dy/length*distance,dx/length*distance);
+    } else if (arc && arc.r+distance>0) {
+      offset=shape.type==='circle' ? {...shape,r:arc.r+distance} :
+        SectionGeometry.piece({...arc,r:arc.r+distance},0,1,shape);
+    }
+    if (!offset || state.shapes.length>=20000) { $('#offsetHint').textContent='This distance cannot produce a valid offset here.'; return; }
+    snapshot();
+    delete offset.id; ensureShapeId(offset); state.shapes.push(offset);
+    state.selected=state.shapes.length-1; state.copyPanelOpen=true;
+    $('#offsetDialog').close(); scheduleSave(); draw();
+  };
+  for (const button of $$('.join-launch')) button.onclick = () => {
+    const shapes=state.multiSelected.map(i=>state.shapes[i]).filter(isCopyable), ids=new Set(shapes.map(s=>s.id));
+    const eligible=shapes.length>=2 && shapes.length<=250 && shapes.every(s=>s.layerId===shapes[0].layerId &&
+      s.color===shapes[0].color && s.width===shapes[0].width && (s.type==='line' || s.type==='path' && !s.closed && !s.arcDirection));
+    const linked=state.links.some(l=>[l.target,...linkSources(l)].some(id=>ids.has(id)));
+    const path=eligible && !linked ? SectionGeometry.joinPaths(shapes.map(s=>s.points || [s.a,s.b])) : null;
+    if (!path) {
+      canvasNotice='Join needs connected, unlinked straight paths with matching style on one layer.'; draw();
+      return;
+    }
+    snapshot();
+    const {color,width,layerId}=shapes[0];
+    state.shapes=state.shapes.filter(s=>!ids.has(s.id));
+    const joined=ensureShapeId({type:'path', ...path, color,width,layerId});
+    state.shapes.push(joined);
+    setTool('select',{redraw:false});
+    state.selected=state.shapes.length-1; state.copyPanelOpen=true;
+    scheduleSave(); draw();
+  };
+  function arrangeSelection() {
+    const indices = state.multiSelected.length ? state.multiSelected : [state.selected];
+    return indices.map(i => state.shapes[i]).filter(shape =>
+      isCopyable(shape) && !['image','fill','measure'].includes(shape.type));
+  }
+  let arrangeIds = [], editingArray = null;
+  function currentArrangeShapes() {
+    return arrangeIds.map(id => state.shapes.find(shape => shape.id === id)).filter(isCopyable);
+  }
+  function describeArray() {
+    const mode = $('#arrangeMode').value, count = mode === 'mirror' ? 2 : $('#arrayCount').valueAsNumber;
+    const x = $('#arrayX').valueAsNumber / unitFactors[state.units];
+    const y = $('#arrayY').valueAsNumber / unitFactors[state.units];
+    const step = $('#arrayAngle').valueAsNumber * Math.PI / 180;
+    if (!Number.isInteger(count) || count < 2 || count > 36 || ![x,y,step].every(Number.isFinite)) return null;
+    return Array.from({length:count-1}, (_, index) => {
+      const i = index + 1;
+      return { mode, x: mode === 'linear' ? x*i : x, y: mode === 'linear' ? y*i : y, step:step*i };
+    });
+  }
+  function syncArrange() {
+    const mode = $('#arrangeMode').value, placing = ['radial','linear','mirror'].includes(mode);
+    for (const option of $('#arrangeMode').options) option.disabled = Boolean(editingArray) && !['radial','linear','mirror'].includes(option.value);
+    $('#arrayLinked').disabled = Boolean(editingArray);
+    $('#arrayFields').hidden = !placing;
+    $('#arrayCountField').hidden = !placing || mode === 'mirror';
+    $('#arrayAngleField').hidden = mode !== 'radial';
+    $('#arrayYField').hidden = mode === 'mirror';
+    $('#arrayXLabel').textContent = (mode === 'linear' ? 'Horizontal step' : mode === 'mirror' ? 'Axis X' : 'Pivot X') + ' (' + state.units + ')';
+    $('#arrayYLabel').textContent = (mode === 'linear' ? 'Vertical step' : 'Pivot Y') + ' (' + state.units + ')';
+    for (const field of ['#arrayX','#arrayY','#arrayCount','#arrayAngle']) {
+      $(field).disabled = !placing || $(field).closest('label').hidden;
+    }
+    const shapes = currentArrangeShapes(), transforms = placing && describeArray(), image = $('#arrangePreview');
+    image.hidden = !transforms || !shapes.length || shapes.length * transforms.length > 250;
+    if (!image.hidden) {
+      const all = [...shapes, ...transforms.flatMap(link => shapes.map(shape => arrayCopy(shape, link)))];
+      const bounds = shapeGroupBounds(all), w = bounds.right - bounds.left + 12, h = bounds.bottom - bounds.top + 12;
+      const content = all.map((shape,i) => svgShapeMarkup({...shape,color:i<shapes.length?'#f5cd82':'#94e9c6'})).join('');
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.left-6} ${bounds.top-6} ${w} ${h}">${content}</svg>`);
+    }
+    $('#arrangeStatus').textContent = placing
+      ? 'Gold shows the originals. Mint shows the copies. Linked copies follow edits to the originals.'
+      : 'Centers are aligned to the first selected shape or evenly spaced between the outermost centers.';
+  }
+  for (const button of $$('.arrange-launch')) button.onclick = () => {
+    const shapes = arrangeSelection();
+    if (!shapes.length) return;
+    editingArray = null;
+    arrangeIds = shapes.map(s => s.id);
+    const center = boundsCenter(shapeGroupBounds(shapes));
+    $('#arrangeMode').value = 'radial';
+    $('#arrayX').value = fromWorldUnits(center.x, state.units);
+    $('#arrayY').value = fromWorldUnits(center.y, state.units);
+    $('#selectionMore').open = false;
+    syncArrange(); $('#arrangeDialog').showModal();
+  };
+  $('#editLinkedArray').onclick = () => {
+    const selected = state.shapes[state.selected];
+    const first = state.links.find(l => l.kind === 'array' && l.group && (l.target === selected?.id || l.source === selected?.id));
+    if (!first) return;
+    const linked = state.links.filter(l=>l.kind==='array' && l.group===first.group);
+    const base = linked.find(l=>l.order===1) || first;
+    editingArray = first.group;
+    arrangeIds = [...new Set(linked.map(l=>l.source))];
+    $('#arrangeMode').value = base.mode;
+    $('#arrayCount').value = Math.max(...linked.map(l=>l.order || 1))+1;
+    $('#arrayX').value = fromWorldUnits(base.x,state.units);
+    $('#arrayY').value = fromWorldUnits(base.y,state.units);
+    $('#arrayAngle').value = base.step*180/Math.PI;
+    $('#arrayLinked').checked = true;
+    $('#selectionMore').open = false;
+    syncArrange(); $('#arrangeDialog').showModal();
+  };
+  $('#arrangeForm').oninput = event => {
+    if (event.target.id === 'arrangeMode') {
+      const linear = event.target.value === 'linear';
+      const pivot = boundsCenter(shapeGroupBounds(currentArrangeShapes()));
+      $('#arrayX').value = fromWorldUnits(linear ? state.gridSize : pivot.x, state.units);
+      $('#arrayY').value = fromWorldUnits(linear ? 0 : pivot.y, state.units);
+    }
+    syncArrange();
+  };
+  $('#arrangeForm').onsubmit = event => {
+    event.preventDefault();
+    const shapes = currentArrangeShapes(), mode = $('#arrangeMode').value;
+    if (!shapes.length || shapes.length !== arrangeIds.length) return;
+    const placing = ['radial','linear','mirror'].includes(mode);
+    if (placing) {
+      const transforms = describeArray(), linked = $('#arrayLinked').checked;
+      if (!transforms) return;
+      const count = shapes.length * transforms.length, group = editingArray || ensureShapeId({}).id;
+      const previous = editingArray ? state.links.filter(l => l.kind==='array' && l.group===editingArray) : [];
+      const previousIds = new Set(previous.map(l=>l.target));
+      const planned = transforms.flatMap((link,i) => shapes.map(source => {
+        const prior = previous.find(p=>p.source===source.id && p.order===i+1);
+        const copy = arrayCopy(source,link);
+        copy.id = prior?.target; ensureShapeId(copy);
+        if (prior) copy.layerId=state.shapes.find(s=>s.id===prior.target)?.layerId || source.layerId;
+        return {copy,link:{...link,kind:'array',target:copy.id,source:source.id,group,order:i+1}};
+      }));
+      const surviving = new Set(planned.map(({copy})=>copy.id));
+      const removed = new Set([...previousIds].filter(id=>!surviving.has(id)));
+      if (state.links.some(l=>!previous.includes(l) && [l.target,...linkSources(l)].some(id=>removed.has(id)))) {
+        $('#arrangeStatus').textContent = 'Unlink geometry that depends on the copies you want to remove.'; return;
+      }
+      if (count > 1000 || state.shapes.length - previousIds.size + count > 20000 || linked && state.links.length - previous.length + count > 1000) {
+        $('#arrangeStatus').textContent = 'Reduce the number of copies to fit this project.'; return;
+      }
+      if (state.shapes.some(shape=>previousIds.has(shape.id) && layerForShape(shape)?.locked)) {
+        $('#arrangeStatus').textContent = 'Unlock the layers containing the array copies first.'; return;
+      }
+      snapshot();
+      if (previous.length) {
+        state.shapes = state.shapes.filter(s=>!previousIds.has(s.id));
+        state.links = state.links.filter(l=>!previous.includes(l));
+        setTool('select',{redraw:false});
+        state.selected=-1; state.copyPanelOpen=false;
+      }
+      state.shapes.push(...planned.map(item=>item.copy));
+      if (linked) state.links.push(...planned.map(item=>item.link));
+    } else {
+      if (shapes.length < (mode.startsWith('space') ? 3 : 2)) {
+        $('#arrangeStatus').textContent = 'Select more shapes for this operation.'; return;
+      }
+      if (state.links.some(link => arrangeIds.includes(link.target) || linkSources(link).some(id => arrangeIds.includes(id)))) {
+        $('#arrangeStatus').textContent = 'Unlink these shapes before rearranging their centers.'; return;
+      }
+      const axis = mode.endsWith('X') ? 'x' : 'y', spacing = mode.startsWith('space');
+      const ordered = spacing ? [...shapes].sort((a,b) => shapeAnchor(a)[axis]-shapeAnchor(b)[axis]) : shapes;
+      const start = shapeAnchor(ordered[0])[axis], end = shapeAnchor(ordered.at(-1))[axis];
+      snapshot();
+      ordered.forEach((shape,i) => {
+        const displacement = start + (spacing ? (end-start)*i/(ordered.length-1) : 0) - shapeAnchor(shape)[axis];
+        state.shapes[state.shapes.indexOf(shape)] = translatedShape(shape,axis==='x'?displacement:0,axis==='y'?displacement:0);
+      });
+    }
+    $('#arrangeDialog').close(); updateLinkedGeometry(); scheduleSave(); draw();
+  };
+  function nodePoints(shape) {
+    if (!shape) return [];
+    if (['fill','image'].includes(shape.type)) return [];
+    const arc = shape.arcDirection && SectionGeometry.arc(shape);
+    if (arc) return [{ point:arc.c, key:'c', label:'Center' },
+      { point:SectionGeometry.at(arc,0), key:'arcStart', label:'Arc start' },
+      { point:SectionGeometry.at(arc,1), key:'arcEnd', label:'Arc end' }];
+    if (shape.points) return shape.points.map((p,i) => ({ point:p, key:i, label:`Point ${i+1}` }));
+    if (shape.c) return [{ point:shape.c, key:'c', label:'Center' }];
+    return shape.a ? [{point:shape.a,key:'a',label:'Start'}, {point:shape.b,key:'b',label:'End'}] : [];
+  }
+  function nodeIsLinked(shape,key) {
+    return state.links.some(l=>l.target===shape.id && ['shape',key].includes(linkKinds[l.kind].property));
+  }
+  function replaceNode(shape,key,point) {
+    const copy=structuredClone(shape), position={x:point.x,y:point.y};
+    if (typeof key==='number') { copy.points[key]=position; delete copy.snapPoints; }
+    else copy[key]=position;
+    return copy;
+  }
+  function drawNodeHandles() {
+    if (!nodeModeId || state.exporting) return;
+    const shape=state.shapes.find(s=>s.id===nodeModeId && isCopyable(s));
+    if (!shape) { nodeModeId=null; return; }
+    for (const {point,key} of nodePoints(nodeDrag?.preview || shape)) {
+      const radius=6/state.zoom;
+      ctx.save();
+      ctx.fillStyle='#10151a'; ctx.strokeStyle=nodeIsLinked(shape,key)?'#e6c77d':'#9fffd7';
+      ctx.lineWidth=2/state.zoom;
+      ctx.fillRect(point.x-radius,point.y-radius,radius*2,radius*2);
+      ctx.strokeRect(point.x-radius,point.y-radius,radius*2,radius*2);
+      ctx.restore();
+    }
+  }
+  $('#showNodeHandles').onclick=()=>{
+    const shape=state.shapes[state.selected];
+    if (!isCopyable(shape) || shape.arcDirection) return;
+    nodeModeId=shape.id; $('#selectionMore').open=false; draw();
+  };
+  $('#closeNodeHandles').onclick=()=>{nodeModeId=null;nodeDrag=null;draw();};
+  $('#nodeHandleExact').onclick=()=>$('#editNodes').click();
+  let nodeShapeId;
+  const getNodeShape = () => state.shapes.find(shape => shape.id === nodeShapeId);
+  function syncNode() {
+    const node = nodePoints(getNodeShape())[$('#nodeChoice').selectedIndex];
+    if (!node) return;
+    $('#nodeX').value = fromWorldUnits(node.point.x,state.units);
+    $('#nodeY').value = fromWorldUnits(node.point.y,state.units);
+  }
+  $('#editNodes').onclick = () => {
+    const shape = state.shapes[state.selected];
+    if (!isCopyable(shape) || !nodePoints(shape).length) return;
+    nodeShapeId = shape.id;
+    $('#nodeChoice').replaceChildren(...nodePoints(shape).map(n => new Option(n.label)));
+    $('#nodeStatus').textContent = '';
+    $('#nodeUnits').textContent = `Coordinates in ${state.units}`;
+    $('#selectionMore').open = false;
+    syncNode(); $('#nodeDialog').showModal();
+  };
+  $('#nodeChoice').onchange = syncNode;
+  $('#nodeForm').onsubmit = event => {
+    event.preventDefault();
+    const shape = getNodeShape(), node = nodePoints(shape)[$('#nodeChoice').selectedIndex];
+    if (!isCopyable(shape) || !node) return;
+    const point = { x:$('#nodeX').valueAsNumber / unitFactors[state.units], y:$('#nodeY').valueAsNumber / unitFactors[state.units] };
+    if (![point.x,point.y].every(Number.isFinite)) return;
+    if (state.links.some(l => l.target === shape.id && ['shape',node.key].includes(linkKinds[l.kind].property))) {
+      $('#nodeStatus').textContent = 'Unlink this point before editing its coordinates.'; return;
+    }
+    let copy = structuredClone(shape);
+    if (shape.arcDirection) {
+      if (node.key === 'c') copy = translatedShape(shape,point.x-shape.c.x,point.y-shape.c.y);
+      else {
+        const arc = SectionGeometry.arc(shape);
+        if (Math.abs(dist(arc.c,point)-arc.r)>Math.max(1e-8,arc.r*1e-10)) {
+          $('#nodeStatus').textContent = 'The endpoint must be on the existing circle.'; return;
+        }
+        const angle = Math.atan2(point.y-arc.c.y,point.x-arc.c.x);
+        const start = node.key==='arcStart' ? angle : arc.start;
+        const end = node.key==='arcEnd' ? angle : arc.start+arc.sweep;
+        const turn = 2*Math.PI, sign = Math.sign(arc.sweep);
+        const sweep = sign*((sign*(end-start)%turn+turn)%turn);
+        if (Math.abs(sweep)<1e-10) { $('#nodeStatus').textContent='Arc endpoints must remain distinct.'; return; }
+        copy = {...copy,...SectionGeometry.piece({...arc,start,sweep},0,1,shape)};
+      }
+    } else if (typeof node.key === 'number') { copy.points[node.key] = point; delete copy.snapPoints; }
+    else copy[node.key] = point;
+    snapshot();
+    state.shapes[state.shapes.indexOf(shape)] = copy;
+    updateLinkedGeometry(); scheduleSave(); draw(); $('#nodeDialog').close();
+  };
+  for (const button of $$('[data-precision-close]')) button.onclick = () => button.closest('dialog').close();
+  function canvasFocus(enabled) {
+    closeMobileTools(); closeMobileInspector();
+    $('main').classList.toggle('canvas-focus',enabled);
+    $('#focusCanvas').setAttribute('aria-pressed',String(enabled));
+    $('#exitCanvasFocus').hidden = !enabled;
+    if (enabled) $('#exitCanvasFocus').focus({preventScroll:true});
+    resize();
+  }
+  $('#focusCanvas').onclick = () => canvasFocus(!$('main').classList.contains('canvas-focus'));
+  $('#exitCanvasFocus').onclick = () => canvasFocus(false);
+
+  let pendingVectorImport;
+  function syncVectorImport() {
+    const { name,text } = pendingVectorImport;
+    const dxf = /\.dxf$/i.test(name);
+    $('#dxfUnitField').hidden = !dxf;
+    $('#svgAsReference').hidden = dxf;
+    $('#placeVectorImport').disabled = true;
+    try {
+      const result = dxf ? VectorImport.dxf(text, Number($('#dxfImportUnit').value)) : VectorImport.svg(text);
+      const box = shapeGroupBounds(result.shapes);
+      const show = size => Number(fromWorldUnits(size,state.units).toPrecision(8));
+      pendingVectorImport.result = result;
+      $('#vectorImportSummary').textContent = `${result.shapes.length} editable entities · ${result.units}. ` +
+        `Geometry ${show(box.right-box.left)} × ${show(box.bottom-box.top)} ${state.units}. ` +
+        (result.skipped ? `${result.skipped} unsupported entities will be skipped.` : '');
+      $('#placeVectorImport').disabled = !result.shapes.length || state.shapes.length + result.shapes.length > 20000;
+    } catch (error) {
+      pendingVectorImport.result = null; $('#vectorImportSummary').textContent = error.message;
+    }
+  }
+  async function openVectorImport(file) {
+    $('#importInput').value = '';
+    if (file.size > 10 * 1024 * 1024) { $('#saveState').lastChild.textContent = ' Vector file exceeds 10 MB'; return; }
+    try {
+      pendingVectorImport = {name:file.name,text:await file.text(),file};
+      $('#dxfImportUnit').value = ''; syncVectorImport(); $('#vectorImportDialog').showModal();
+    } catch { $('#saveState').lastChild.textContent = ' Could not read vector file'; }
+  }
+  $('#svgAsReference').onclick = () => {
+    const file = pendingVectorImport.file;
+    $('#vectorImportDialog').close();
+    importSketch(file);
+  };
+  $('#dxfImportUnit').onchange = syncVectorImport;
+  $('#vectorImportForm').onsubmit = event => {
+    event.preventDefault();
+    const result = pendingVectorImport?.result;
+    if (!result?.shapes.length || state.shapes.length + result.shapes.length > 20000) return;
+    snapshot();
+    const layer = addLayer('Imported vectors', {redraw:false});
+    for (const shape of result.shapes) {
+      state.shapes.push(ensureShapeId({...shape, layerId:layer.id, width:1, color:shape.color || state.stroke}));
+    }
+    setTool('select', {redraw:false});
+    $('#vectorImportDialog').close(); renderLayers(); scheduleSave(); draw();
+  };
+  $('#vectorImportDialog').addEventListener('close', () => { pendingVectorImport = null; });
+
   const PROJECT_INDEX_KEY = 'forma-sacra-active-project';
   const draftProjectName = 'Untitled drawing';
   const projectId = () => ensureShapeId({}).id.replace('shape-', 'drawing-');
@@ -3541,6 +4507,7 @@
     catch { return {}; }
   };
   function indexActiveProject() {
+    $('#activeProjectName').textContent = activeProjectName;
     try { localStorage.setItem(PROJECT_INDEX_KEY, JSON.stringify({ id: activeProjectId, name: activeProjectName, practice: practiceSession, mirrorSavedAt })); }
     catch { /* IndexedDB remains available when local storage is full. */ }
   }
@@ -3575,7 +4542,8 @@
       const current = store.get(id);
       current.onsuccess = () => {
         const prior = current.result;
-        if (prior?.document === document && prior.practiceStep === practiceStep) return;
+        if (prior?.document === document && prior.practiceStep === practiceStep &&
+            prior.lessonId === lessonId && prior.mode === mode) return;
         const updated = Date.now(), versions = (prior?.versions || []).slice();
         let checkpointAt = prior?.checkpointAt || updated;
         if (prior && (!versions.length || checkpoint || updated - checkpointAt >= 60000)) {
@@ -3591,18 +4559,21 @@
   function clearProjectInteraction() {
     if (zoomAnimation) cancelAnimationFrame(zoomAnimation);
     zoomAnimation = 0;
+    isolatedIds = null;
     state.undo = []; state.redo = []; state.selected = -1; state.multiSelected = [];
     state.lastCopyId = null; state.clipboardShapes = []; state.copyPanelOpen = false;
     state.ruler.visible = false;
     closeShapeEdit();
     setTool('select');
   }
-  function useGalleryProject(record, practice = null) {
+  function useGalleryProject(record, practice = null, savedMirrorAt = 0) {
     clearTimeout(saveTimer);
+    saveTimer = undefined;
+    ++projectSaveSequence;
     clearProjectInteraction();
     practiceAttempt = null; practiceFeedback = '';
     activeProjectId = record.id;
-    mirrorSavedAt = 0;
+    mirrorSavedAt = savedMirrorAt;
     activeProjectName = record.name;
     practiceSession = practice;
     learning.activeLessonId = practice?.lessonId || null;
@@ -3639,10 +4610,23 @@
     activeProjectName = active.name || draftProjectName;
     practiceSession = active.practice?.lessonId && allLessons.some(lesson => lesson.id === active.practice.lessonId) ? active.practice : null;
     const record = await projectTransaction('readonly', store => store.get(active.id));
-    const mirroredDocument = Number(active.mirrorSavedAt) > (record?.updated || 0) ? JSON.stringify(savedState()) : null;
-    if (record) useGalleryProject(mirroredDocument ? { ...record, document: mirroredDocument } : record, practiceSession);
-    else learning.activeLessonId = practiceSession?.lessonId || null;
-    if (mirroredDocument) persistState();
+    let mirror;
+    try { mirror = localStorage.getItem(STORAGE_KEY); } catch { /* The gallery can open independently. */ }
+    if (record) {
+      if (mirror && mirror !== record.document && Number(active.mirrorSavedAt) > record.updated) {
+        const archived = archiveRecoverySnapshot(mirror, active);
+        useGalleryProject(record, practiceSession, archived ? 0 : active.mirrorSavedAt);
+        $('#saveState').lastChild.textContent = ' Saved locally';
+        if (archived) persistState();
+        offerRecoveryCopy({ name: active.name, savedAt: active.mirrorSavedAt, document: mirror });
+      } else {
+        useGalleryProject(record, practiceSession);
+        $('#saveState').lastChild.textContent = ' Saved locally';
+      }
+    } else {
+      learning.activeLessonId = practiceSession?.lessonId || null;
+      if (mirror) persistState();
+    }
   }
   function formatProjectDate(date) {
     return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
@@ -3790,6 +4774,22 @@
     if (documentState.shapes.length > 20000 || documentState.layers.length > 200) throw new Error('The project is larger than this version can safely open.');
     const allowedTypes = new Set(['circle', 'line', 'measure', 'triangle', 'polygon', 'rectangle', 'path', 'image', 'fill']);
     documentState.shapes = documentState.shapes.filter(shape => shape && allowedTypes.has(shape.type));
+    const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+    const positive = value => Number.isFinite(value) && value > 0;
+    const valid = shape => {
+      if (shape.type === 'circle' || shape.type === 'polygon') {
+        return point(shape.c) && positive(shape.r) && (shape.type === 'circle' ||
+          (Number.isInteger(shape.sides) && shape.sides >= 3 && shape.sides <= 1024 && Number.isFinite(shape.angle)));
+      }
+      if (['line', 'measure', 'rectangle'].includes(shape.type)) return point(shape.a) && point(shape.b);
+      if (shape.type === 'image' || shape.type === 'fill') return point(shape.c) && positive(shape.w) && positive(shape.h);
+      if (!Array.isArray(shape.points) || shape.points.length < 2 || !shape.points.every(point)) return false;
+      if (shape.type === 'triangle') return shape.points.length === 3;
+      return shape.arcDirection === undefined ||
+        (point(shape.c) && positive(shape.r) && Boolean(SectionGeometry.arc(shape)?.sweep));
+    };
+    if (!documentState.shapes.every(valid)) throw new Error('The project contains invalid geometry. The current drawing is still open.');
+
     return payload;
   }
   async function importProject(file) {
@@ -4199,9 +5199,35 @@
     input.max = Number(fromWorldUnits(960000, unit).toPrecision(12));
   }
 
-  function visibleShapes() { return state.shapes.filter(shapeIsVisible).sort((first, second) => (first.type === 'fill' ? -1 : 0) - (second.type === 'fill' ? -1 : 0)); }
+  function fabricationRole(layer) {
+    if (layer?.guide) return 'guide';
+    return ['cut','engrave'].includes(layer?.role) ? layer.role : 'artwork';
+  }
+  function fabricationSummary(shapes, unit) {
+    const names = {cut:'Cut', engrave:'Engrave', guide:'Guide', artwork:'Artwork'};
+    const groups = new Map();
+    for (const shape of shapes) {
+      const layer=layerForShape(shape), role=fabricationRole(layer), key=layer?.id || '';
+      if (!groups.has(key)) groups.set(key,{role,name:layer?.name || 'Geometry',shapes:[]});
+      groups.get(key).shapes.push(shape);
+    }
+    return [...groups.values()].map(group=>{
+      const b=vectorGeometryBounds(group.shapes);
+      const size=n=>Number(fromWorldUnits(n,unit).toFixed(3));
+      return `${names[group.role]} · ${group.name} · ${group.shapes.length} entities · ${size(b.maxX-b.minX)} × ${size(b.maxY-b.minY)} ${unit}`;
+    }).join(' | ');
+  }
+  function visibleShapes() { return state.shapes.filter(layerShowsShape).sort((first, second) => (first.type === 'fill' ? -1 : 0) - (second.type === 'fill' ? -1 : 0)); }
   function outputShapes(includeGuides = false) {
     return visibleShapes().filter(shape => includeGuides || layerForShape(shape)?.guide !== true);
+  }
+  function staleExportWarning(shapes) {
+    const count = shapes.filter(shape => staleLinkedGeometry.has(shape.id)).length;
+    return count ? `Stale linked geometry: ${count} affected ${count === 1 ? 'shape uses its' : 'shapes use their'} last valid position.` : '';
+  }
+  function confirmStaleExport(shapes) {
+    const warning = staleExportWarning(shapes);
+    return !warning || window.confirm(warning + ' Continue with this output?');
   }
   function vectorShapes(includeGuides = $('#exportGuides').checked) {
     return outputShapes(includeGuides).filter(shape => !['image', 'fill', 'measure'].includes(shape.type));
@@ -4210,7 +5236,8 @@
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const shape of shapes) {
       const segments = shapeSegments(shape);
-      const points = segments.flatMap(({ a, b }) => [a, b]);
+      const arc = shape.arcDirection && SectionGeometry.arc(shape);
+      const points = arc ? SectionGeometry.extrema(arc) : segments.flatMap(({ a, b }) => [a, b]);
       if (!points.length) {
         const { left, right, top, bottom } = shapeBounds(shape);
         points.push({ x: left, y: top }, { x: right, y: bottom });
@@ -4238,6 +5265,11 @@
       return `<polygon points="${polygonPoints}" ${common}/>`;
     }
     if (shape.type === 'triangle') return `<polygon points="${shape.points.map(point => `${Number(point.x)},${Number(point.y)}`).join(' ')}" ${common}/>`;
+    const arc = shape.arcDirection && SectionGeometry.arc(shape);
+    if (arc) {
+      const start = SectionGeometry.at(arc, 0), end = SectionGeometry.at(arc, 1);
+      return `<path d="M ${start.x} ${start.y} A ${arc.r} ${arc.r} 0 ${Math.abs(arc.sweep) > Math.PI ? 1 : 0} ${arc.sweep > 0 ? 1 : 0} ${end.x} ${end.y}" ${common}/>`;
+    }
     if (shape.type === 'path') return `<${shape.closed ? 'polygon' : 'polyline'} points="${shape.points.map(point => `${Number(point.x)},${Number(point.y)}`).join(' ')}" ${common}/>`;
     if (shape.type === 'image' || shape.type === 'fill') {
       if (typeof shape.src !== 'string' || !/^data:image\/(png|jpe?g|webp|gif|bmp|svg\+xml)(?:[;,])/i.test(shape.src)) return '';
@@ -4251,7 +5283,14 @@
     const shapes = geometryOnly ? vectorShapes(includeGuides) : outputShapes(includeGuides);
     if (!shapes.length) return '';
     const { minX, minY, width, height } = svgBounds(shapes);
-    const elements = shapes.map(shape => svgShapeMarkup(shape)).join('');
+    const groups=[];
+    for (const shape of shapes) {
+      const layer=layerForShape(shape), last=groups.at(-1);
+      if (!last || last.layer!==layer) groups.push({layer,items:[]});
+      groups.at(-1).items.push(svgShapeMarkup(shape));
+    }
+    const elements=groups.map(({layer,items})=>
+      `<g data-role="${fabricationRole(layer)}" aria-label="${escapeHTML(layer?.name || 'Geometry')}">${items.join('')}</g>`).join('');
     const dimensions = geometryOnly ? `width="${fromWorldUnits(width, unit)}${unit}" height="${fromWorldUnits(height, unit)}${unit}"` : `width="${width}" height="${height}"`;
     const background = geometryOnly ? '' : `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#0d0b13"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" ${dimensions}>${background}${elements}</svg>`;
@@ -4259,7 +5298,7 @@
   function vectorPreflight(shapes) {
     const coordinate = value => Math.round(value * 1e5);
     const pointKey = point => `${coordinate(point.x)},${coordinate(point.y)}`;
-    const segments = new Set(), circles = new Set(), endpoints = new Map();
+    const segments = new Set(), circles = new Set(), arcs = new Set(), endpoints = new Map();
     const duplicateGeometry = [];
     function registerEdge({ a, b }) {
       const first = pointKey(a), second = pointKey(b);
@@ -4277,26 +5316,71 @@
       }
     }
     for (const shape of shapes) {
-      if (shape.type === 'circle') {
+      const arc = shape.arcDirection && SectionGeometry.arc(shape);
+      if (arc) {
+        const ends = [SectionGeometry.at(arc, 0), SectionGeometry.at(arc, 1)];
+        const key = [pointKey(arc.c), coordinate(arc.r), pointKey(SectionGeometry.at(arc, .5)),
+          ...ends.map(pointKey).sort()].join('/');
+        if (arcs.has(key)) duplicateGeometry.push(shape);
+        else for (const point of ends) {
+          const id = pointKey(point), entry = endpoints.get(id);
+          if (entry) entry.count++;
+          else endpoints.set(id, { point, count: 1 });
+        }
+        arcs.add(key);
+      } else if (shape.type === 'circle') {
         const key = `${pointKey(shape.c)}/${coordinate(shape.r)}`;
         if (circles.has(key)) duplicateGeometry.push(shape);
         circles.add(key);
       } else shapeSegments(shape).forEach(registerEdge);
     }
     const openPoints = [...endpoints.values()].filter(entry => entry.count % 2).map(entry => entry.point);
-    return { duplicates: duplicateGeometry.length, openEnds: openPoints.length, duplicateGeometry, openPoints };
+    const tolerance = Math.min(10, Math.max(.001, Number($('#gapTolerance').value) || .1));
+    const gaps = SectionGeometry.nearGaps(openPoints, tolerance / unitFactors.mm);
+    const cuts = SectionGeometry.cutFindings(shapes.map(sectionEdges));
+    return { duplicates: duplicateGeometry.length, openEnds: openPoints.length, duplicateGeometry, openPoints, gaps, ...cuts };
   }
-  let canvasFindings = null;
+  let canvasFindings = null, gapIndex = -1, findingIndex = -1;
+  function centerFinding(point, zoom = state.zoom) {
+    if (zoomAnimation) { cancelAnimationFrame(zoomAnimation); zoomAnimation = 0; }
+    state.zoom = zoomTarget = zoom;
+    state.pan = {x:-point.x*zoom,y:-point.y*zoom};
+    updateZoom(); draw();
+  }
+  $('#nextFinding').onclick = () => {
+    const points = [...canvasFindings.openPoints, ...canvasFindings.selfCrossings,
+      ...canvasFindings.overlaps.map(({a,b})=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})),
+      ...canvasFindings.duplicateGeometry.map(shapeAnchor)];
+    if (points.length) centerFinding(points[++findingIndex % points.length],Math.max(state.zoom,2));
+  };
+  $('#nextGap').onclick = () => {
+    const {gaps}=canvasFindings;
+    if (!gaps.length) return;
+    gapIndex=(gapIndex+1)%gaps.length;
+    const {a,b,size}=gaps[gapIndex];
+    centerFinding({x:(a.x+b.x)/2,y:(a.y+b.y)/2},Math.min(512,Math.max(state.zoom,45/size)));
+  };
+  $('#joinGap').onclick = () => {
+    const gap = canvasFindings?.gaps[gapIndex];
+    if (!gap) return;
+    snapshot(); ensureWritableLayer();
+    state.shapes.push(ensureShapeId({type:'line',a:{...gap.a},b:{...gap.b},layerId:state.activeLayerId,color:state.stroke,width:state.strokeWidth}));
+    gapIndex=-1; scheduleSave(); draw();
+  };
   function drawVectorFindings() {
     if (!canvasFindings || state.exporting) return;
     const shapes = vectorShapes();
     if (canvasFindings.shapes.length !== shapes.length || shapes.some((shape, index) => shape !== canvasFindings.shapes[index])) {
       canvasFindings = { shapes, ...vectorPreflight(shapes) };
     }
-    const { duplicates, openEnds, duplicateGeometry, openPoints } = canvasFindings;
-    const summary = duplicates || openEnds
-      ? `${openEnds} open ends in gold · ${duplicates} duplicates in pink`
-      : 'No open ends or duplicates found.';
+    const { duplicates, openEnds, duplicateGeometry, openPoints, gaps, overlaps, selfCrossings, limited } = canvasFindings;
+    const current = gaps[gapIndex];
+    $('#nextGap').hidden = !gaps.length;
+    $('#nextFinding').hidden = !(openEnds || duplicates || overlaps.length || selfCrossings.length);
+    $('#joinGap').hidden = !current;
+    const summary = current ? `Gap ${gapIndex+1} of ${gaps.length} · ${Number((current.size*unitFactors.mm).toPrecision(5))} mm. Bridge adds a line between the ends.` :
+      `${openEnds} open ends · ${gaps.length} nearby gaps · ${duplicates} duplicates · ${overlaps.length} partial line overlaps · ${selfCrossings.length} self-crossings` +
+      (limited ? ' · overlap and crossing scan limited to 1,500 edges' : '');
     const status = $('#exportFindingStatus');
     if (status.textContent !== summary) status.textContent = summary;
     ctx.save();
@@ -4305,9 +5389,19 @@
     ctx.setLineDash([7 / state.zoom, 4 / state.zoom]);
     for (const shape of duplicateGeometry) {
       ctx.beginPath();
-      if (shape.type === 'circle') ctx.arc(shape.c.x, shape.c.y, shape.r, 0, Math.PI * 2);
+      const arc = SectionGeometry.arc(shape);
+      if (arc) ctx.arc(arc.c.x, arc.c.y, arc.r, arc.start, arc.start + arc.sweep, arc.sweep < 0);
       else { ctx.moveTo(shape.a.x, shape.a.y); ctx.lineTo(shape.b.x, shape.b.y); }
       ctx.stroke();
+    }
+    for (const {a,b} of overlaps) {
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    }
+    if (current) {
+      ctx.strokeStyle='#ffdc84'; ctx.beginPath(); ctx.moveTo(current.a.x,current.a.y); ctx.lineTo(current.b.x,current.b.y); ctx.stroke();
+    }
+    for (const p of selfCrossings) {
+      ctx.beginPath(); ctx.arc(p.x,p.y,8/state.zoom,0,Math.PI*2); ctx.stroke();
     }
     ctx.setLineDash([]);
     ctx.strokeStyle = '#ffdc84';
@@ -4320,6 +5414,7 @@
     ctx.restore();
   }
   function setVectorFindings(visible) {
+    gapIndex = findingIndex = -1;
     const shapes = visible ? vectorShapes() : [];
     canvasFindings = visible ? { shapes, ...vectorPreflight(shapes) } : null;
     $('#exportFindingBar').hidden = !visible;
@@ -4332,29 +5427,53 @@
     const x = point => (point.x - bounds.minX) * scale;
     const y = point => (bounds.minY + bounds.height - point.y) * scale;
     let nextHandle = 32;
-    function entity(type, subclass) {
-      add(0, type, 5, (nextHandle++).toString(16).toUpperCase(), 100, 'AcDbEntity', 8, '0', 100, subclass);
+    const names = new Map(), roles = {cut:1,engrave:5,guide:8};
+    for (const shape of shapes) {
+      const layer=layerForShape(shape), role=fabricationRole(layer);
+      if (role==='artwork' || names.has(layer.id)) continue;
+      names.set(layer.id,{name:`${role.toUpperCase()}-${names.size+1}`,color:roles[role]});
+    }
+    function entity(type, subclass, shape) {
+      const layer=layerForShape(shape);
+      add(0, type, 5, (nextHandle++).toString(16).toUpperCase(), 100, 'AcDbEntity', 8, names.get(layer?.id)?.name || '0', 100, subclass);
     }
     add(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1015',
       9, '$INSUNITS', 70, unit === 'mm' ? 4 : 1, 9, '$MEASUREMENT', 70, unit === 'mm' ? 1 : 0,
-      9, '$HANDSEED', 5, '100000', 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES');
+      9, '$HANDSEED', 5, '100000', 0, 'ENDSEC');
+    if (names.size) {
+      add(0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',5,'10',100,'AcDbSymbolTable',70,names.size+1);
+      const table=[{name:'0',color:7},...names.values()];
+      for (const {name,color} of table) add(0,'LAYER',5,(nextHandle++).toString(16).toUpperCase(),330,'10',
+        100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,color,6,'CONTINUOUS');
+      add(0,'ENDTAB',0,'ENDSEC');
+    }
+    add(0,'SECTION',2,'ENTITIES');
     for (const shape of shapes) {
       if (shape.type === 'circle') {
-        entity('CIRCLE', 'AcDbCircle');
+        entity('CIRCLE', 'AcDbCircle', shape);
         add(10, x(shape.c), 20, y(shape.c), 30, 0, 40, shape.r * scale);
+        continue;
+      }
+      const arc = shape.arcDirection && SectionGeometry.arc(shape);
+      if (arc) {
+        const degrees = angle => ((-angle * 180 / Math.PI) % 360 + 360) % 360;
+        const end = arc.start + arc.sweep;
+        entity('ARC', 'AcDbCircle', shape);
+        add(10, x(arc.c), 20, y(arc.c), 30, 0, 40, arc.r * scale, 100, 'AcDbArc',
+          50, degrees(arc.sweep > 0 ? end : arc.start), 51, degrees(arc.sweep > 0 ? arc.start : end));
         continue;
       }
       const segments = shapeSegments(shape);
       if (!segments.length) continue;
       if (shape.type === 'line') {
-        entity('LINE', 'AcDbLine');
+        entity('LINE', 'AcDbLine', shape);
         add(10, x(shape.a), 20, y(shape.a), 30, 0, 11, x(shape.b), 21, y(shape.b), 31, 0);
         continue;
       }
       const closed = shape.type !== 'path' || shape.closed;
       const points = segments.map(segment => segment.a);
       if (!closed) points.push(segments.at(-1).b);
-      entity('LWPOLYLINE', 'AcDbPolyline');
+      entity('LWPOLYLINE', 'AcDbPolyline', shape);
       add(90, points.length, 70, closed ? 1 : 0);
       for (const point of points) add(10, x(point), 20, y(point));
     }
@@ -4366,19 +5485,15 @@
     const number = value => Number(value.toFixed(6));
     const toPage = point => `${number((point.x - bounds.minX) * ratio)} ${number((bounds.minY + bounds.height - point.y) * ratio)}`;
     const commands = ['1 J 1 j'];
-    const circleArc = .5522847498307936;
     for (const shape of shapes) {
       const color = (normalizeHex(shape.color) || '#6b5874').slice(1);
       const rgb = color.match(/../g).map(channel => number(parseInt(channel, 16) / 255));
       commands.push(`${rgb.join(' ')} RG ${number((Number(shape.width) || 1) * ratio)} w`);
-      if (shape.type === 'circle') {
-        const { c, r } = shape;
-        const at = (x, y) => toPage({ x: c.x + r * x, y: c.y + r * y });
-        commands.push(`${at(1, 0)} m`,
-          `${at(1, circleArc)} ${at(circleArc, 1)} ${at(0, 1)} c`,
-          `${at(-circleArc, 1)} ${at(-1, circleArc)} ${at(-1, 0)} c`,
-          `${at(-1, -circleArc)} ${at(-circleArc, -1)} ${at(0, -1)} c`,
-          `${at(circleArc, -1)} ${at(1, -circleArc)} ${at(1, 0)} c h S`);
+      const arc = SectionGeometry.arc(shape);
+      if (arc) {
+        commands.push(`${toPage(SectionGeometry.at(arc, 0))} m`);
+        for (const cubic of SectionGeometry.cubics(arc)) commands.push(`${cubic.map(toPage).join(' ')} c`);
+        commands.push(arc.loop ? 'h S' : 'S');
         continue;
       }
       const segments = shapeSegments(shape);
@@ -4416,18 +5531,28 @@
       height: Math.max(1, bounds.bottom - bounds.top + 2 * padding)
     };
   }
+  function printShapes() {
+    const construction = $('#printMode').value === 'construction';
+    return outputShapes(construction).filter(shape => construction
+      ? !['image', 'fill'].includes(shape.type) : shape.type !== 'measure');
+  }
   function updatePrintPreview() {
     const construction = $('#printMode').value === 'construction', actual = $('#printScale').value === 'actual';
     const page = printPapers[$('#printPaper').value];
     const [width, height] = $('#printOrientation').value === 'landscape' ? [...page].reverse() : page;
-    const shapes = outputShapes(construction).filter(shape => construction
-      ? !['image', 'fill'].includes(shape.type) : shape.type !== 'measure');
+    const shapes = printShapes();
     const showCalibration = $('#printCalibration').checked, margin = 38.4, footer = showCalibration ? 114 : 0;
     const availableWidth = width - 2 * margin, availableHeight = height - 2 * margin - footer;
     const bounds = shapes.length ? artworkBounds(shapes) : null;
     const fit = bounds ? Math.min(availableWidth / bounds.width, availableHeight / bounds.height) : 1;
     const scale = actual ? 1 : fit;
     const fits = Boolean(bounds) && (!actual || fit >= 1);
+    const geometry = shapes.length ? vectorGeometryBounds(shapes) : null;
+    const unit = $('#printUnits').value;
+    const size = (factor = 1) => {
+      const dimension = value => Number(fromWorldUnits(value * factor, unit).toFixed(3));
+      return `${dimension(geometry.maxX - geometry.minX)} × ${dimension(geometry.maxY - geometry.minY)} ${unit}`;
+    };
     const x = bounds ? (width - bounds.width * scale) / 2 - bounds.minX * scale : 0;
     const y = bounds ? margin + (availableHeight - bounds.height * scale) / 2 - bounds.minY * scale : 0;
     const marks = showCalibration
@@ -4442,9 +5567,15 @@
     if (printPreviewUrl) preview.src = printPreviewUrl;
     else preview.removeAttribute('src');
     preview.hidden = !fits;
+    const guides = construction ? 'Guide layers included.' : 'Guide layers excluded.';
+    const scaleSummary = actual || !geometry ? 'Artwork scale 100%.' :
+      `Fit to Page scales the artwork to ${size(scale)} (${Number((scale * 100).toFixed(2))}%).`;
     $('#printStatus').textContent = !bounds ? 'Add visible geometry to preview this sheet.'
-      : !fits ? 'The drawing is too large at actual size. Choose landscape, a larger page, or Fit to page.'
-      : `Drawing scale ${Number((scale * 100).toFixed(2))}% · In the print dialog, use Actual size or 100%.`;
+      : `Artwork (width × height): ${size()}. ${guides} ` +
+        (!fits ? 'Does not fit at exact scale. Try landscape, larger paper, or Fit to Page.'
+          : `Fits the selected page. ${scaleSummary} In the print dialog, select Actual Size (100%).` +
+            (showCalibration ? ' On paper, measure the artwork and the separate 1 in (25.4 mm) calibration square.' : ''));
+    $('#printStaleWarning').textContent = staleExportWarning(shapes);
     $('#printNowBtn').disabled = !fits;
     $('#printNowBtn').hidden = Boolean(window.SynergyAndroid);
     $('#printDownloadBtn').disabled = !fits;
@@ -4500,13 +5631,18 @@
   $('#openGeometryCheck').onclick = () => openCircleCheck();
   $('#checkLassoCircles').onclick = () => openCircleCheck(state.multiSelected);
   $('#circleCheckA').onchange = $('#circleCheckB').onchange = showCircleCheckResults;
-  function openPrintPreview() {
+  function openPrintPreview(exact = false) {
+    $('#printScale').value = 'actual';
+    $('#printUnits').value = ['mm', 'cm', 'in'].includes(state.units) ? state.units : 'in';
+    if (exact === true) {
+      $('#printMode').value = 'art';
+    }
     setOutputMode('print');
     if (!$('#printDialog').open) $('#printDialog').showModal();
   }
   for (const input of $$('.print-options select, .print-options input')) input.onchange = updatePrintPreview;
   $('#printNowBtn').onclick = () => {
-    if (!printMarkup) return;
+    if (!printMarkup || !confirmStaleExport(printShapes())) return;
     const [w, h] = printPapers[$('#printPaper').value];
     const landscape = $('#printOrientation').value === 'landscape';
     const sheet = $('#printPreview').cloneNode();
@@ -4517,7 +5653,7 @@
     window.print();
   };
   $('#printDownloadBtn').onclick = () => {
-    if (printMarkup) download(printMarkup, 'image/svg+xml', 'forma-sacra-print.svg');
+    if (printMarkup && confirmStaleExport(printShapes())) download(printMarkup, 'image/svg+xml', 'forma-sacra-stencil.svg');
   };
   $('#printDialog').addEventListener('close', () => {
     if (printPreviewUrl) URL.revokeObjectURL(printPreviewUrl);
@@ -4569,23 +5705,26 @@
   function exportDrawing(type) {
     setExportMenu(false);
     if (type === 'project') download(JSON.stringify(projectPayload(), null, 2), 'application/vnd.synergy+json', 'drawing.formasacra');
-    else if (type === 'recovery') runProjectAction(restoreLatestRecovery);
+    else if (type === 'recovery') offerRecoveryCopy();
     else if (type === 'print') openPrintPreview();
     else if (type === 'scale-test') {
       const square = { type: 'rectangle', a: { x: 48, y: 48 }, b: { x: 144, y: 144 }, color: '#242038', width: .75 };
       download(vectorPdf([square], { minX: 0, minY: 0, width: 192, height: 192 }), 'application/pdf', 'forma-sacra-scale-test.pdf');
     }
     else if (type === 'svg' || type === 'scaled-svg') {
+      const includeGuides = $('#exportGuides').checked;
+      if (!confirmStaleExport(type === 'scaled-svg' ? vectorShapes(includeGuides) : outputShapes(includeGuides))) return;
       const svg = svgMarkup(type === 'scaled-svg', $('#vectorUnit').value, $('#exportGuides').checked);
       if (svg) download(svg, 'image/svg+xml', 'forma-sacra.svg');
     } else if (type === 'pdf' || type === 'dxf') {
       const shapes = vectorShapes();
-      if (!shapes.length) return;
+      if (!shapes.length || !confirmStaleExport(shapes)) return;
       const unit = $('#vectorUnit').value;
       if (type === 'pdf') download(vectorPdf(shapes), 'application/pdf', 'forma-sacra.pdf');
       else download(dxfMarkup(shapes, unit), 'image/vnd.dxf', 'forma-sacra.dxf');
     }
     else {
+      if (!confirmStaleExport(outputShapes())) return;
       return exportPng().catch(error => {
         console.error('Could not export PNG', error);
         return false;
@@ -4593,14 +5732,30 @@
     }
   }
 
-  async function restoreLatestRecovery() {
-    const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
-    if (!entries.length) { $('#saveState').lastChild.textContent = ' No recovery snapshot yet'; return; }
-    const recovery = JSON.parse(entries[0].document);
-    if (!Array.isArray(recovery.shapes) || !recovery.layers?.length) throw new Error('Recovery snapshot is damaged.');
-    await saveGalleryProject(true);
-    useGalleryProject({ id: projectId(), name: 'Recovered drawing', document: entries[0].document });
-    persistState();
+  function offerRecoveryCopy(candidate) {
+    let entry, message = 'No recovery copy is available for this drawing.';
+    try {
+      const entries = JSON.parse(localStorage.getItem(RECOVERY_KEY) || '[]');
+      entry = candidate || entries.find(item => item.projectId === activeProjectId) || entries.find(item => !item.projectId);
+      if (entry) {
+        const recovery = JSON.parse(entry.document);
+        if (!Array.isArray(recovery.shapes) || !recovery.layers?.length) throw new Error('Invalid recovery data');
+        message = `${entry.name || 'Drawing'} · ${formatProjectDate(new Date(entry.savedAt))}. Open it as a separate project to keep the original intact.`;
+      }
+    } catch {
+      entry = undefined;
+      message = 'This recovery copy could not be read.';
+    }
+    $('#recoveryDescription').textContent = message;
+    const open = $('#openRecoveryCopy');
+    open.disabled = !entry;
+    open.onclick = event => runProjectAction(async () => {
+      await saveGalleryProject(true);
+      useGalleryProject({ id: projectId(), name: `${entry.name || 'Drawing'} · Recovered copy`, document: entry.document });
+      persistState();
+      $('#recoveryDialog').close();
+    }, event.currentTarget);
+    if (!$('#recoveryDialog').open) $('#recoveryDialog').showModal();
   }
 
   function loadLearning() {
@@ -5807,6 +6962,19 @@
   }
   function drawPracticeGuide() {
     const step = currentPracticeStep();
+    if (challengeNeedsFill() && state.tool === 'reveal') {
+      const [first,second] = pairedCircles.map(item => ({type:'circle',c:item.a,r:practiceRadius}));
+      const lens = SectionGeometry.lens(first,second);
+      if (lens) {
+        ctx.save(); ctx.fillStyle='rgba(159,255,215,.13)';
+        ctx.beginPath();
+        for (const [index,circle] of [first,second].entries()) {
+          const [start,end]=lens[index].map(n=>n*2*Math.PI);
+          ctx.arc(circle.c.x,circle.c.y,circle.r,start,end);
+        }
+        ctx.closePath(); ctx.fill(); ctx.restore();
+      }
+    }
     if (!step) return;
     if (practiceAttempt?.step === step) {
       ctx.save();
@@ -5824,7 +6992,23 @@
     else { ctx.moveTo(step.a.x, step.a.y); ctx.lineTo(step.b.x, step.b.y); }
     ctx.stroke();
     ctx.restore();
-    drawPlacementCrosshair(state.draft && state.tool === step.type ? step.b : step.a);
+    const aimingEnd = Boolean(state.draft && state.tool === step.type);
+    const point = aimingEnd ? step.b : step.a;
+    drawPlacementCrosshair(point);
+    if (activeLesson()?.id === 'vesica-piscis') {
+      const role = step.type === 'circle' && !aimingEnd ? 'center' : 'endpoint';
+      const mark = role === 'center' ? 4 : 5, r = mark/state.zoom;
+      ctx.save(); ctx.strokeStyle='#f2fffb'; ctx.lineWidth=1.5/state.zoom;
+      if (role === 'center') ctx.strokeRect(point.x-r,point.y-r,2*r,2*r);
+      else {
+        ctx.beginPath(); ctx.moveTo(point.x,point.y-r); ctx.lineTo(point.x+r,point.y);
+        ctx.lineTo(point.x,point.y+r); ctx.lineTo(point.x-r,point.y); ctx.closePath(); ctx.stroke();
+      }
+      ctx.restore();
+      const label = dist(point,pairedCircles[0].a)<1e-8 ? 'A' : dist(point,pairedCircles[1].a)<1e-8 ? 'B' :
+        dist(point,upperCrossing)<1e-8 ? 'C' : dist(point,lowerCrossing)<1e-8 ? 'D' : '';
+      drawCanvasTag(point, (label ? label+' · ' : '')+role,'#caffeb',false);
+    }
   }
   function validatePracticeShape(shape) {
     const step = currentPracticeStep();
@@ -5863,13 +7047,37 @@
   function challengeNeedsFill() {
     return discoveryChallenge() && !currentPracticeStep() && !state.shapes.some(shape => shape.type === 'fill');
   }
-  async function keepChallengeDrawing() {
-    const name = 'Vesica discovery · Drawing';
-    const record = { id: projectId(), name, document: JSON.stringify(savedState()) };
+  async function keepVesicaDrawing() {
+    const challenge = discoveryChallenge();
+    const id = activeProjectId;
+    const defaultName = activeLesson().title + (challenge ? ' · Discovery challenge' : ' · Practice');
+    const name = activeProjectName === defaultName
+      ? (challenge ? 'Vesica discovery · Drawing' : 'Vesica Piscis · Drawing')
+      : activeProjectName;
     await saveGalleryProject(true);
-    useGalleryProject(record);
+    let drawing;
+    await projectTransaction('readwrite', store => {
+      const current = store.get(id);
+      current.onsuccess = () => {
+        if (!current.result) { current.transaction.abort(); return; }
+        drawing = { ...current.result, name, lessonId: null, mode: null, practiceStep: undefined, updated: Date.now() };
+        store.put(drawing);
+      };
+      return current;
+    });
+    useGalleryProject(drawing);
     persistState();
+    const url = new URL(location.href);
+    if (url.searchParams.get('explore') === 'vesica') url.searchParams.delete('explore');
+    history.replaceState({ ...history.state, keptVesica:drawing.id }, '', url);
+    renderLessonCoach();
+    if (challenge) $('#vesicaResult').showModal();
   }
+  $('#printVesicaExact').onclick = () => { $('#vesicaResult').close(); openPrintPreview(true); };
+  $('#retryVesica').onclick = event => runProjectAction(async () => {
+    await beginPractice(lookupLesson('vesica-piscis'), true, 'challenge');
+    $('#vesicaResult').close();
+  }, event.currentTarget);
   $('#startDiscovery').onclick = event => runProjectAction(() => beginPractice(lookupLesson('vesica-piscis'), false, 'challenge'), event.currentTarget);
   async function beginPractice(lesson, retry = false, mode = 'practice') {
     const freshCanvas = retry || mode === 'study';
@@ -5878,7 +7086,13 @@
     const returnId = practiceSession?.returnId || activeProjectId;
     const id = freshCanvas ? projectId() : `${mode}-${lesson.id}`;
     const stored = freshCanvas ? null : await projectTransaction('readonly', store => store.get(id));
-    const fromMemory = retry && Boolean(practicePlans[lesson.id]);
+    if (lesson.id === 'vesica-piscis' && stored && !stored.lessonId) {
+      useGalleryProject(stored);
+      closeLearning();
+      persistState();
+      return;
+    }
+    const fromMemory = retry && mode !== 'challenge' && Boolean(practicePlans[lesson.id]);
     const suffix = mode === 'challenge' ? ' · Discovery challenge' : fromMemory ? ' · From memory' : mode === 'study' ? ' · Study' : ' · Practice';
     const record = stored || { id, name: lesson.title + suffix, document: blankProjectDocument(true) };
     practiceFeedback = '';
@@ -5927,15 +7141,19 @@
     const nextPoint = step?.type === 'circle' ? (state.draft ? 'edge' : 'center') : (state.draft ? 'end' : 'start');
     const confirmPoint = 'Tap the ' + nextPoint + ' at the mint marker.';
     let hint = 'Read the lesson for the construction steps and ways to check your result.';
-    if (discoveryChallenge() && done) hint = 'Keep this design as a regular project, then keep experimenting with your colors.';
-    else if (challengeNeedsFill()) hint = 'Choose a color and tap inside a region of the lens. The chord and triangle split it into smaller shapes.';
+    const keepVesica = done && lesson.id === 'vesica-piscis' && practiceSession?.mode !== 'study';
+    if (keepVesica) hint = 'Keep this Vesica as an editable drawing in Projects.';
+    else if (challengeNeedsFill()) hint = state.tool === 'reveal'
+      ? 'Tap inside the highlighted region. The chord and triangle divide the lens into smaller areas you can fill.'
+      : 'Choose Fill to shade one of the enclosed areas inside the lens.';
     else if (done) hint = lesson.id === 'measure-interval' ? 'Try another unit beside the Measure readout. Your interval stays the same.' : 'Your practice is saved with your Projects.';
     else if (step && practiceAttempt?.step === step) hint = practiceFeedback + ' Tap the marker to retry, or choose Align this step.';
     else if (step) hint = [practiceFeedback, step.hint, practiceSession.guides && confirmPoint].filter(Boolean).join(' ');
     else if (manual) hint = manual.steps[manual.index];
     $('#lessonCoachHint').textContent = hint;
     const toolName = step ? step.type[0].toUpperCase() + step.type.slice(1) : '';
-    $('#lessonCoachComplete').textContent = challengeNeedsFill() ? 'Select Fill' : discoveryChallenge() && done ? 'Keep as project' : done ? 'Back to drawing' : step ? (practiceSession.guides && state.tool === step.type ? `Place ${nextPoint}` : `Select ${toolName}`) :
+    $('#lessonCoachComplete').hidden = challengeNeedsFill() && state.tool === 'reveal';
+    $('#lessonCoachComplete').textContent = challengeNeedsFill() ? 'Select Fill' : keepVesica ? 'Keep as project' : done ? 'Back to drawing' : step ? (practiceSession.guides && state.tool === step.type ? `Place ${nextPoint}` : `Select ${toolName}`) :
       manual && current < total - 1 ? 'Next step' : 'Mark practiced';
     $('#alignPracticeBtn').hidden = !step || practiceAttempt?.step !== step;
     $('#practiceBackBtn').hidden = !manual || current === 0 || done;
@@ -6122,7 +7340,9 @@
       if (practiceSession.guides && state.tool === step.type) placeLessonPoint(state.draft ? step.b : step.a);
       else { setTool(step.type); renderLessonCoach(); }
     } else if (challengeNeedsFill()) setTool('reveal');
-    else if (discoveryChallenge()) runProjectAction(keepChallengeDrawing, event.currentTarget);
+    else if (activeLesson().id === 'vesica-piscis' && practiceSession?.mode !== 'study' && $('#lessonCoach').classList.contains('success')) {
+      runProjectAction(keepVesicaDrawing, event.currentTarget);
+    }
     else if ($('#lessonCoach').classList.contains('success')) runProjectAction(leavePractice, event.currentTarget);
     else if (manual) movePracticeStep(manual.index + 1);
     else completeActiveLesson();
@@ -6154,6 +7374,7 @@
     state.hover = { ...state.hover, snapped: false };
     if (state.repeatGhost && repeatAim) updateRepeatGhost(repeatAim);
     if (state.pasteGhosts.length && pasteAim) updatePasteGhost(pasteAim);
+    if (sectionPlacement?.raw) aimSectionPlacement(sectionPlacement.raw);
     scheduleSave(); draw();
   }
   $('#gridSnapEnabled').onchange = event => {
@@ -6283,8 +7504,16 @@
     if (!layer) return;
     snapshot();
     layer.guide = event.target.checked;
-    scheduleSave();
+    if (!layer.guide && layer.role==='guide') delete layer.role;
+    renderLayers(); scheduleSave();
     draw();
+  };
+  $('#fabricationRole').onchange = event => {
+    const layer=activeLayer(), role=event.target.value;
+    if (!layer || !['','cut','engrave','guide'].includes(role)) return;
+    snapshot();
+    layer.role=role; layer.guide=role==='guide';
+    renderLayers(); scheduleSave(); draw();
   };
   $('#layerList').addEventListener('click', event => {
     const row = event.target.closest('.layer-row'); if (!row) return;
@@ -6386,6 +7615,13 @@
     $('#selectionRotate summary').focus({ preventScroll: true });
   };
   $('#invertSelectedBtn').onclick = () => transformSelected('invert');
+  $('#pickSectionBtn').onclick=startSections;
+  $('#pickLens').onclick=pickLens;
+  $('#sectionMove').onclick=()=>beginSectionPlacement('move');
+  $('#sectionCopy').onclick=()=>beginSectionPlacement('copy');
+  $('#sectionErase').onclick=()=>finishSections('erase');
+  $('#sectionCancel').onclick = () => { cancelSectionPlacement(); draw(); };
+  $('#sectionDone').onclick=()=>setTool('select');
   $('#pickPartsBtn').onclick = () => {
     const first = state.shapes[state.selected];
     if (!pickablePart(first)) return;
@@ -6552,7 +7788,8 @@
   $('#importInput').onchange = event => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (/\.cymatica$/i.test(file.name)) importCymaticaTransfer(file);
+    if (/\.(dxf|svg)$/i.test(file.name) || file.type === 'image/svg+xml') openVectorImport(file);
+    else if (/\.cymatica$/i.test(file.name)) importCymaticaTransfer(file);
     else if (/\.(formasacra|synergy)$/i.test(file.name) || file.type === 'application/json' || file.type === 'application/vnd.synergy+json') importProject(file);
     else importSketch(file);
   };
@@ -6722,10 +7959,12 @@
   $('#imageOpacity').onchange = scheduleSave;
   function updateVectorPreflight() {
     const shapes = vectorShapes(), unit = $('#vectorUnit').value;
+    $('#vectorStaleWarning').textContent = staleExportWarning(outputShapes($('#exportGuides').checked));
     const available = shapes.length > 0;
     $('[data-export="svg"]').disabled = !outputShapes($('#exportGuides').checked).length;
     $$('[data-export="scaled-svg"], [data-export="pdf"], [data-export="dxf"]').forEach(button => { button.disabled = !available; });
     $('#vectorDxfChecks').hidden = !available;
+    $('#fabricationSummary').textContent = available ? fabricationSummary(shapes,unit) : '';
     $('#vectorPreview').hidden = !available;
     $('#showExportFindings').hidden = true;
     if (!available) {
@@ -6739,15 +7978,15 @@
       || drawing.maxX > bounds.minX + bounds.width || drawing.maxY > bounds.minY + bounds.height;
     const cropNotice = clipped ? ' Geometry extends outside the SVG / PDF page.' : '';
     $('#vectorDimensions').textContent = `1:1 scale · Drawing ${measure(drawing.maxX - drawing.minX)} × ${measure(drawing.maxY - drawing.minY)} ${unit}. SVG / PDF page ${measure(bounds.width)} × ${measure(bounds.height)} ${unit}.${cropNotice}`;
-    const { duplicates, openEnds } = vectorPreflight(shapes);
-    $('#showExportFindings').hidden = !duplicates && !openEnds;
+    const { duplicates, openEnds, gaps, overlaps, selfCrossings, limited } = vectorPreflight(shapes);
+    const hasFindings = Boolean(duplicates || openEnds || overlaps.length || selfCrossings.length);
+    $('#showExportFindings').hidden = !hasFindings;
     const preview = $('#vectorPreview');
     preview.src = 'data:image/svg+xml,' + encodeURIComponent(svgMarkup(true, unit));
     const checks = $('#vectorDxfChecks');
-    checks.classList.toggle('has-findings', Boolean(duplicates || openEnds));
-    checks.textContent = duplicates || openEnds
-      ? `DXF check · ${openEnds} unpaired path ends · ${duplicates} duplicate segments or circles.`
-      : 'DXF check · No unpaired path ends or duplicate segments or circles found.';
+    checks.classList.toggle('has-findings', hasFindings);
+    checks.textContent = `${openEnds} open ends · ${gaps.length} nearby gaps · ${duplicates} duplicates · ${overlaps.length} partial line overlaps · ${selfCrossings.length} self-crossings` +
+      (limited ? ' · overlap and crossing scan limited to 1,500 edges' : '');
   }
   function setExportMenu(open) {
     $('#exportMenu').hidden = !open;
@@ -6778,6 +8017,7 @@
     $('#exportBtn').focus({ preventScroll: true });
   };
   $('#vectorUnit').onchange = updateVectorPreflight;
+  $('#gapTolerance').onchange = updateVectorPreflight;
   $('#exportGuides').onchange = updateVectorPreflight;
   $('#exportBtn').onclick = () => setExportMenu($('#exportMenu').hidden);
   $$('[data-export]').forEach(button => button.onclick = () => exportDrawing(button.dataset.export));
@@ -6800,7 +8040,7 @@
     }
   });
   window.addEventListener('blur', () => {
-    editContacts.clear();
+    editContacts.clear(); altSnap=false; navigationFinger=null; touchUndoGesture=null;
     if (state.tool === 'eraser' || state.tool === 'segment-eraser') {
       touchPointers.clear(); pinchGesture = null;
       cancelErasePreview();
@@ -6814,6 +8054,7 @@
     queueZoom(Math.exp(-delta * .0022), event.clientX, event.clientY);
   }, { passive: false });
   window.addEventListener('keydown', event => {
+    if (event.key === 'Alt' && !event.repeat) { altSnap=true; }
     if (projectBusy || document.querySelector('dialog[open]')) return;
     if (!$('#patternLibrary').hidden) {
       if (event.key === 'Escape') {
@@ -6822,10 +8063,17 @@
       }
       return;
     }
+    if (event.key === 'Escape' && nodeModeId) { nodeModeId=null; nodeDrag=null; draw(); return; }
+    if (event.key === 'Escape' && isolatedIds) { isolatedIds=null; draw(); return; }
+    if (event.key === 'Escape' && $('main').classList.contains('canvas-focus')) { canvasFocus(false); return; }
     if (event.key === 'Escape') {
       recentSnapChoice = snapChoice = null;
       if (!$('#exportMenu').hidden) {
         setExportMenu(false); $('#exportBtn').focus(); return;
+      }
+      if (state.tool==='section') {
+        if (sectionPlacement) { cancelSectionPlacement(); draw(); } else setTool('select');
+        return;
       }
       if (partSelection) { setTool('select'); return; }
       if (shapeEdit) { endShapeEdit(); return; }
@@ -6858,10 +8106,14 @@
     if ((event.key === 'Backspace' || event.key === 'Delete') && state.multiSelected.length) { snapshot(); state.shapes = state.shapes.filter((shape, index) => !state.multiSelected.includes(index)); state.multiSelected = []; scheduleSave(); draw(); }
     else if ((event.key === 'Backspace' || event.key === 'Delete') && state.selected >= 0 && !layerForShape(state.shapes[state.selected])?.locked) { snapshot(); state.shapes.splice(state.selected, 1); state.selected = -1; scheduleSave(); draw(); }
   });
-  window.addEventListener('keyup', event => { if (event.code === 'Space') { state.spaceDown = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : state.tool === 'select' ? 'default' : 'crosshair'; } });
+  window.addEventListener('keyup', event => { if (event.key==='Alt') altSnap=false; if (event.code === 'Space') { state.spaceDown = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : state.tool === 'select' ? 'default' : 'crosshair'; } });
   new ResizeObserver(resize).observe(stage);
   window.addEventListener('resize', resize);
-  window.addEventListener('pagehide', persistState);
+  function flushPendingSave() { if (saveTimer !== undefined) persistState(); }
+  window.addEventListener('pagehide', flushPendingSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingSave();
+  });
   document.addEventListener('click', event => {
     if (!event.target.closest('.export-wrap')) setExportMenu(false);
     if (!event.target.closest('#selectionRotate')) $('#selectionRotate').open = false;
@@ -7009,7 +8261,9 @@
     projectBusy = true;
     try {
       await loadGalleryProject();
-      await openWithWorkspaceDefaults(returning);
+      const returningToVesica = history.state?.keptVesica === activeProjectId || discoveryChallenge();
+      if (!returningToVesica && !$('#recoveryDialog').open) await openWithWorkspaceDefaults(returning);
+      if (!returning && saveTimer === undefined) $('#saveState').lastChild.textContent = ' No drawing saved yet';
     } catch (error) {
       console.warn('Could not open the saved workspace', error);
       $('#saveState').lastChild.textContent = ' Could not open workspace defaults';
@@ -7019,7 +8273,7 @@
     const feature = new URLSearchParams(location.search).get('explore');
     if (location.hash.startsWith('#cymatica=')) openCymaticaLink();
     else if (feature === 'cymatics') openCymatics();
-    else if (feature === 'vesica') await runProjectAction(() => beginPractice(lookupLesson('vesica-piscis'), false, 'challenge'));
+    else if (feature === 'vesica' && history.state?.keptVesica !== activeProjectId && !$('#recoveryDialog').open) await runProjectAction(() => beginPractice(lookupLesson('vesica-piscis'), false, 'challenge'));
     window.addEventListener('hashchange', openCymaticaLink);
   }
   initializeStudio();
