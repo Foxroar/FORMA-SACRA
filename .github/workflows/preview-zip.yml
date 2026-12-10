@@ -5,6 +5,7 @@ on:
     branches-ignore:
       - main
     paths:
+      - 'AGENTS.md'
       - 'studio-v133/**'
       - '.github/workflows/preview-zip.yml'
 
@@ -19,6 +20,21 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+
+      - name: Install browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/forma-sacra-tests"
+          "$RUNNER_TEMP/forma-sacra-tests/bin/python" -m pip install playwright==1.62.0
+          "$RUNNER_TEMP/forma-sacra-tests/bin/python" -m playwright install --with-deps chromium
+
+      - name: Test the review build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python="$RUNNER_TEMP/forma-sacra-tests/bin/python"
+          for test in mobile_settings erase_touch vesica_release linked_vesica pen_snap_benchmark; do
+            "$python" "studio-v133/tests/$test.py"
+          done
 
       - name: Package the static studio
         shell: bash
