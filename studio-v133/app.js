@@ -510,7 +510,8 @@
     const best = bestGroupTranslation(moving, fixed, 16 / state.zoom, shapes.length > 1 ? 2 : 1, ownerCoverage, scope ? center : null, scope);
     if (!best) {
       // A cut endpoint can lock to a midpoint or an intersection even when the group cannot register.
-      const match = sectionRemainders && bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
+      const match = (sectionRemainders || (state.tool === 'paste' && pasteMoveIndex >= 0)) &&
+        bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
       if (match) {
         moved = moved.map(shape => translatedShape(shape, match.target.x - match.source.x, match.target.y - match.source.y));
         return { shapes: moved, matches: [{ ...match.target, snapped: true }] };
@@ -761,7 +762,8 @@
       line: state.draft ? 'Line · tap end or enter length' : 'Line · tap start',
       measure: state.draft ? 'Measure · tap second point' : 'Measure · tap first point',
       reveal: 'Fill · tap an enclosed area', region: 'Region · tap inside a shape',
-      section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke', paste: 'Copy · tap or choose Place',
+      section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke',
+      paste: pasteMoveIndex >= 0 ? 'Move shape · tap or choose Place' : 'Copy · tap or choose Place',
       repeat: pencilMode ? 'Repeat · use Pencil or Place' : 'Repeat · tap a new center',
       'copy-pick': 'Repeat · tap the source shape',
       eraser: highlightedEraseShape ? 'Erase · tap highlighted shape again' : state.eraseHover >= 0 ? 'Erase · highlighted shape' : 'Erase · tap a stroke',
@@ -1692,10 +1694,12 @@
     if (!startPlacement) { draw(); return; }
     startPasteMode({ suggestion: { x: center.x + Math.max(state.gridSize, (bounds.right - bounds.left) / 2), y: center.y } });
   }
-  let pasteBaseShapes = [], pasteAngle = 0, pasteFlipped = false;
-  function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null } = {}) {
+  let pasteBaseShapes = [], pasteAngle = 0, pasteFlipped = false, pasteMoveIndex = -1;
+  function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null, moveIndex = -1 } = {}) {
     if (!shapes.length) return;
     setTool('paste', { redraw: false });
+    pasteMoveIndex = moveIndex;
+    state.pasteExcludedIndices = moveIndex >= 0 ? new Set([moveIndex]) : new Set();
     state.selected = -1; state.copyPanelOpen = false;
     pasteBaseShapes = shapes.map(shape => JSON.parse(JSON.stringify(shape)));
     pasteAngle = 0; pasteFlipped = false;
@@ -1703,9 +1707,11 @@
     $('#pasteInvertBtn').setAttribute('aria-pressed', 'false');
     state.pasteShapes = shapes; state.pastePattern = pattern;
     $('#pasteToolbar').classList.toggle('is-starter', Boolean(pattern));
-    $('#pasteCount').textContent = pattern ? '' : '0 placed';
-    $('#pasteToolbar b').textContent = pattern ? `${pattern.name} preview` : 'Copy preview';
-    $('#pasteToolbar small').textContent = 'Tap to place · or drag and release';
+    $('#pasteCount').textContent = moveIndex >= 0 || pattern ? '' : '0 placed';
+    $('#pasteToolbar b').textContent = moveIndex >= 0 ? 'Move shape' : pattern ? `${pattern.name} preview` : 'Copy preview';
+    $('#pasteToolbar small').textContent = moveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
+    $('#pasteAngleInput').parentElement.firstChild.textContent = moveIndex >= 0 ? 'Orientation ' : 'Angle ';
+    $('#pasteAngleInput').setAttribute('aria-label', moveIndex >= 0 ? 'Move shape orientation in degrees' : 'Copied shape rotation in degrees');
     $('#cancelPasteBtn').textContent = 'Cancel';
     const rect = canvas.getBoundingClientRect();
     if (suggestion) {
@@ -1729,15 +1735,19 @@
       const flipped = pasteFlipped ? invertedShape(shape, pivot) : shape;
       return rotatedShape(flipped, pasteAngle * Math.PI / 180, pivot);
     });
-    state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null;
+    state.pasteExcludedIndices = pasteMoveIndex >= 0 ? new Set([pasteMoveIndex]) : new Set();
+    state.pasteLastRaw = null;
     updatePasteGhost(pasteAim || pivot);
     draw();
   }
   function updatePasteGhost(raw) {
     if (state.tool !== 'paste' || !state.pasteShapes.length) return;
     pasteAim = raw;
-    $('#pasteToolbar small').textContent = 'Tap to place · or drag and release';
-    if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) { state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; }
+    $('#pasteToolbar small').textContent = pasteMoveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
+    if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) {
+      state.pasteExcludedIndices = pasteMoveIndex >= 0 ? new Set([pasteMoveIndex]) : new Set();
+      state.pasteLastRaw = null;
+    }
     const result = snapShapeGroup(state.pasteShapes, raw.x, raw.y, state.pasteExcludedIndices);
     state.pasteGhosts = result.shapes; state.snapTargets = result.matches;
   }
@@ -1746,6 +1756,17 @@
     if (raw) updatePasteGhost(raw);
     recentSnapChoice = snapChoice = null;
     if (!state.pasteGhosts.length) return;
+    if (pasteMoveIndex >= 0) {
+      const index = pasteMoveIndex, original = state.shapes[index];
+      if (!isCopyable(original)) return;
+      snapshot();
+      state.shapes[index] = { ...state.pasteGhosts[0], id: original.id, layerId: original.layerId };
+      pasteMoveIndex = -1;
+      setTool('select', { redraw: false });
+      state.selected = index; state.copyPanelOpen = true;
+      rememberCopySource(state.shapes[index]); scheduleSave(); draw();
+      return;
+    }
     const pattern = state.pastePattern;
     const position = boundsCenter(shapeGroupBounds(state.pasteGhosts));
     if (!pattern && state.pasteLastRaw && dist(position, state.pasteLastRaw) < .1 / state.zoom) {
@@ -2755,6 +2776,7 @@
   }
 
   function setTool(tool, { redraw = true } = {}) {
+    if (tool !== 'paste') pasteMoveIndex = -1;
     canvasNotice='';
     overlaps=[]; overlapPoint=null; linkHighlight=[]; nodeModeId=null; nodeDrag=null;
     if (!['select','lasso','pan'].includes(tool)) isolatedIds=null;
@@ -2926,18 +2948,6 @@
       return;
     }
     if (state.tool === 'select') {
-      if (moveWholeIndex >= 0) {
-        const index = moveWholeIndex, shape = state.shapes[index];
-        moveWholeIndex = -1;
-        $('#moveSelectedBtn').setAttribute('aria-pressed', 'false');
-        if (isCopyable(shape)) {
-          const center = shapeAnchor(shape), target = snapPoint(raw);
-          snapshot();
-          state.shapes[index] = translatedShape(shape, target.x - center.x, target.y - center.y);
-          state.selected = index; rememberCopySource(state.shapes[index]); scheduleSave();
-        }
-        canvas.style.cursor = 'default'; draw(); return;
-      }
       const candidates = [];
       state.selected = hitTest(raw,candidates);
       overlaps = candidates.sort((a,b)=>a.distance-b.distance || b.index-a.index)
@@ -7664,12 +7674,11 @@
     if (shapeEdit) { closeShapeEdit(); draw(); }
     syncRotationPanel();
   });
-  let moveWholeIndex = -1;
   $('#moveSelectedBtn').onclick = () => {
-    moveWholeIndex = state.selected;
-    $('#moveSelectedBtn').setAttribute('aria-pressed', 'true');
-    $('#selectionLabel').textContent = 'Move whole shape · tap its new center';
-    canvas.style.cursor = 'move';
+    const index = state.selected, shape = state.shapes[index];
+    if (!isCopyable(shape)) return;
+    const center = boundsCenter(shapeGroupBounds([shape]));
+    startPasteMode({ shapes: [translatedShape(shape, -center.x, -center.y)], suggestion: center, moveIndex: index });
   };
   $('#copySelectedBtn').onclick = () => copySelectionForPlacement(true);
   $('#centerMarkBtn').onclick = toggleSelectedCenterMark;
