@@ -1,4 +1,4 @@
-const CACHE_NAME = 'forma-sacra-shell-v145-copy-orient.1';
+const CACHE_NAME = 'forma-sacra-shell-v146-safari-zoom.1';
 const APP_SHELL = [
   './',
   './index.html',
