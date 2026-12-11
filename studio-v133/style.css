@@ -1915,3 +1915,24 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
   .header-left-actions { gap: 8px; }
   .topbar .new-canvas-button { margin: 0; }
 }
+
+/* Keep the two phone portrait header rows visually light. */
+@media (max-width: 575px) and (orientation: portrait) {
+  .app-shell { grid-template-rows: 94px minmax(0, 1fr); }
+  .topbar { grid-template-rows: 42px 40px; row-gap: 2px; }
+  .topbar .new-canvas-button { min-height: 38px; padding: 5px 8px; font-size: 12px; }
+  .new-canvas-plus { width: 15px; height: 15px; }
+  .header-left-actions .history-button { width: 34px; height: 38px; min-height: 38px; }
+  .header-projects { min-height: 38px; padding-inline: 8px; font-size: 12px; }
+  .header-import { min-height: 38px; min-width: 38px; padding-inline: 7px; }
+  .top-actions #exportBtn { min-height: 38px; min-width: 56px; padding-inline: 7px; font-size: 12px; }
+  .history-button svg, .header-import svg { width: 17px; height: 17px; }
+  .mobile-action-hint { top: 91px; }
+}
+
+/* Navigation and measurement share a complete row beneath editing tools. */
+.rail-navigation-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; justify-items: center; gap: 2px; margin-top: 3px; padding-top: 5px; border-top: 1px solid rgba(136,216,255,.17); }
+.rail-navigation-row .tool { width: min(44px, 100%); min-height: var(--tool-height, 44px); }
+
+.rail-shape-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; gap: 2px; margin-top: 3px; }
+.rail-shape-grid .tool { width: min(44px, 100%); min-height: var(--tool-height, 44px); }

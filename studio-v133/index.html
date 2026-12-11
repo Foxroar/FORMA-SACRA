@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=142-move.1" />
+<link rel="stylesheet" href="style.css?v=143-tools.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -66,8 +66,6 @@
           <div class="panel-heading"><h3 id="drawingToolsTitle">Drawing Tools</h3></div>
           <div class="rail-top">
             <div class="rail-tool-grid">
-              <button class="tool active" data-tool="select" title="Select (V)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 3 13 10-6 .7-2.5 5.8Z"/></svg></span><small>Select</small></button>
-              <button class="tool" data-tool="pan" title="Pan (H or hold Space)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 19v-9a1.4 1.4 0 0 1 2.8 0v3M8.2 14.6V5.4a1.4 1.4 0 0 1 2.8 0V10m2.8 1.2a1.4 1.4 0 0 1 2.8 0v2m0-.8a1.4 1.4 0 0 1 2.8 0v2.3A6.3 6.3 0 0 1 13 21h-1.1c-2 0-3.5-1.1-4.6-2.7l-3-4.3c-.9-1.3.7-2.7 1.8-1.7l2.1 2"/></svg></span><small>Pan</small></button>
               <button class="tool lasso-tool" data-tool="lasso" title="Lasso shapes (A)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="11.5" cy="10.4" rx="8.3" ry="6.3" stroke-dasharray="2 2"/><path d="M17 15c4 1.5 3.8 5-.1 5-2.5 0-3.2-1.4-1.4-2.6"/></svg></span><small>Lasso</small></button>
               <button class="tool copy-tool" id="copyToolBtn" type="button" title="Select a shape to copy" disabled><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 5V4H4v12h1"/></svg></span><small>Copy</small></button>
               <button class="tool recall-tool" id="recallToolBtn" type="button" title="Recall a recent exact shape"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5m3-1v4l3 2"/></svg></span><small>Recall</small></button>
@@ -76,13 +74,6 @@
               <button class="tool segment-erase-tool" data-tool="segment-eraser" title="Erase one edge or arc (X)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="m8 8 13 12M8 16 21 4"/></svg></span><small>Trim</small></button>
               <button class="tool reveal-tool" data-tool="reveal" title="Fill an enclosed region with color (F)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 3 3 3m-5 7 7-8 7 7-7 7a2 2 0 0 1-3 0l-4-4a1.6 1.6 0 0 1 0-2Zm1 0h12m3 0s-2.4 3-2.4 4.5a2.4 2.4 0 0 0 4.8 0C22.4 16 20 13 20 13Z"/></svg></span><small>Fill</small></button>
               <button class="tool" data-tool="region" title="Create a vector outline from a region"><span class="tool-icon" aria-hidden="true">◈</span><small>Region</small></button>
-              <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
-              <button class="tool" data-tool="line" title="Line (L)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 18 12-12"/><circle cx="4.5" cy="19.5" r="1.7"/><circle cx="19.5" cy="4.5" r="1.7"/></svg></span><small>Line</small></button>
-              <button class="tool" data-tool="circle" title="Circle (C)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg></span><small>Circle</small></button>
-              <button class="tool" data-tool="triangle" title="Triangle (T)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 17H3Z"/></svg></span><small>Triangle</small></button>
-              <button class="tool" data-tool="square" title="Square (S)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4Z"/></svg></span><small>Square</small></button>
-              <button class="tool" data-tool="rectangle" title="Rectangle (R)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 6.5h19v11h-19Z"/></svg></span><small>Rectangle</small></button>
-              <button class="tool" data-tool="polygon" title="Polygon (P)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2.8 8 4.6v9.2l-8 4.6-8-4.6V7.4Z"/></svg></span><small>Polygon</small></button>
             </div>
             <div class="rail-style-dock" id="railStyleDock" aria-label="Stroke styling controls">
               <label class="rail-width-control" title="Stroke width">
@@ -92,6 +83,19 @@
               </label>
               <button class="rail-color-button" id="railColorButton" type="button" aria-controls="railColorPopover" aria-label="Choose stroke color" aria-expanded="false"><i id="railColorPreview"></i><small>Color</small></button>
             </div>
+          </div>
+          <div class="rail-navigation-row" role="group" aria-label="Select, pan, and measure">
+            <button class="tool active" data-tool="select" title="Select (V)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 3 13 10-6 .7-2.5 5.8Z"/></svg></span><small>Select</small></button>
+            <button class="tool" data-tool="pan" title="Pan (H or hold Space)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 19v-9a1.4 1.4 0 0 1 2.8 0v3M8.2 14.6V5.4a1.4 1.4 0 0 1 2.8 0V10m2.8 1.2a1.4 1.4 0 0 1 2.8 0v2m0-.8a1.4 1.4 0 0 1 2.8 0v2.3A6.3 6.3 0 0 1 13 21h-1.1c-2 0-3.5-1.1-4.6-2.7l-3-4.3c-.9-1.3.7-2.7 1.8-1.7l2.1 2"/></svg></span><small>Pan</small></button>
+            <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
+          </div>
+          <div class="rail-shape-grid" role="group" aria-label="Draw shapes">
+            <button class="tool" data-tool="line" title="Line (L)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 18 12-12"/><circle cx="4.5" cy="19.5" r="1.7"/><circle cx="19.5" cy="4.5" r="1.7"/></svg></span><small>Line</small></button>
+            <button class="tool" data-tool="circle" title="Circle (C)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg></span><small>Circle</small></button>
+            <button class="tool" data-tool="triangle" title="Triangle (T)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 17H3Z"/></svg></span><small>Triangle</small></button>
+            <button class="tool" data-tool="square" title="Square (S)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4Z"/></svg></span><small>Square</small></button>
+            <button class="tool" data-tool="rectangle" title="Rectangle (R)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 6.5h19v11h-19Z"/></svg></span><small>Rectangle</small></button>
+            <button class="tool" data-tool="polygon" title="Polygon (P)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2.8 8 4.6v9.2l-8 4.6-8-4.6V7.4Z"/></svg></span><small>Polygon</small></button>
           </div>
         </section>
         <section class="panel starters-panel" aria-labelledby="startersTitle">
@@ -732,6 +736,6 @@
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=142-move.1"></script>
+  <script src="app.js?v=143-tools.1"></script>
 </body>
 </html>

@@ -1,0 +1,65 @@
+"""Check the mobile Settings drawer in portrait and landscape."""
+
+import argparse
+from pathlib import Path
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from playwright.sync_api import sync_playwright, expect
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--chromium', help='Path to system Chromium')
+args = parser.parse_args()
+root = Path(__file__).resolve().parents[1]
+handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+
+with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=args.chromium)
+            for width, height in [(900, 415), (980, 450), (390, 844), (390, 600), (820, 1180)]:
+                page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=True,
+                                        reduced_motion='reduce')
+                page.set_default_timeout(5000)
+                assert page.goto(f'http://127.0.0.1:{server.server_port}/').ok
+                drawer = page.locator('#inspector')
+                toggle = page.locator('#mobileInspectorBtn')
+                if toggle.is_visible():
+                    toggle.tap()
+                    expect(drawer).to_have_class('inspector mobile-open')
+                    page.wait_for_function("document.querySelector('#inspector').getBoundingClientRect().right <= innerWidth + 1")
+                expect(drawer).to_be_visible()
+                stats = drawer.evaluate("""drawer => {
+                    const learn = drawer.querySelector('#learnBtn').getBoundingClientRect();
+                    const settings = drawer.querySelector('#focusCanvas').getBoundingClientRect();
+                    const grid = drawer.querySelector('.grid-settings-panel').getBoundingClientRect();
+                    const canvas = drawer.querySelector('.canvas-size-panel').getBoundingClientRect();
+                    const style = getComputedStyle(drawer);
+                    return {
+                        horizontalOverflow: drawer.scrollWidth - drawer.clientWidth,
+                        learnFills: Math.abs(learn.width - (drawer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))) < 2,
+                        stacked: learn.bottom <= settings.top && settings.bottom <= grid.top && grid.bottom <= canvas.top,
+                        layerOverflow: getComputedStyle(drawer.querySelector('.layer-list')).overflowY
+                    };
+                }""")
+                assert stats['learnFills'] and stats['stacked'] and stats['horizontalOverflow'] <= 1, (width, height, stats)
+                if toggle.is_visible():
+                    assert stats['layerOverflow'] == 'visible'
+                    if drawer.evaluate('drawer => drawer.scrollHeight > drawer.clientHeight'):
+                        box = drawer.bounding_box()
+                        cdp = page.context.new_cdp_session(page)
+                        x = round(box['x'] + box['width'] / 2)
+                        y = round(box['y'] + box['height'] * .75)
+                        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+                        for step in range(1, 9):
+                            cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y - 15 * step}]})
+                        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                        page.wait_for_function("document.querySelector('#inspector').scrollTop > 0")
+                        drawer.evaluate('drawer => { drawer.scrollTop = 0; }')
+                page.locator('#learnBtn').tap()
+                expect(page.locator('#learningStudio')).to_be_visible()
+                print(f'{width}×{height}: full-width Learn opens, settings stack, no horizontal overflow')
+                page.close()
+    finally:
+        server.shutdown()
