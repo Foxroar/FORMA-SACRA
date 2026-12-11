@@ -1,11 +1,11 @@
-const CACHE_NAME = 'forma-sacra-shell-v146-safari-zoom.1';
+const CACHE_NAME = 'forma-sacra-shell-v147-stable-pinch.1';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=145-copy-orient.1',
+  './style.css?v=147-stable-pinch.1',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './app.js?v=145-copy-orient.1',
+  './app.js?v=147-stable-pinch.1',
   './manual.js?v=133',
   './constructions.js?v=133',
   './cymatics.js?v=133',

@@ -143,7 +143,7 @@
   let highlightedEraseShape = null;
   let pinchGesture = null, pinchFrame = 0, shapeRotation = null;
   let touchDraftStarted = false, touchPlacementCandidate = null, touchLens = null;
-  const clampZoom = zoom => Math.max(.001, Math.min(4, zoom));
+  const clampZoom = zoom => Math.max(.05, Math.min(4, zoom));
   let saveTimer, lastRecoveryAt = 0;
   let traceSession = { imageIndex: -1, detections: [], sourceWidth: 0, sourceHeight: 0, previewImage: null, run: 0 };
 
@@ -2795,7 +2795,7 @@
         touchUndoGesture = touchUndo ? { start:performance.now(), points:new Map(touchPointers), moved:false } : null;
         navigationFinger = null; nodeDrag=null;
         const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
-        pinchGesture = { distance: Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
+        pinchGesture = { distance: Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
         if (touchDraftStarted) { state.draft = null; hideDimensionPopover(); touchDraftStarted = false; }
         if (shapeRotation?.moved || state.shapeDrag?.moved || state.multiDrag?.moved || state.rulerDrag) scheduleSave();
         shapeRotation = null; state.rulerDrag = null; state.multiDrag = null; state.lassoStart = null; state.lassoCurrent = null;
@@ -3002,8 +3002,8 @@
       if (pinchGesture && touchPointers.size < 2) return;
       if (pinchGesture) {
         const points = [...touchPointers.values()].slice(0, 2), midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
-        const distance = Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
-        const factor = Math.pow(distance / pinchGesture.distance, 1.45);
+        const distance = Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
+        const factor = Math.max(.8, Math.min(1.25, distance / pinchGesture.distance));
         if (!touchUndoGesture || touchUndoGesture.moved) updateZoomAt(factor, pinchGesture.midpoint, midpoint);
         pinchGesture = { distance, midpoint };
         if (!pinchFrame) pinchFrame = requestAnimationFrame(() => { pinchFrame = 0; draw(); });
@@ -8124,6 +8124,12 @@
       cancelErasePreview();
     }
   });
+  // Safari can send a page-pinch gesture alongside the canvas pointer gesture.
+  for (const type of ['gesturestart', 'gesturechange']) {
+    stage.addEventListener(type, event => {
+      if (event.target.closest('#drawingCanvas')) event.preventDefault();
+    }, { passive: false });
+  }
   canvas.addEventListener('pointerdown', pointerDown); canvas.addEventListener('pointermove', pointerMove); canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
