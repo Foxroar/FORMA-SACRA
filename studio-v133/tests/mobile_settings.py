@@ -23,6 +23,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                                         reduced_motion='reduce')
                 page.set_default_timeout(5000)
                 assert page.goto(f'http://127.0.0.1:{server.server_port}/').ok
+                if width == 390 and height == 844:
+                    viewport = page.locator('meta[name="viewport"]').get_attribute('content')
+                    assert 'user-scalable=no' not in viewport and 'maximum-scale=1' not in viewport
+                    page.locator('#zoomReset').click()
+                    page.locator('#zoomOut').click()
+                    page.wait_for_function("document.querySelector('#zoomReset').textContent === '78%'")
+                    page.locator('#zoomReset').click()
+                    expect(page.locator('#zoomReset')).to_have_text('100%')
                 drawer = page.locator('#inspector')
                 toggle = page.locator('#mobileInspectorBtn')
                 if toggle.is_visible():
