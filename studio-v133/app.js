@@ -1692,10 +1692,15 @@
     if (!startPlacement) { draw(); return; }
     startPasteMode({ suggestion: { x: center.x + Math.max(state.gridSize, (bounds.right - bounds.left) / 2), y: center.y } });
   }
+  let pasteBaseShapes = [], pasteAngle = 0, pasteFlipped = false;
   function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null } = {}) {
     if (!shapes.length) return;
     setTool('paste', { redraw: false });
     state.selected = -1; state.copyPanelOpen = false;
+    pasteBaseShapes = shapes.map(shape => JSON.parse(JSON.stringify(shape)));
+    pasteAngle = 0; pasteFlipped = false;
+    $('#pasteAngleInput').value = '0';
+    $('#pasteInvertBtn').setAttribute('aria-pressed', 'false');
     state.pasteShapes = shapes; state.pastePattern = pattern;
     $('#pasteToolbar').classList.toggle('is-starter', Boolean(pattern));
     $('#pasteCount').textContent = pattern ? '' : '0 placed';
@@ -1717,6 +1722,17 @@
     draw();
   }
   let pasteAim, pasteAnchorCache;
+  function orientPastePreview() {
+    if (state.tool !== 'paste' || !pasteBaseShapes.length) return;
+    const pivot = boundsCenter(shapeGroupBounds(pasteBaseShapes));
+    state.pasteShapes = pasteBaseShapes.map(shape => {
+      const flipped = pasteFlipped ? invertedShape(shape, pivot) : shape;
+      return rotatedShape(flipped, pasteAngle * Math.PI / 180, pivot);
+    });
+    state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null;
+    updatePasteGhost(pasteAim || pivot);
+    draw();
+  }
   function updatePasteGhost(raw) {
     if (state.tool !== 'paste' || !state.pasteShapes.length) return;
     pasteAim = raw;
@@ -7745,6 +7761,18 @@
   $('#closeMultiActions').onclick = () => setTool('select');
   $('#cancelPasteBtn').onclick = () => setTool('select');
   $('#pastePreviewBtn').onclick = () => { if (state.pasteGhosts.length) placeClipboard(); };
+  $('#pasteInvertBtn').onclick = () => {
+    pasteFlipped = !pasteFlipped;
+    $('#pasteInvertBtn').setAttribute('aria-pressed', String(pasteFlipped));
+    orientPastePreview();
+  };
+  $('#pasteAngleInput').addEventListener('change', event => {
+    const degrees = event.target.valueAsNumber;
+    if (!Number.isFinite(degrees)) { event.target.value = String(pasteAngle); return; }
+    pasteAngle = ((degrees % 360) + 360) % 360;
+    event.target.value = String(pasteAngle);
+    orientPastePreview();
+  });
   $('#repeatPreviewBtn').onclick = placeRepeatCopy;
   $('#repeatCopyBtn').onclick = () => startRepeatMode();
   $('#copyToolBtn').onclick = startCopyPicker;

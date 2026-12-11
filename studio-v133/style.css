@@ -1936,3 +1936,6 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 
 .rail-shape-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; gap: 2px; margin-top: 3px; padding-top: 5px; border-top: 1px solid rgba(136,216,255,.17); }
 .rail-shape-grid .tool { width: min(44px, 100%); min-height: var(--tool-height, 44px); }
+.paste-toolbar .paste-angle-label { display: inline-flex; align-items: center; gap: 3px; color: #eadfff; font-size: 11px; white-space: nowrap; }
+.paste-toolbar #pasteAngleInput { width: 55px; min-height: 36px; padding: 4px; border: 1px solid rgba(191,167,255,.45); border-radius: 6px; color: #fff; background: #251e33; font-size: 14px; text-align: right; }
+.paste-toolbar #pasteInvertBtn[aria-pressed="true"] { color: #14111b; background: #aaffdc; }

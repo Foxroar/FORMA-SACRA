@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=144-tool-divider.1" />
+<link rel="stylesheet" href="style.css?v=145-copy-orient.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -287,6 +287,8 @@
         <div class="paste-toolbar" id="pasteToolbar" hidden>
           <button id="cancelPasteBtn" type="button">Cancel</button>
           <button class="place-preview" id="pastePreviewBtn" type="button">Place</button>
+          <button id="pasteInvertBtn" type="button" aria-pressed="false" title="Flip the copied geometry vertically">Flip</button>
+          <label class="paste-angle-label" for="pasteAngleInput">Angle <input id="pasteAngleInput" type="number" inputmode="decimal" min="0" max="360" step="any" value="0" aria-label="Copied shape rotation in degrees" />°</label>
           <span class="copy-picker-symbol">⌖</span>
           <span class="paste-title"><b>Stamp copied geometry</b><small>Crosshair marks center · each tap places another</small></span>
           <em id="pasteCount" role="status">0 placed</em>
@@ -736,6 +738,6 @@
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=144-tool-divider.1"></script>
+  <script src="app.js?v=145-copy-orient.1"></script>
 </body>
 </html>
