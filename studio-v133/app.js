@@ -2910,6 +2910,18 @@
       return;
     }
     if (state.tool === 'select') {
+      if (moveWholeIndex >= 0) {
+        const index = moveWholeIndex, shape = state.shapes[index];
+        moveWholeIndex = -1;
+        $('#moveSelectedBtn').setAttribute('aria-pressed', 'false');
+        if (isCopyable(shape)) {
+          const center = shapeAnchor(shape), target = snapPoint(raw);
+          snapshot();
+          state.shapes[index] = translatedShape(shape, target.x - center.x, target.y - center.y);
+          state.selected = index; rememberCopySource(state.shapes[index]); scheduleSave();
+        }
+        canvas.style.cursor = 'default'; draw(); return;
+      }
       const candidates = [];
       state.selected = hitTest(raw,candidates);
       overlaps = candidates.sort((a,b)=>a.distance-b.distance || b.index-a.index)
@@ -7636,6 +7648,13 @@
     if (shapeEdit) { closeShapeEdit(); draw(); }
     syncRotationPanel();
   });
+  let moveWholeIndex = -1;
+  $('#moveSelectedBtn').onclick = () => {
+    moveWholeIndex = state.selected;
+    $('#moveSelectedBtn').setAttribute('aria-pressed', 'true');
+    $('#selectionLabel').textContent = 'Move whole shape · tap its new center';
+    canvas.style.cursor = 'move';
+  };
   $('#copySelectedBtn').onclick = () => copySelectionForPlacement(true);
   $('#centerMarkBtn').onclick = toggleSelectedCenterMark;
   $('#scaleDownBtn').onclick = () => transformSelected('scale', .9);
