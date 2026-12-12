@@ -135,6 +135,7 @@
     `],
     ['projects', 'Projects, backups and file transfer', `
       <h4>Manage drawings</h4>
+      <p>Undo and Redo stay with each drawing in this browser, even after you close it. The studio keeps up to 50 recent steps, fewer for large drawings. A new edit clears Redo. Older drawings can step back to earlier saved versions if available. One such step may undo several changes together. Tap Redo to return.</p>
       <p>Use Projects in the header to open your gallery. Open a drawing, rename it, duplicate it, or save a version. Earlier versions let you open a restored copy. New canvas starts an independent drawing and keeps the current drawing in the gallery.</p>
       <h4>Keep an editable backup</h4>
       <p>In Projects, open Save checkpoint on a project card and name the version. Open a named checkpoint to create a separate editable copy. The original project and checkpoint stay available.</p>
