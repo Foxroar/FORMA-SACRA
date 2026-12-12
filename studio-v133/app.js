@@ -490,6 +490,10 @@
     let moved = shapes.map(shape => translatedShape(shape, dx, dy));
     if (!moved.length) return { shapes: moved, matches: [] };
     if (snapsBypassed()) return { shapes: moved, matches: [] };
+    if (moved.length === 1 && !sectionRemainders && moved[0].type === 'circle') {
+      const lock = circleCenterLock(moved[0], excludedIndices, state.tool === 'paste' ? 'paste' : '');
+      if (lock) return { shapes: [lock.shape], matches: lock.matches };
+    }
     const fixedShapes = state.shapes.filter((shape, index) => !excludedIndices.has(index) && shapeIsVisible(shape));
     const stationary = sectionRemainders ? fixedShapes.flatMap(shape => sectionRemainders.get(shape) ?? [shape]) : fixedShapes;
     const fixed = state.snap ? groupAnchors(stationary, true) : [];
@@ -633,52 +637,71 @@
   }
 
   const hexDirections = Array.from({ length: 6 }, (_, index) => polar(1, index * Math.PI / 3));
-  function sacredCircleTargets(circle, excludeIndex) {
-    if (circle.type !== 'circle' || !(circle.r > 0)) return { targets: [], dualTargets: [], conflict: false };
-    const radiusTolerance = circle.r * 1e-10;
-    const peers = state.shapes.map((shape, index) => ({ shape, index })).filter(({ shape, index }) => index !== excludeIndex && shapeIsVisible(shape) && shape.type === 'circle' && Math.abs(shape.r - circle.r) <= radiusTolerance);
-    const targets = [], dualTargets = [], threshold = 20 / state.zoom;
-    peers.forEach(({ shape }) => {
-      // Equal circles belong on a discrete hexagonal lattice.  The previous
-      // radial projection followed the pointer continuously, which looked
-      // locked while still allowing the construction to drift out of phase.
-      for (const { x: cosine, y: sine } of hexDirections) {
-        targets.push({ x: shape.c.x + cosine * circle.r, y: shape.c.y + sine * circle.r, kind: 'sacred hex lock', count: 12 });
-        targets.push({ x: shape.c.x + cosine * circle.r * 2, y: shape.c.y + sine * circle.r * 2, kind: 'sacred tangent lock', count: 10 });
+  // A first spoke may be horizontal or vertical. Once a neighbor is exactly
+  // one radius away, use that direction for the six spokes of this ring.
+  const initialSpokes = [...hexDirections, ...hexDirections.map(({x,y}) => ({x:-y, y:x}))];
+  function circleSpokes(circle, peers = state.shapes) {
+    const neighbor = peers.find(other => other !== circle && other.type === 'circle' &&
+      Math.abs(other.r - circle.r) <= circle.r * 1e-10 && shapeIsVisible(other) &&
+      Math.abs(dist(other.c, circle.c) - circle.r) <= circle.r * 1e-10);
+    if (!neighbor) return initialSpokes;
+    const angle = Math.atan2(neighbor.c.y - circle.c.y, neighbor.c.x - circle.c.x);
+    return hexDirections.map((_, i) => polar(1, angle + i * Math.PI / 3));
+  }
+
+  function circleCenterLock(circle, excluded, scope) {
+    if (!state.snap || snapsBypassed() || circle.type !== 'circle' || !(circle.r > 0)) return null;
+    const { r, c } = circle, reach = 20 / state.zoom;
+    const peers = state.shapes.filter((other, index) => other.type === 'circle' &&
+      !excluded.has(index) && Math.abs(other.r - r) <= r * 1e-10 && shapeIsVisible(other) &&
+      dist(other.c, c) <= 3 * r + reach);
+    const targets = [], crossingPeers = [];
+    for (const peer of peers) {
+      const distance = dist(peer.c, c);
+      const onRing = Math.abs(distance - r) <= reach;
+      const tangent = Math.abs(distance - 2 * r) <= reach;
+      if (!onRing && !tangent) continue;
+      if (onRing) crossingPeers.push(peer);
+      for (const {x, y} of circleSpokes(peer, peers)) {
+        if (onRing) targets.push({ x: peer.c.x + x*r, y: peer.c.y + y*r, kind: 'sacred hex lock', count: 12 });
+        if (tangent) targets.push({ x: peer.c.x + x*2*r, y: peer.c.y + y*2*r, kind: 'sacred tangent lock', count: 10 });
       }
-      targets.push(
-        { x: shape.c.x + circle.r, y: shape.c.y, kind: 'sacred axis lock', count: 7 },
-        { x: shape.c.x - circle.r, y: shape.c.y, kind: 'sacred axis lock', count: 7 },
-        { x: shape.c.x, y: shape.c.y + circle.r, kind: 'sacred axis lock', count: 7 },
-        { x: shape.c.x, y: shape.c.y - circle.r, kind: 'sacred axis lock', count: 7 },
-        { x: shape.c.x + circle.r * 2, y: shape.c.y, kind: 'sacred tangent axis lock', count: 9 },
-        { x: shape.c.x - circle.r * 2, y: shape.c.y, kind: 'sacred tangent axis lock', count: 9 },
-        { x: shape.c.x, y: shape.c.y + circle.r * 2, kind: 'sacred tangent axis lock', count: 9 },
-        { x: shape.c.x, y: shape.c.y - circle.r * 2, kind: 'sacred tangent axis lock', count: 9 }
-      );
-    });
-    for (let first = 0; first < peers.length; first++) for (let second = first + 1; second < peers.length; second++) {
-      circleIntersections({ c: peers[first].shape.c, r: circle.r }, { c: peers[second].shape.c, r: circle.r }).forEach(point => {
-        const target = { ...point, kind: 'sacred dual lock', count: 14 }; targets.push(target); dualTargets.push(target);
-      });
     }
-    const nearPhasePeers = peers.filter(({ shape }) => Math.abs(dist(circle.c, shape.c) - circle.r) < threshold);
-    const hasReachableDualLock = dualTargets.some(target => dist(circle.c, target) < threshold);
-    return { targets: uniquePoints(targets, .01), dualTargets: uniquePoints(dualTargets, .01), conflict: nearPhasePeers.length >= 2 && !hasReachableDualLock };
+    // Only circles within one snap distance of the pointer's intended
+    // center can contribute a shared intersection. Never average positions.
+    crossingPeers.forEach((peer, i) => {
+      for (let j = 0; j < i; j++) {
+        for (const point of circleIntersections(peer, crossingPeers[j])) {
+          targets.push({ ...point, kind: 'sacred dual lock', count: 14 });
+        }
+      }
+    });
+    const best = bestAnchorMatch([c], targets, reach, .25 / state.zoom, scope);
+    if (!best) return null;
+    const {x, y} = best.target;
+    const shape = translatedShape(circle, x - c.x, y - c.y);
+    shape.c = {x, y};
+    return {shape, matches: [{...best.target, snapped: true}]};
   }
 
   function snapTranslatedShape(shape, dx, dy, excludeIndex) {
     let moved = translatedShape(shape, dx, dy);
     if (snapsBypassed()) return { shape:moved,matches:[],phaseConflict:false };
+    const lock = circleCenterLock(moved, new Set([excludeIndex]), state.repeatMode ? 'repeat' : '');
+    if (lock) return lock;
+    // Repeat aims the center. A nearby rim must never displace that center.
+    if (state.repeatMode && moved.type === 'circle') {
+      const fixed = state.snap ? nearbyPointAnchors(moved.c, excludeIndex, 18 / state.zoom) : [];
+      const match = bestAnchorMatch([moved.c], fixed, 18 / state.zoom, .25 / state.zoom, 'repeat');
+      const target = match?.target || snapToGrid(moved.c);
+      moved.c = { x: target.x, y: target.y };
+      return { shape: moved, matches: match || target.snapped ?
+        [{ ...target, kind: target.kind || target.snapKind, snapped: true }] : [] };
+    }
     const fixed = state.snap ? clusterAnchors(anchors(excludeIndex), Math.max(.05 / state.zoom, .00001)) : [];
     const primary = shapeAnchor(moved);
-    const sacred = state.snap ? sacredCircleTargets(moved, excludeIndex) : { targets: [], dualTargets: [] };
-    // A circle-circle dual intersection is the strongest possible sacred
-    // lock, followed by an existing exact vertex, then the phase lattice.
     const scope = state.repeatMode ? 'repeat' : '';
-    let best = bestAnchorMatch([primary], sacred.dualTargets, 20 / state.zoom, .25 / state.zoom, scope);
-    if (!best) best = bestAnchorMatch([primary], fixed, 18 / state.zoom, .25 / state.zoom, scope);
-    if (!best) best = bestAnchorMatch([primary], sacred.targets, 16 / state.zoom, .25 / state.zoom, scope);
+    let best = bestAnchorMatch([primary], fixed, 18 / state.zoom, .25 / state.zoom, scope);
     if (!best) best = bestAnchorMatch(shapeAnchors(moved), fixed, 12 / state.zoom, .25 / state.zoom);
     if (!best) {
       const grid = snapToGrid(primary);
@@ -1296,20 +1319,20 @@
       const source = repeatSource();
       if (source) state.repeatGhost.width = source.width;
       renderShape({ ...state.repeatGhost, color: state.phaseConflict ? '#ff7fa8' : '#aad6ff' }, true, -1, true);
-      if (!state.phaseConflict) drawPlacementCrosshair(shapeAnchor(state.repeatGhost));
+      if (!state.phaseConflict) drawPlacementCrosshair(shapeAnchor(state.repeatGhost), state.snapTargets.length > 0);
     }
     state.pasteGhosts.forEach(shape => renderShape({ ...shape, color: '#aad6ff' }, true, -1, true));
-    if (state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(boundsCenter(shapeGroupBounds(state.pasteGhosts)));
+    if (state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(boundsCenter(shapeGroupBounds(state.pasteGhosts)), state.snapTargets.length > 0);
     drawRuler();
     if (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool)) drawSnapMarker(state.hover);
     if (draftPreview) {
       if (state.snap && state.tool !== 'line') sceneIntersections(draftPreview).forEach(point => drawSnapMarker(point, true));
       drawLiveDimension(draftPreview, state.hover);
     }
-    if (state.snap && state.repeatMode && !state.exporting) {
+    if (state.snap && !snapsBypassed() && state.repeatMode && !state.exporting) {
       const source = repeatSource();
       if (source?.type === 'circle') {
-        for (const direction of hexDirections) {
+        for (const direction of circleSpokes(source)) {
           drawSnapMarker({ x: source.c.x + direction.x * source.r,
             y: source.c.y + direction.y * source.r, snapped: true }, true);
         }
@@ -1388,11 +1411,11 @@
     if (!boxes.length) return { left: 0, right: 0, top: 0, bottom: 0 };
     return { left: Math.min(...boxes.map(box => box.left)), right: Math.max(...boxes.map(box => box.right)), top: Math.min(...boxes.map(box => box.top)), bottom: Math.max(...boxes.map(box => box.bottom)) };
   }
-  function drawPlacementCrosshair(point) {
+  function drawPlacementCrosshair(point, locked = true) {
     if (!point || state.exporting) return;
     const arm = 14 / state.zoom, gap = 4 / state.zoom, radius = 8 / state.zoom;
     ctx.save();
-    ctx.strokeStyle = '#9fffd7'; ctx.fillStyle = '#9fffd7'; ctx.lineWidth = 1.5 / state.zoom;
+    ctx.strokeStyle = ctx.fillStyle = locked ? '#9fffd7' : '#aad6ff'; ctx.lineWidth = 1.5 / state.zoom;
     ctx.shadowColor = '#9fffd7'; ctx.shadowBlur = 10 / state.zoom;
     ctx.beginPath(); ctx.arc(point.x, point.y, radius, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath();
@@ -2184,31 +2207,13 @@
     $('#copyToolBtn').classList.add('active');
     $('#toolBadge').textContent = 'Choose shape'; canvas.style.cursor = 'pointer'; draw();
   }
-  function snapRepeatedCircle(source, raw) {
-    const anchor = source.c;
-    const rowHeight = source.r * Math.sqrt(3) / 2;
-    const phaseTargets = sacredCircleTargets({ ...source, c: raw }, -1).targets.flatMap(target => {
-      const row = Math.round((target.y - anchor.y) / rowHeight);
-      const column = Math.round((target.x - anchor.x) / source.r - row / 2);
-      const x = anchor.x + (column + row / 2) * source.r, y = anchor.y + row * rowHeight;
-      return Math.hypot(target.x - x, target.y - y) <= 1e-8 * source.r ? [{ ...target, x, y }] : [];
-    });
-    const best = bestAnchorMatch([raw], phaseTargets, 20 / state.zoom, .25 / state.zoom, 'repeat');
-    const target = best?.target || snapToGrid(raw);
-    const shape = translatedShape(source, target.x - anchor.x, target.y - anchor.y);
-    shape.c = { x: target.x, y: target.y };
-    const matches = best || target.snapped ? [{ x: target.x, y: target.y, kind: target.kind || target.snapKind, snapped: true }] : [];
-    return { shape, matches };
-  }
   let repeatAim, repeatNotice = '';
   function updateRepeatGhost(raw) {
     repeatAim = raw;
     repeatNotice = '';
     const source = repeatSource(); if (!source) { stopRepeatMode(); return; }
     const anchor = shapeAnchor(source);
-    const result = state.snap && !snapsBypassed() && source.type === 'circle' && source.r > 0
-      ? snapRepeatedCircle(source, raw)
-      : snapTranslatedShape(source, raw.x - anchor.x, raw.y - anchor.y, -1);
+    const result = snapTranslatedShape(source, raw.x - anchor.x, raw.y - anchor.y, -1);
     state.repeatGhost = result.shape; state.snapTargets = result.matches; state.phaseConflict = Boolean(result.phaseConflict);
   }
   function repeatPositionOccupied(ghost) {
@@ -2223,7 +2228,7 @@
     const sacred = state.snap && !snapsBypassed();
     const step = !sacred && state.gridSnap && !snapsBypassed() ? Math.max(source.r,state.gridSize) : source.r;
     for (let ring = 1; ring <= 3; ring++) {
-      for (const {x,y} of hexDirections) {
+      for (const {x,y} of (sacred ? circleSpokes(source) : hexDirections)) {
         const raw = {x:source.c.x+x*step*ring,y:source.c.y+y*step*ring};
         const center = sacred ? raw : snapToGrid(raw);
         const screen = worldToScreen(center);
