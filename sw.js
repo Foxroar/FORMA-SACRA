@@ -1,9 +1,14 @@
-const CACHE_NAME = 'forma-sacra-shell-v70';
+const CACHE_NAME = 'forma-sacra-shell-v148-move-orient.1';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=70',
-  './app.js?v=70',
+  './style.css?v=148-move-orient.1',
+  './vector-import.js?v=133',
+  './sections.js?v=133',
+  './app.js?v=148-move-orient.1',
+  './manual.js?v=133',
+  './constructions.js?v=133',
+  './cymatics.js?v=133',
   './manifest.webmanifest?v=69',
   './forma-sacra-icon.svg',
   './forma-sacra-icon-180.png',

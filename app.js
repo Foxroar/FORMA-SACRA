@@ -143,7 +143,7 @@
   let highlightedEraseShape = null;
   let pinchGesture = null, pinchFrame = 0, shapeRotation = null;
   let touchDraftStarted = false, touchPlacementCandidate = null, touchLens = null;
-  const clampZoom = zoom => Math.max(.001, Math.min(4, zoom));
+  const clampZoom = zoom => Math.max(.05, Math.min(4, zoom));
   let saveTimer, lastRecoveryAt = 0;
   let traceSession = { imageIndex: -1, detections: [], sourceWidth: 0, sourceHeight: 0, previewImage: null, run: 0 };
 
@@ -510,7 +510,8 @@
     const best = bestGroupTranslation(moving, fixed, 16 / state.zoom, shapes.length > 1 ? 2 : 1, ownerCoverage, scope ? center : null, scope);
     if (!best) {
       // A cut endpoint can lock to a midpoint or an intersection even when the group cannot register.
-      const match = sectionRemainders && bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
+      const match = (sectionRemainders || (state.tool === 'paste' && pasteMoveIndex >= 0)) &&
+        bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
       if (match) {
         moved = moved.map(shape => translatedShape(shape, match.target.x - match.source.x, match.target.y - match.source.y));
         return { shapes: moved, matches: [{ ...match.target, snapped: true }] };
@@ -597,6 +598,23 @@
     const geometryLock = snapToGeometryAnchor(point, excludeIndex);
     return geometryLock || snapToGrid(point);
   }
+  function snapToShapeEdge(point) {
+    if (!state.snap || snapsBypassed()) return null;
+    let closest = null;
+    let distance = 18 / state.zoom;
+    for (const shape of state.shapes) {
+      if (!shapeIsVisible(shape) || !isCopyable(shape)) continue;
+      for (const edge of sectionEdges(shape)) {
+        const near = SectionGeometry.nearest(edge, point);
+        if (near.distance < distance) {
+          distance = near.distance;
+          closest = { ...SectionGeometry.at(edge, near.t), snapped: true,
+            snapKind: 'shape edge lock', kind: 'edge' };
+        }
+      }
+    }
+    return closest;
+  }
   let linePointer = null;
   function drawingPoint(raw) {
     if (snapChoice?.scope === 'point' && dist(raw, snapChoice.raw) > 12 / state.zoom) snapChoice = null;
@@ -607,7 +625,7 @@
       linePointer = raw;
       const mode = state.lineSnapMode;
       if (mode === 'grid') return snapToGrid(raw);
-      if (mode === 'vertices') return snapToGeometryAnchor(raw, -1, 8) || snapToRuler(raw) || { ...raw, snapped: false };
+      if (mode === 'vertices') return snapToGeometryAnchor(raw) || snapToShapeEdge(raw) || snapToRuler(raw) || { ...raw, snapped: false };
       return { ...raw, snapped: false };
     }
     const point = snapPoint(raw);
@@ -744,7 +762,8 @@
       line: state.draft ? 'Line · tap end or enter length' : 'Line · tap start',
       measure: state.draft ? 'Measure · tap second point' : 'Measure · tap first point',
       reveal: 'Fill · tap an enclosed area', region: 'Region · tap inside a shape',
-      section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke', paste: 'Copy · tap or choose Place',
+      section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke',
+      paste: pasteMoveIndex >= 0 ? 'Move shape · tap or choose Place' : 'Copy · tap or choose Place',
       repeat: pencilMode ? 'Repeat · use Pencil or Place' : 'Repeat · tap a new center',
       'copy-pick': 'Repeat · tap the source shape',
       eraser: highlightedEraseShape ? 'Erase · tap highlighted shape again' : state.eraseHover >= 0 ? 'Erase · highlighted shape' : 'Erase · tap a stroke',
@@ -1675,15 +1694,24 @@
     if (!startPlacement) { draw(); return; }
     startPasteMode({ suggestion: { x: center.x + Math.max(state.gridSize, (bounds.right - bounds.left) / 2), y: center.y } });
   }
-  function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null } = {}) {
+  let pasteBaseShapes = [], pasteAngle = 0, pasteFlipped = false, pasteMoveIndex = -1;
+  function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null, moveIndex = -1 } = {}) {
     if (!shapes.length) return;
     setTool('paste', { redraw: false });
+    pasteMoveIndex = moveIndex;
+    state.pasteExcludedIndices = moveIndex >= 0 ? new Set([moveIndex]) : new Set();
     state.selected = -1; state.copyPanelOpen = false;
+    pasteBaseShapes = shapes.map(shape => JSON.parse(JSON.stringify(shape)));
+    pasteAngle = 0; pasteFlipped = false;
+    $('#pasteAngleInput').value = '0';
+    $('#pasteInvertBtn').setAttribute('aria-pressed', 'false');
     state.pasteShapes = shapes; state.pastePattern = pattern;
     $('#pasteToolbar').classList.toggle('is-starter', Boolean(pattern));
-    $('#pasteCount').textContent = pattern ? '' : '0 placed';
-    $('#pasteToolbar b').textContent = pattern ? `${pattern.name} preview` : 'Copy preview';
-    $('#pasteToolbar small').textContent = 'Tap to place · or drag and release';
+    $('#pasteCount').textContent = moveIndex >= 0 || pattern ? '' : '0 placed';
+    $('#pasteToolbar b').textContent = moveIndex >= 0 ? 'Move shape' : pattern ? `${pattern.name} preview` : 'Copy preview';
+    $('#pasteToolbar small').textContent = moveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
+    $('#pasteAngleInput').parentElement.firstChild.textContent = moveIndex >= 0 ? 'Orientation ' : 'Angle ';
+    $('#pasteAngleInput').setAttribute('aria-label', moveIndex >= 0 ? 'Move shape orientation in degrees' : 'Copied shape rotation in degrees');
     $('#cancelPasteBtn').textContent = 'Cancel';
     const rect = canvas.getBoundingClientRect();
     if (suggestion) {
@@ -1700,11 +1728,26 @@
     draw();
   }
   let pasteAim, pasteAnchorCache;
+  function orientPastePreview() {
+    if (state.tool !== 'paste' || !pasteBaseShapes.length) return;
+    const pivot = boundsCenter(shapeGroupBounds(pasteBaseShapes));
+    state.pasteShapes = pasteBaseShapes.map(shape => {
+      const flipped = pasteFlipped ? invertedShape(shape, pivot) : shape;
+      return rotatedShape(flipped, pasteAngle * Math.PI / 180, pivot);
+    });
+    state.pasteExcludedIndices = pasteMoveIndex >= 0 ? new Set([pasteMoveIndex]) : new Set();
+    state.pasteLastRaw = null;
+    updatePasteGhost(pasteAim || pivot);
+    draw();
+  }
   function updatePasteGhost(raw) {
     if (state.tool !== 'paste' || !state.pasteShapes.length) return;
     pasteAim = raw;
-    $('#pasteToolbar small').textContent = 'Tap to place · or drag and release';
-    if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) { state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; }
+    $('#pasteToolbar small').textContent = pasteMoveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
+    if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) {
+      state.pasteExcludedIndices = pasteMoveIndex >= 0 ? new Set([pasteMoveIndex]) : new Set();
+      state.pasteLastRaw = null;
+    }
     const result = snapShapeGroup(state.pasteShapes, raw.x, raw.y, state.pasteExcludedIndices);
     state.pasteGhosts = result.shapes; state.snapTargets = result.matches;
   }
@@ -1713,6 +1756,17 @@
     if (raw) updatePasteGhost(raw);
     recentSnapChoice = snapChoice = null;
     if (!state.pasteGhosts.length) return;
+    if (pasteMoveIndex >= 0) {
+      const index = pasteMoveIndex, original = state.shapes[index];
+      if (!isCopyable(original)) return;
+      snapshot();
+      state.shapes[index] = { ...state.pasteGhosts[0], id: original.id, layerId: original.layerId };
+      pasteMoveIndex = -1;
+      setTool('select', { redraw: false });
+      state.selected = index; state.copyPanelOpen = true;
+      rememberCopySource(state.shapes[index]); scheduleSave(); draw();
+      return;
+    }
     const pattern = state.pastePattern;
     const position = boundsCenter(shapeGroupBounds(state.pasteGhosts));
     if (!pattern && state.pasteLastRaw && dist(position, state.pasteLastRaw) < .1 / state.zoom) {
@@ -2722,6 +2776,7 @@
   }
 
   function setTool(tool, { redraw = true } = {}) {
+    if (tool !== 'paste') pasteMoveIndex = -1;
     canvasNotice='';
     overlaps=[]; overlapPoint=null; linkHighlight=[]; nodeModeId=null; nodeDrag=null;
     if (!['select','lasso','pan'].includes(tool)) isolatedIds=null;
@@ -2762,7 +2817,7 @@
         touchUndoGesture = touchUndo ? { start:performance.now(), points:new Map(touchPointers), moved:false } : null;
         navigationFinger = null; nodeDrag=null;
         const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
-        pinchGesture = { distance: Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
+        pinchGesture = { distance: Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
         if (touchDraftStarted) { state.draft = null; hideDimensionPopover(); touchDraftStarted = false; }
         if (shapeRotation?.moved || state.shapeDrag?.moved || state.multiDrag?.moved || state.rulerDrag) scheduleSave();
         shapeRotation = null; state.rulerDrag = null; state.multiDrag = null; state.lassoStart = null; state.lassoCurrent = null;
@@ -2957,8 +3012,8 @@
       if (pinchGesture && touchPointers.size < 2) return;
       if (pinchGesture) {
         const points = [...touchPointers.values()].slice(0, 2), midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
-        const distance = Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
-        const factor = Math.pow(distance / pinchGesture.distance, 1.45);
+        const distance = Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
+        const factor = Math.max(.8, Math.min(1.25, distance / pinchGesture.distance));
         if (!touchUndoGesture || touchUndoGesture.moved) updateZoomAt(factor, pinchGesture.midpoint, midpoint);
         pinchGesture = { distance, midpoint };
         if (!pinchFrame) pinchFrame = requestAnimationFrame(() => { pinchFrame = 0; draw(); });
@@ -4507,10 +4562,30 @@
     catch { return {}; }
   };
   function indexActiveProject() {
-    $('#activeProjectName').textContent = activeProjectName;
+    $('#activeProjectName').value = activeProjectName;
     try { localStorage.setItem(PROJECT_INDEX_KEY, JSON.stringify({ id: activeProjectId, name: activeProjectName, practice: practiceSession, mirrorSavedAt })); }
     catch { /* IndexedDB remains available when local storage is full. */ }
   }
+  $('#activeProjectName').addEventListener('focus', event => event.target.select());
+  $('#activeProjectName').addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); }
+    if (event.key === 'Escape') { event.target.value = activeProjectName; event.target.blur(); }
+  });
+  $('#activeProjectName').addEventListener('change', async event => {
+    activeProjectName = event.target.value.trim().slice(0, 120) || draftProjectName;
+    indexActiveProject();
+    const id = activeProjectId, name = activeProjectName;
+    try {
+      await saveGalleryProject();
+      await projectTransaction('readwrite', store => {
+        const current = store.get(id);
+        current.onsuccess = () => { if (current.result) store.put({ ...current.result, name }); };
+        return current;
+      });
+      $('#saveState').textContent = 'Saved locally';
+    } catch { $('#saveState').textContent = 'Name could not be saved'; }
+  });
   function openProjectDatabase() {
     if (!projectDatabase) projectDatabase = new Promise((resolve, reject) => {
       if (!window.indexedDB) { reject(new Error('Project storage is unavailable in this browser.')); return; }
@@ -7599,6 +7674,12 @@
     if (shapeEdit) { closeShapeEdit(); draw(); }
     syncRotationPanel();
   });
+  $('#moveSelectedBtn').onclick = () => {
+    const index = state.selected, shape = state.shapes[index];
+    if (!isCopyable(shape)) return;
+    const center = boundsCenter(shapeGroupBounds([shape]));
+    startPasteMode({ shapes: [translatedShape(shape, -center.x, -center.y)], suggestion: center, moveIndex: index });
+  };
   $('#copySelectedBtn').onclick = () => copySelectionForPlacement(true);
   $('#centerMarkBtn').onclick = toggleSelectedCenterMark;
   $('#scaleDownBtn').onclick = () => transformSelected('scale', .9);
@@ -7689,6 +7770,18 @@
   $('#closeMultiActions').onclick = () => setTool('select');
   $('#cancelPasteBtn').onclick = () => setTool('select');
   $('#pastePreviewBtn').onclick = () => { if (state.pasteGhosts.length) placeClipboard(); };
+  $('#pasteInvertBtn').onclick = () => {
+    pasteFlipped = !pasteFlipped;
+    $('#pasteInvertBtn').setAttribute('aria-pressed', String(pasteFlipped));
+    orientPastePreview();
+  };
+  $('#pasteAngleInput').addEventListener('change', event => {
+    const degrees = event.target.valueAsNumber;
+    if (!Number.isFinite(degrees)) { event.target.value = String(pasteAngle); return; }
+    pasteAngle = ((degrees % 360) + 360) % 360;
+    event.target.value = String(pasteAngle);
+    orientPastePreview();
+  });
   $('#repeatPreviewBtn').onclick = placeRepeatCopy;
   $('#repeatCopyBtn').onclick = () => startRepeatMode();
   $('#copyToolBtn').onclick = startCopyPicker;
@@ -7730,12 +7823,6 @@
   $('.toolrail').addEventListener('click', event => { if (event.target.closest('.tool') && mobileDrawers.matches) closeMobileTools(); });
   const closeMobileInspector = () => { $('#inspector').classList.remove('mobile-open'); $('#mobileInspectorBtn').setAttribute('aria-expanded', 'false'); $('#mobileInspectorBtn').setAttribute('aria-label', 'Open drawing settings'); };
   $('#mobileInspectorBtn').onclick = () => { const open = !$('#inspector').classList.contains('mobile-open'); closeMobileTools(); $('#inspector').classList.toggle('mobile-open', open); $('#mobileInspectorBtn').setAttribute('aria-expanded', String(open)); $('#mobileInspectorBtn').setAttribute('aria-label', open ? 'Close drawing settings' : 'Open drawing settings'); };
-  function showDesktopInspector(visible) {
-    $('main').classList.toggle('inspector-collapsed', !visible);
-    $('#inspectorToggle').setAttribute('aria-expanded', String(visible));
-    resize();
-  }
-  $('#inspectorToggle').onclick = () => showDesktopInspector($('#inspectorToggle').getAttribute('aria-expanded') === 'false');
   mobileDrawers.addEventListener('change', () => { closeMobileTools(); closeMobileInspector(); setExportMenu(false); });
   let mobileHintTimer;
   const showMobileActionHint = button => {
@@ -8046,6 +8133,12 @@
       cancelErasePreview();
     }
   });
+  // Safari can send a page-pinch gesture alongside the canvas pointer gesture.
+  for (const type of ['gesturestart', 'gesturechange']) {
+    stage.addEventListener(type, event => {
+      if (event.target.closest('#drawingCanvas')) event.preventDefault();
+    }, { passive: false });
+  }
   canvas.addEventListener('pointerdown', pointerDown); canvas.addEventListener('pointermove', pointerMove); canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
@@ -8136,7 +8229,6 @@
   const workspaceToolOptions = () => [...$('#workspaceTool').options].map(option => option.value);
   function applyWorkspaceOpening() {
     if (!workspaceDefaults) return;
-    showDesktopInspector(workspaceDefaults.inspector !== false);
     if (practiceSession) return;
     if (workspaceDefaults.rulerVisible === true) toggleRuler(true);
     setTool(workspaceToolOptions().includes(workspaceDefaults.tool) ? workspaceDefaults.tool : 'select');
@@ -8145,7 +8237,6 @@
     const setup = workspaceDefaults;
     $('#workspaceLaunch').value = setup?.launch === 'blank' ? 'blank' : 'resume';
     $('#workspaceTool').value = workspaceToolOptions().includes(setup?.tool) ? setup.tool : 'select';
-    $('#workspaceInspector').checked = setup?.inspector ?? !$('main').classList.contains('inspector-collapsed');
     $('#workspaceRuler').checked = setup?.rulerVisible ?? state.ruler.visible;
     $('#removeWorkspaceDefaults').disabled = !setup;
     const pattern = $('#gridType').selectedOptions[0].textContent;
@@ -8154,8 +8245,7 @@
     $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases currently inherit your workspace settings.');
   }
   function restoreHelpFocus(button) {
-    const opener = mobileDrawers.matches ? '#mobileInspectorBtn'
-      : $('main').classList.contains('inspector-collapsed') ? '#inspectorToggle' : button;
+    const opener = mobileDrawers.matches ? '#mobileInspectorBtn' : button;
     $(opener).focus({ preventScroll: true });
   }
   let manualReturn = null;
@@ -8195,7 +8285,7 @@
     const settings = workspaceSettings(savedState());
     settings.ruler = { ...settings.ruler, c: { x: 0, y: 0 } };
     const next = { settings, zoom: state.zoom, launch: $('#workspaceLaunch').value, tool: $('#workspaceTool').value,
-      inspector: $('#workspaceInspector').checked, rulerVisible: $('#workspaceRuler').checked };
+      rulerVisible: $('#workspaceRuler').checked };
     try {
       localStorage.setItem(WORKSPACE_DEFAULTS_KEY, JSON.stringify(next));
       workspaceDefaults = next;
