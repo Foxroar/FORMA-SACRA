@@ -2277,7 +2277,60 @@
     scheduleSave(); draw();
   }
 
-  function historyState() { return { shapes: state.shapes, links: state.links, layers: state.layers, activeLayerId: state.activeLayerId }; }
+  const historyLimit = 50;
+  function historyState({ shapes, links = [], layers, activeLayerId } = state) {
+    return { shapes, links, layers, activeLayerId };
+  }
+  function syncHistoryButtons() {
+    $('#undoBtn').disabled = !state.undo.length;
+    $('#redoBtn').disabled = !state.redo.length;
+  }
+  function projectHistory(budget = Infinity) {
+    // Keep the nearest steps in both directions. Image-heavy projects can
+    // otherwise multiply a large reference image across every autosave.
+    const history = { undo: [], redo: [] };
+    for (let depth = 1; depth <= historyLimit; depth++) {
+      for (const key of ['undo', 'redo']) {
+        const raw = state[key].at(-depth);
+        if (history[key].length !== depth - 1 || !raw || raw.length > budget) continue;
+        history[key].unshift(raw);
+        budget -= raw.length;
+      }
+    }
+    return history;
+  }
+  function readHistoryFrame(raw) {
+    if (typeof raw !== 'string') return null;
+    try {
+      const data = JSON.parse(raw);
+      const doc = Array.isArray(data) ? { shapes: data, layers: state.layers } : data;
+      const count = doc.shapes.length;
+      validateProject({ format: PROJECT_FORMAT, version: PROJECT_VERSION, document: doc });
+      if (count !== doc.shapes.length || !doc.layers.every(layer => layer?.id)) return null;
+      return data;
+    } catch { return null; }
+  }
+  function loadProjectHistory({ history, versions, document }) {
+    const stack = entries => Array.isArray(entries)
+      ? entries.slice(-historyLimit).filter(raw => readHistoryFrame(raw)) : [];
+    state.undo = stack(history?.undo);
+    state.redo = stack(history?.redo);
+    // Before per-edit history existed, Projects saved occasional versions,
+    // newest first. Ignore empty autosaves and view-only changes.
+    if (!history && Array.isArray(versions)) {
+      let last = JSON.stringify(historyState(document));
+      for (const version of versions.slice(0, historyLimit)) {
+        const prior = readHistoryFrame(version?.document);
+        if (!prior?.shapes?.length) continue;
+        const frame = historyState(prior);
+        const key = JSON.stringify(frame);
+        if (key === last) continue;
+        state.undo.unshift(JSON.stringify({ ...frame, earlierVersion: true }));
+        last = key;
+      }
+    }
+    syncHistoryButtons();
+  }
   function restoreHistory(raw) {
     const data = JSON.parse(raw);
     if (Array.isArray(data)) state.shapes = data.map(ensureShapeId);
@@ -2287,8 +2340,14 @@
       state.shapes = Array.isArray(data.shapes) ? data.shapes.map(shape => ensureShapeId({ ...shape, layerId: shape.layerId || state.layers[0].id })) : [];
     }
     state.links = parseGeometryLinks(data.links);
+    return data.earlierVersion;
   }
-  function snapshot() { state.undo.push(JSON.stringify(historyState())); if (state.undo.length > 50) state.undo.shift(); state.redo = []; }
+  function snapshot() {
+    state.undo.push(JSON.stringify(historyState()));
+    if (state.undo.length > historyLimit) state.undo.shift();
+    state.redo = [];
+    syncHistoryButtons();
+  }
   function commit(shape) {
     recentSnapChoice = snapChoice = null;
     if (!validatePracticeShape(shape)) return;
@@ -2300,22 +2359,26 @@
     if (finishPracticeStep()) return;
     if (shape.type === 'measure' || shape.type === 'line') draw(); else startRepeatMode(shape);
   }
-  function refreshAfterHistory() {
+  function refreshAfterHistory(earlierVersion) {
+    syncHistoryButtons();
     practiceAttempt = null; practiceFeedback = '';
     const placement = ['repeat', 'paste', 'copy-pick'].includes(state.tool);
     setTool(currentPracticeStep()?.type || (placement ? 'select' : state.tool), { redraw: false });
     state.selected = -1; state.copyPanelOpen = false;
+    if (earlierVersion) canvasNotice = 'Earlier saved version · Redo to return';
     renderLayers();
     if (practiceSession) renderLessonCoach();
     scheduleSave(); draw();
   }
   function undo() {
     if (!state.undo.length) return;
-    state.redo.push(JSON.stringify(historyState())); restoreHistory(state.undo.pop()); refreshAfterHistory();
+    state.redo.push(JSON.stringify(historyState()));
+    refreshAfterHistory(restoreHistory(state.undo.pop()));
   }
   function redo() {
     if (!state.redo.length) return;
-    state.undo.push(JSON.stringify(historyState())); restoreHistory(state.redo.pop()); refreshAfterHistory();
+    state.undo.push(JSON.stringify(historyState()));
+    refreshAfterHistory(restoreHistory(state.redo.pop()));
   }
   function savedState() {
     return {
@@ -4618,12 +4681,21 @@
   async function saveGalleryProject(checkpoint = false, document = JSON.stringify(savedState())) {
     const id = activeProjectId, name = activeProjectName, lessonId = practiceSession?.lessonId || null;
     const mode = practiceSession?.mode || null, practiceStep = practiceSession?.step;
+    // Capture the stacks alongside the document before the first async boundary.
+    const history = projectHistory(8 * 1024 * 1024);
     await projectTransaction('readwrite', store => {
       const current = store.get(id);
       current.onsuccess = () => {
         const prior = current.result;
         if (prior?.document === document && prior.practiceStep === practiceStep &&
-            prior.lessonId === lessonId && prior.mode === mode) return;
+            prior.lessonId === lessonId && prior.mode === mode) {
+          // An edit followed by Undo before autosave changes only Redo.
+          const unchanged = ['undo', 'redo'].every(key =>
+            prior.history?.[key]?.length === history[key].length &&
+            history[key].every((raw, i) => raw === prior.history[key][i]));
+          if (!unchanged) store.put({ ...prior, history });
+          return;
+        }
         const updated = Date.now(), versions = (prior?.versions || []).slice();
         let checkpointAt = prior?.checkpointAt || updated;
         if (prior && (!versions.length || checkpoint || updated - checkpointAt >= 60000)) {
@@ -4631,7 +4703,7 @@
           versions.length = Math.min(versions.length, 5);
           checkpointAt = updated;
         }
-        store.put({ ...prior, id, name: prior?.name || name, lessonId, mode, practiceStep, document, updated, versions, checkpointAt });
+        store.put({ ...prior, id, name: prior?.name || name, lessonId, mode, practiceStep, document, history, updated, versions, checkpointAt });
       };
       return current;
     });
@@ -4658,7 +4730,9 @@
     practiceSession = practice;
     learning.activeLessonId = practice?.lessonId || null;
     saveLearning();
-    restoreDocument(JSON.parse(record.document), true);
+    const document = JSON.parse(record.document);
+    restoreDocument(document, true);
+    loadProjectHistory({ history: record.history, versions: record.versions, document });
     indexActiveProject();
     syncDocumentUI();
     const step = currentPracticeStep();
@@ -4843,7 +4917,7 @@
       app: 'Forma Sacra',
       savedAt: new Date().toISOString(),
       document: savedState(),
-      history: { undo: state.undo.slice(-50), redo: state.redo.slice(-50) }
+      history: projectHistory()
     };
   }
   function validateProject(payload) {
@@ -4884,8 +4958,7 @@
       practiceSession = null; learning.activeLessonId = null; saveLearning();
       state.undo = []; state.redo = []; state.selected = -1; state.multiSelected = []; state.draft = null; state.repeatMode = false; state.pasteGhosts = []; state.snapTargets = [];
       restoreDocument(documentState, true);
-      if (Array.isArray(payload.history?.undo)) state.undo = payload.history.undo.filter(item => typeof item === 'string').slice(-50);
-      if (Array.isArray(payload.history?.redo)) state.redo = payload.history.redo.filter(item => typeof item === 'string').slice(-50);
+      loadProjectHistory({ history: payload.history });
       syncDocumentUI(); persistState(); draw();
       $('#saveState').lastChild.textContent = ' Project opened';
     } catch (error) {
@@ -8307,7 +8380,7 @@
   async function openWithWorkspaceDefaults(returning) {
     if (!workspaceDefaults) return;
     if (!returning || workspaceDefaults.launch === 'blank') {
-      const keepPrevious = practiceSession || state.shapes.length || state.layers.length > 1 || activeProjectName !== draftProjectName;
+      const keepPrevious = practiceSession || state.undo.length || state.redo.length || state.shapes.length || state.layers.length > 1 || activeProjectName !== draftProjectName;
       if (keepPrevious) await saveGalleryProject(true);
       const id = keepPrevious ? projectId() : activeProjectId;
       useGalleryProject({ id, name: draftProjectName, document: blankProjectDocument() });
