@@ -1980,3 +1980,7 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 #choosePlacementReference,#resetPlacementReference {grid-row:4;min-height:44px;}
 #choosePlacementReference {grid-column:1/3;}
 #resetPlacementReference {grid-column:3/5;}
+
+#pasteToolbar .paste-colors {grid-row:5;grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12px;min-height:36px;}
+#pasteToolbar .paste-colors[hidden] {display:none;}
+#pasteKeepColors {width:20px;height:20px;accent-color:#9fffd7;}

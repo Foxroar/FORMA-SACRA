@@ -42,7 +42,45 @@ window.precisionTest=async()=>{
  saveStatus.textContent='Recovery copy saved · gallery unavailable';
  await new Promise(resolve=>setTimeout(resolve,0));
  assert(!backupWarning.hidden&&saveStatus.dataset.health==='warning','Save failure warning');
- return 'Dense snapping, anchor rotation, numeric movement, position locks, library, audit and backup warnings passed';
+ // Copy colors follow the drawing color without changing the source.
+ const gold={...circle(0,0,25),color:'#f6d58a'};
+ const blue='#4263eb', purple='#7950f2';
+ state.shapes=[gold];state.stroke=blue;state.snap=state.gridSnap=false;
+ startPasteMode({shapes:[gold],suggestion:{x:100,y:0}});
+ assert(state.pasteGhosts[0].color===blue,'Copy must use active blue');
+ assert(gold.color==='#f6d58a','Source color changed');
+ state.stroke=purple;draw();
+ assert(state.pasteGhosts[0].color===purple,'Changing active color during placement');
+ $('#pasteKeepColors').checked=true;$('#pasteKeepColors').onchange();
+ assert(state.pasteGhosts[0].color==='#f6d58a','Preserve source colors');
+ $('#pasteKeepColors').checked=false;$('#pasteKeepColors').onchange();
+ placeClipboard({x:100,y:0});
+ assert(state.shapes[1].color===purple,'Committed copy color');
+ startPasteMode({shapes:[gold],moveIndex:0,suggestion:{x:0,y:0}});
+ assert(state.pasteGhosts[0].color==='#f6d58a','Moving must preserve source color');
+ // The background solver must agree with a synchronous calculation.
+ const moving=Array.from({length:30},(_,i)=>({...circle(i%6*80,Math.floor(i/6)*80,50),id:'moving'+i}));
+ const fixed=moving.map((shape,i)=>({...translatedShape(shape,-100,-60),id:'fixed'+i}));
+ state.shapes=fixed;state.snap=true;state.gridSnap=false;
+ startPasteMode({shapes:moving,suggestion:{x:0,y:0}});
+ touchPlacementCandidate={mode:'paste',pointerId:78};draw();
+ updatePasteGhost({x:-96,y:-57},true);
+ assert(motion.worker && motion.awaitingSnap,'Large selection must use background solver');
+ await new Promise((resolve,reject)=>{
+   const deadline=performance.now()+8000;
+   const poll=()=>{if(!motion.awaitingSnap)return resolve();if(performance.now()>deadline)return reject(Error('Worker timeout'));setTimeout(poll,10);};poll();
+ });
+ const actual=state.pasteGhosts.map(shape=>shape.c);
+ const expected=snapShapeGroup(state.pasteShapes,-96,-57,state.pasteExcludedIndices).shapes.map(shape=>shape.c);
+ assert(JSON.stringify(actual)===JSON.stringify(expected),'Worker snap differs from synchronous solver');
+ touchPlacementCandidate=null;draw();
+ // Touch input positions the cached preview before the expensive snap frame.
+ touchPlacementCandidate={mode:'paste',pointerId:77};
+ updateTouchLens(300,300);draw();
+ queuePointerMove({pointerId:77,pointerType:'touch',clientX:330,clientY:320});
+ assert(queuedGroupMove && previewLayer.style.transform.includes('translate3d'),'Immediate motion transform');
+ cancelGroupMoveFrame();touchPlacementCandidate=touchLens=null;draw();
+ return 'Dense snapping, anchor rotation, numeric movement, position locks, library, audit, backup warnings, copy colors and immediate preview passed';
 };
 """
 if __name__=='__main__':
