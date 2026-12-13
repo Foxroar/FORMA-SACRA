@@ -75,6 +75,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                         page.wait_for_function("document.querySelector('#inspector').scrollTop > 0")
                         drawer.evaluate('drawer => { drawer.scrollTop = 0; }')
                 if width >= 1001:
+                    assert page.evaluate("""() => {
+                        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+                        const center = selector => (rect(selector).top + rect(selector).bottom) / 2;
+                        return Math.abs(center('.rail-tool-grid') - center('.rail-top')) < 1 &&
+                            Math.abs(rect('.starters-panel').bottom - rect('#cymaticBridgeBtn').bottom) <= 1;
+                    }"""), (width, height)
                     for _ in range(4):
                         page.locator('#addLayerBtn').tap()
                     assert drawer.evaluate('el => el.scrollHeight <= el.clientHeight'), (width, height)
