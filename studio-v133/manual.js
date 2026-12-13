@@ -89,6 +89,7 @@
       <p>Most shape tools enter Repeat after the original is placed. When you switch to another tool or Sacred Starter, that tool takes over the next placement.</p>
       <h4>Copy and recall groups</h4>
       <p>After lassoing, choose Copy + place. Move the preview by its crosshair, then tap to stamp the group. Continue placing copies until you choose Done. Open Recall to retrieve a recent exact shape or a saved lasso group. The saved proportions are carried into its next placement.</p>
+      <p>Under Recall → On this canvas, select a group to highlight that particular placement. Choose Erase to remove all its parts in one step, or drag inside the selection to move it. Undo restores an erased group. For a placement from an older drawing, lasso its parts and choose Erase from the selection controls.</p>
     `],
     ['links', 'Linked geometry', `
       <h4>Make relationships persist when shapes change</h4>

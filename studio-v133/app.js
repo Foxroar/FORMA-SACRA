@@ -16,7 +16,7 @@
   const state = {
     tool: 'select', grid: true, gridSnap: false, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
     stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'in',
-    shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
+    shapes: [], links: [], placedGroups: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
     undo: [], redo: [], draft: null, hover: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, zoom: 1,
     dragging: false, dragOrigin: null, shapeDrag: null, snapTargets: [], selected: -1, spaceDown: false, copyPanelOpen: false,
     lastCopyId: null,
@@ -24,7 +24,7 @@
     ruler: { visible: false, c: { x: 0, y: 0 }, angle: 0, length: 1152, lengthValue: 12, unit: 'in', lengthCustomized: false }, rulerDrag: null,
     canvasPreset: 'infinite', canvasWidth: 12, canvasHeight: 12, canvasUnit: 'in',
     dimensionMemory: {}, lastDimensionMode: { line: 'length', circle: 'radius', triangle: 'angles', square: 'radius', rectangle: 'size', polygon: 'radius' },
-    recentShapes: [], lassoGroups: [], eraseHover: -1, segmentEraseHover: null,
+    recentShapes: [], lassoGroups: [], placedGroups: [], eraseHover: -1, segmentEraseHover: null,
     multiSelected: [], lassoStart: null, lassoCurrent: null, multiDrag: null,
     clipboardShapes: [], pasteShapes: [], pastePattern: null, pasteGhosts: [], pasteCount: 0, pasteExcludedIndices: new Set(), pasteLastRaw: null,
     starterSize: 2, starterUnit: 'in', fillOpacity: .42,
@@ -378,53 +378,84 @@
     if (source.kind === 'intersection' || target.kind === 'intersection') return 1;
     return .5;
   }
-  function bestGroupTranslation(sources, targets, threshold, minimumSupport = 2, minimumOwnerCoverage = 1, placementCenter = null, scope = 'paste') {
-    if (!sources.length || !targets.length) return null;
-    const bin = Math.max(.08 / state.zoom, .00001), buckets = new Map();
-    // Every candidate shifts by less than threshold. A successful second-pass
-    // match must therefore start within threshold plus its registration tolerance.
-    const reach = threshold + bin * 1.5;
+  const groupTargetIndices = new WeakMap();
+  function groupTargetIndex(targets, size) {
+    const saved = groupTargetIndices.get(targets);
+    if (saved?.size === size) return saved.cells;
     const cells = new Map();
     targets.forEach((point, index) => {
-      const key = Math.floor(point.x / reach) + ',' + Math.floor(point.y / reach);
+      const key = Math.floor(point.x / size) + ',' + Math.floor(point.y / size);
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(index);
     });
-    const nearby = sources.map(point => {
-      const cx = Math.floor(point.x / reach), cy = Math.floor(point.y / reach);
-      const indices = [];
+    groupTargetIndices.set(targets, { size, cells });
+    return cells;
+  }
+  function bestGroupTranslation(sources, targets, threshold, minimumSupport = 2, minimumOwnerCoverage = 1, placementCenter = null, scope = 'paste') {
+    if (!sources.length || !targets.length) return null;
+    const bin = Math.max(.08 / state.zoom, .00001);
+    const tolerance = bin * 1.5, reach = threshold + tolerance;
+    const cells = groupTargetIndex(targets, reach), buckets = new Map();
+    const stride = 2 * Math.ceil(reach / bin) + 5;
+    sources.forEach((source, i) => {
+      const cx = Math.floor(source.x / reach), cy = Math.floor(source.y / reach);
       for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
         const cell = cells.get(x + ',' + y);
-        if (cell) for (const i of cell) {
-          if (Math.abs(targets[i].x - point.x) <= reach && Math.abs(targets[i].y - point.y) <= reach) indices.push(i);
+        if (!cell) continue;
+        for (const j of cell) {
+          const target = targets[j], dx = target.x - source.x, dy = target.y - source.y;
+          if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+          const key = Math.round(dx / bin) + stride * Math.round(dy / bin);
+          let bucket = buckets.get(key);
+          if (!bucket) {
+            bucket = { key, pairs: [], score: 0, count: 0, bestWeight: 0, firstPair: Infinity };
+            buckets.set(key, bucket);
+          }
+          const pair = i * targets.length + j;
+          bucket.pairs.push(pair);
+          const distanceSquared = dx * dx + dy * dy;
+          if (distanceSquared >= threshold * threshold) continue;
+          const weight = anchorPairWeight(source, target);
+          bucket.score += weight; bucket.count++;
+          bucket.firstPair = Math.min(bucket.firstPair, pair);
+          if (weight > bucket.bestWeight || (weight === bucket.bestWeight && (distanceSquared < bucket.distanceSquared ||
+              (distanceSquared === bucket.distanceSquared && pair < bucket.bestPair)))) {
+            Object.assign(bucket, { dx, dy, bestWeight: weight, distanceSquared, bestPair: pair });
+          }
         }
       }
-      return indices.sort((a, b) => a - b);
     });
-    sources.forEach((source, i) => nearby[i].forEach(targetIndex => {
-      const target = targets[targetIndex];
-      const distance = dist(source, target); if (distance >= threshold) return;
-      const dx = target.x - source.x, dy = target.y - source.y;
-      const key = `${Math.round(dx / bin)},${Math.round(dy / bin)}`, weight = anchorPairWeight(source, target);
-      let bucket = buckets.get(key);
-      if (!bucket) { bucket = { dx, dy, score: 0, count: 0, bestWeight: 0, distance }; buckets.set(key, bucket); }
-      bucket.score += weight; bucket.count += 1;
-      if (weight > bucket.bestWeight || (weight === bucket.bestWeight && distance < bucket.distance)) Object.assign(bucket, { dx, dy, bestWeight: weight, distance });
-    }));
-    const candidates = [...buckets.values()].sort((a, b) => b.score - a.score || b.count - a.count || a.distance - b.distance).slice(0, 32);
+    const candidates = [...buckets.values()].filter(bucket => bucket.count).sort((a, b) =>
+      b.score - a.score || b.count - a.count || a.distanceSquared - b.distanceSquared || a.firstPair - b.firstPair
+    ).slice(0, 32);
     let best = null;
     const registered = [];
     candidates.forEach(candidate => {
-      const usedTargets = new Set(), matches = [];
-      sources.forEach((source, i) => {
-        let nearest = null;
-        nearby[i].forEach(targetIndex => {
-          const target = targets[targetIndex];
-          if (usedTargets.has(targetIndex)) return;
+      const usedTargets = new Set(), matches = [], possible = [];
+      // A matching offset can be at most two rounded bins away. Verify
+      // those pairs at full precision and retain the original match order.
+      for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) {
+        const bucket = buckets.get(candidate.key + x + y * stride);
+        if (!bucket) continue;
+        for (const pair of bucket.pairs) {
+          const i = Math.floor(pair / targets.length), j = pair % targets.length;
+          const source = sources[i], target = targets[j];
           const distance = Math.hypot(source.x + candidate.dx - target.x, source.y + candidate.dy - target.y);
-          if (distance <= bin * 1.5 && (!nearest || distance < nearest.distance)) nearest = { target, targetIndex, distance, weight: anchorPairWeight(source, target) };
-        });
-        if (nearest) { usedTargets.add(nearest.targetIndex); matches.push({ ...nearest, source }); }
+          if (distance <= tolerance) (possible[i] ||= []).push({ target, targetIndex: j, distance });
+        }
+      }
+      possible.forEach((choices, i) => {
+        let nearest;
+        for (const choice of choices) {
+          if (usedTargets.has(choice.targetIndex)) continue;
+          if (!nearest || choice.distance < nearest.distance ||
+              (choice.distance === nearest.distance && choice.targetIndex < nearest.targetIndex)) nearest = choice;
+        }
+        if (nearest) {
+          const source = sources[i];
+          usedTargets.add(nearest.targetIndex);
+          matches.push({ ...nearest, source, weight: anchorPairWeight(source, nearest.target) });
+        }
       });
       const strongMatches = matches.filter(match => match.weight >= 1), support = strongMatches.length;
       const sourceOwners = new Set(strongMatches.flatMap(match => match.source.owners || []));
@@ -432,9 +463,10 @@
       const score = strongMatches.reduce((sum, match) => sum + match.weight, 0);
       const ownerCoverage = Math.min(sourceOwners.size, targetOwners.size);
       if (support >= minimumSupport && ownerCoverage >= minimumOwnerCoverage) {
-        const result = { ...candidate, score, support, ownerCoverage, matches: strongMatches, target: strongMatches[0].target };
+        const result = { dx: candidate.dx, dy: candidate.dy, distance: Math.sqrt(candidate.distanceSquared),
+          score, support, ownerCoverage, matches: strongMatches, target: strongMatches[0].target };
         if (placementCenter) registered.push(result);
-        if (!best || ownerCoverage > best.ownerCoverage || (ownerCoverage === best.ownerCoverage && score > best.score) || (ownerCoverage === best.ownerCoverage && score === best.score && support > best.support) || (ownerCoverage === best.ownerCoverage && score === best.score && support === best.support && candidate.distance < best.distance)) best = result;
+        if (!best || ownerCoverage > best.ownerCoverage || (ownerCoverage === best.ownerCoverage && score > best.score) || (ownerCoverage === best.ownerCoverage && score === best.score && support > best.support) || (ownerCoverage === best.ownerCoverage && score === best.score && support === best.support && result.distance < best.distance)) best = result;
       }
     });
     return placementCenter ? offerSnapChoice(scope, placementCenter, best, registered) : best;
@@ -486,8 +518,18 @@
     return clusterAnchors(points.slice(0, 1600), Math.max(.05 / state.zoom, .00001));
   }
 
+  let stationaryGroupCache;
+  function stationaryGroupAnchors(shapes) {
+    const last = stationaryGroupCache;
+    if (last?.zoom === state.zoom && last.shapes.length === shapes.length &&
+        shapes.every((shape, index) => shape === last.shapes[index])) return last.anchors;
+    const anchors = groupAnchors(shapes, true);
+    stationaryGroupCache = { shapes, zoom: state.zoom, anchors };
+    return anchors;
+  }
   function snapShapeGroup(shapes, dx, dy, excludedIndices = new Set(), sectionRemainders = null) {
-    let moved = shapes.map(shape => translatedShape(shape, dx, dy));
+    const translate = (shape, x, y) => translateShapeCoordinates({ ...shape }, x, y);
+    let moved = shapes.map(shape => translate(shape, dx, dy));
     if (!moved.length) return { shapes: moved, matches: [] };
     if (snapsBypassed()) return { shapes: moved, matches: [] };
     if (moved.length === 1 && !sectionRemainders && moved[0].type === 'circle') {
@@ -496,20 +538,18 @@
     }
     const fixedShapes = state.shapes.filter((shape, index) => !excludedIndices.has(index) && shapeIsVisible(shape));
     const stationary = sectionRemainders ? fixedShapes.flatMap(shape => sectionRemainders.get(shape) ?? [shape]) : fixedShapes;
-    const fixed = state.snap ? groupAnchors(stationary, true) : [];
+    const fixed = state.snap ? stationaryGroupAnchors(stationary) : [];
     const ownerCoverage = shapes.length > 1 ? Math.min(3, shapes.length) : 1;
     const center = boundsCenter(shapeGroupBounds(moved));
     const scope = sectionRemainders ? 'section-move' :
       state.tool === 'paste' ? 'paste' : touchLens && state.multiDrag ? 'group-drag' : '';
     let moving = [];
     if (fixed.length) {
-      if (scope) {
-        if (pasteAnchorCache?.shapes !== shapes || pasteAnchorCache.zoom !== state.zoom) {
-          pasteAnchorCache = { shapes, zoom: state.zoom, anchors: groupAnchors(shapes, true) };
-        }
-        // The preview only translates its originals, so its internal crossings move with it.
-        moving = pasteAnchorCache.anchors.map(point => ({ ...point, x: point.x + dx, y: point.y + dy }));
-      } else moving = groupAnchors(moved);
+      if (pasteAnchorCache?.shapes !== shapes || pasteAnchorCache.zoom !== state.zoom) {
+        pasteAnchorCache = { shapes, zoom: state.zoom, anchors: groupAnchors(shapes, true) };
+      }
+      // Rigid translation carries the exact internal crossings with the group.
+      moving = pasteAnchorCache.anchors.map(point => ({ ...point, x: point.x + dx, y: point.y + dy }));
     }
     const best = bestGroupTranslation(moving, fixed, 16 / state.zoom, shapes.length > 1 ? 2 : 1, ownerCoverage, scope ? center : null, scope);
     if (!best) {
@@ -517,16 +557,16 @@
       const match = (sectionRemainders || (state.tool === 'paste' && pasteMoveIndex >= 0)) &&
         bestAnchorMatch(moving, fixed, 12 / state.zoom, 7 / state.zoom, scope);
       if (match) {
-        moved = moved.map(shape => translatedShape(shape, match.target.x - match.source.x, match.target.y - match.source.y));
+        moved = moved.map(shape => translate(shape, match.target.x - match.source.x, match.target.y - match.source.y));
         return { shapes: moved, matches: [{ ...match.target, snapped: true }] };
       }
       const anchor = bestAnchorMatch([center], fixed, 14 / state.zoom, .25 / state.zoom, scope)?.target;
       const target = anchor ? { ...anchor, snapped: true } : snapToGrid(center);
       if (!target.snapped) return { shapes: moved, matches: [] };
-      moved = moved.map(shape => translatedShape(shape, target.x - center.x, target.y - center.y));
+      moved = moved.map(shape => translate(shape, target.x - center.x, target.y - center.y));
       return { shapes: moved, matches: [target] };
     }
-    moved = moved.map(shape => translatedShape(shape, best.dx, best.dy));
+    moved = moved.map(shape => translate(shape, best.dx, best.dy));
     const matches = best.matches.filter(({ source, target }) => Math.hypot(source.x + best.dx - target.x, source.y + best.dy - target.y) <= 1e-8).map(match => ({ x: match.target.x, y: match.target.y, kind: match.target.kind || 'group anchor', detail: match.target.detail, snapped: true }));
     return { shapes: moved, matches: matches.slice(0, 160) };
   }
@@ -852,15 +892,36 @@
     lens.hidden = !$('#touchMagnifierEnabled').checked || !touchLens || !!pinchGesture || state.exporting;
     if (lens.hidden) return;
     const rect = stage.getBoundingClientRect(), board = canvas.getBoundingClientRect();
-    const target = activeSnap?.snapped || activeSnap?.exactSize ? worldToScreen(activeSnap) :
+    const locked = activeSnap?.snapped || activeSnap?.exactSize;
+    const placement = state.pasteGhosts.length ? boundsCenter(shapeGroupBounds(state.pasteGhosts)) :
+      state.repeatGhost && state.repeatMode ? shapeAnchor(state.repeatGhost) : null;
+    const target = locked || placement ? worldToScreen(locked ? activeSnap : placement) :
       { x: touchLens.x - board.left, y: touchLens.y - board.top };
-    const size = 104, crop = size / 2.5, glass = $('#touchMagnifierView'), pen = glass.getContext('2d');
+    const glass = $('#touchMagnifierView'), pen = glass.getContext('2d');
+    const crop = glass.clientWidth / 3;
+
     const dprX = canvas.width / board.width, dprY = canvas.height / board.height;
     pen.fillStyle = '#100e18';
     pen.fillRect(0, 0, glass.width, glass.height);
     pen.drawImage(canvas, (target.x - crop / 2) * dprX, (target.y - crop / 2) * dprY,
       crop * dprX, crop * dprY, 0, 0, glass.width, glass.height);
-    lens.classList.toggle('is-locked', Boolean(activeSnap?.snapped));
+    const mid = glass.width / 2;
+    pen.beginPath();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      pen.moveTo(mid + 13 * dx, mid + 13 * dy);
+      pen.lineTo(mid + 36 * dx, mid + 36 * dy);
+    }
+    pen.moveTo(mid + 9, mid);
+    pen.arc(mid, mid, 9, 0, 2 * Math.PI);
+    pen.lineWidth = 8;
+    pen.strokeStyle = '#100e18';
+    pen.stroke();
+    pen.lineWidth = 3;
+    pen.strokeStyle = locked ? '#9fffd7' : '#f4f6fc';
+    pen.stroke();
+    pen.fillStyle = pen.strokeStyle;
+    pen.fillRect(mid - 2, mid - 2, 4, 4);
+    lens.classList.toggle('is-locked', Boolean(locked));
     const label = activeSnap?.snapped ? snapLabel(activeSnap) : activeSnap?.exactSize ? 'Exact radius' : 'Free placement';
     if ($('#touchMagnifierLabel').textContent !== label) $('#touchMagnifierLabel').textContent = label;
     const touchX = touchLens.x - rect.left, touchY = touchLens.y - rect.top;
@@ -1081,7 +1142,8 @@
     const eraseHovered = index >= 0 && index === state.eraseHover;
     if (!state.exporting && (selected || state.multiSelected.includes(index))) {
       ctx.strokeStyle = '#9fffd7'; ctx.shadowColor = '#9fffd7';
-      ctx.shadowBlur = 12 / state.zoom; ctx.lineWidth = Math.max(ctx.lineWidth, 2.2 / state.zoom);
+      if (state.multiSelected.length < 24) ctx.shadowBlur = 12 / state.zoom;
+      ctx.lineWidth = Math.max(ctx.lineWidth, 2.2 / state.zoom);
     }
     const isRepeatSource = index >= 0 && state.repeatMode && shape.id === state.repeatSourceId;
     const isCopyPickHover = index >= 0 && state.tool === 'copy-pick' && index === state.copyPickHover;
@@ -1300,6 +1362,8 @@
       }
       else renderShape(shape, false, index);
     });
+    const activeSnap = state.snapTargets[0] || (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool) ? state.hover : null);
+    drawTouchLens(activeSnap);
     drawPracticeGuide();
     drawStaleIntersections();
     let draftPreview = null;
@@ -1343,7 +1407,6 @@
     const grip = selectedRotationGrip();
     if (grip && !state.exporting && !pinchGesture && !state.rulerDrag) drawRotationGrip(grip.x, grip.y, 12);
     state.snapTargets.forEach((point, index) => drawSnapMarker(point, index > 0));
-    const activeSnap = state.snapTargets[0] || (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool) ? state.hover : null);
     if (!state.exporting && !practiceSession && !shapeEdit && !pinchGesture) {
       const subject = state.repeatMode ? repeatSource() : state.tool === 'select' && state.copyPanelOpen ? state.shapes[state.selected] : null;
       if (subject && shapeIsVisible(subject)) drawCanvasTag(shapeAnchor(subject), state.repeatMode ? 'Original' : 'Selected', '#baffdf', true);
@@ -1364,7 +1427,6 @@
       const text = `${snapLabel(target)} · ${shown.candidates.indexOf(shown.selected) + 1} of ${shown.candidates.length}`;
       if ($('#snapChoiceLabel').textContent !== text) $('#snapChoiceLabel').textContent = text;
     }
-    drawTouchLens(activeSnap);
     drawLasso();
     drawVectorFindings();
     drawSegmentEraseHover();
@@ -1710,7 +1772,10 @@
     let shapes = indices.map(index => state.shapes[index]).filter(isCopyable);
     if (!shapes.length) { const ready = copySource(); if (ready) shapes = [ready]; }
     if (!shapes.length) return;
-    if (state.multiSelected.length) rememberLassoGroup(shapes);
+    if (state.multiSelected.length) {
+      rememberPlacedGroup(shapes);
+      rememberLassoGroup(shapes);
+    }
     const bounds = shapeGroupBounds(shapes);
     const center = boundsCenter(bounds);
     state.clipboardShapes = shapes.map(shape => { const copy = translatedShape(shape, -center.x, -center.y); delete copy.id; return copy; });
@@ -1822,6 +1887,7 @@
         const extras = addLinkedVesica(placed, layer);
         extras.forEach((_, index) => indices.push(start + placed.length + index));
       }
+      rememberPlacedGroup(indices.map(index => state.shapes[index]), pattern.name);
       rememberLassoGroup(placed);
       linkStarterCircles(pattern.id, placed);
       setTool('lasso', { redraw: false });
@@ -1830,6 +1896,7 @@
       renderLayers(); scheduleSave(); draw();
       return;
     }
+    rememberPlacedGroup(placed);
     state.pasteCount++;
     $('#pasteCount').textContent = `${state.pasteCount} placed`;
     $('#cancelPasteBtn').textContent = 'Done';
@@ -1845,11 +1912,14 @@
     ctx.fillRect(left, top, Math.abs(state.lassoCurrent.x - state.lassoStart.x), Math.abs(state.lassoCurrent.y - state.lassoStart.y)); ctx.strokeRect(left, top, Math.abs(state.lassoCurrent.x - state.lassoStart.x), Math.abs(state.lassoCurrent.y - state.lassoStart.y)); ctx.restore();
   }
   function translatedShape(shape, dx, dy) {
-    const copy = JSON.parse(JSON.stringify(shape));
-    if (copy.c) { copy.c.x += dx; copy.c.y += dy; }
-    if (copy.a) { copy.a.x += dx; copy.a.y += dy; copy.b.x += dx; copy.b.y += dy; }
-    if (copy.points) copy.points = copy.points.map(point => ({ x: point.x + dx, y: point.y + dy }));
-    if (copy.snapPoints) copy.snapPoints = copy.snapPoints.map(point => ({ x: point.x + dx, y: point.y + dy }));
+    return translateShapeCoordinates(JSON.parse(JSON.stringify(shape)), dx, dy);
+  }
+  function translateShapeCoordinates(copy, dx, dy) {
+    const offset = point => ({ x: point.x + dx, y: point.y + dy });
+    if (copy.c) copy.c = offset(copy.c);
+    if (copy.a) { copy.a = offset(copy.a); copy.b = offset(copy.b); }
+    if (copy.points) copy.points = copy.points.map(offset);
+    if (copy.snapPoints) copy.snapPoints = copy.snapPoints.map(offset);
     return copy;
   }
   function updateSelectionUI() {
@@ -2278,8 +2348,8 @@
   }
 
   const historyLimit = 50;
-  function historyState({ shapes, links = [], layers, activeLayerId } = state) {
-    return { shapes, links, layers, activeLayerId };
+  function historyState({ shapes, links = [], layers, activeLayerId, placedGroups = [] } = state) {
+    return { shapes, links, layers, activeLayerId, placedGroups };
   }
   function syncHistoryButtons() {
     $('#undoBtn').disabled = !state.undo.length;
@@ -2340,6 +2410,7 @@
       state.shapes = Array.isArray(data.shapes) ? data.shapes.map(shape => ensureShapeId({ ...shape, layerId: shape.layerId || state.layers[0].id })) : [];
     }
     state.links = parseGeometryLinks(data.links);
+    state.placedGroups = readPlacedGroups(data.placedGroups);
     return data.earlierVersion;
   }
   function snapshot() {
@@ -2385,6 +2456,7 @@
       shapes: state.shapes, links: state.links, layers: state.layers, activeLayerId: state.activeLayerId,
       grid: state.grid, gridSnap: state.gridSnap, snap: state.snap, gridType: state.gridType, gridValue: state.gridValue, gridUnit: state.gridUnit,
       lineSnapMode: state.lineSnapMode, sides: state.sides, units: state.units, dimensionMemory: state.dimensionMemory, recentShapes: state.recentShapes, lassoGroups: state.lassoGroups,
+      placedGroups: livePlacedGroups(),
       lastDimensionMode: state.lastDimensionMode, lastDimensionUnit: state.units, measurementUnit: state.units,
       lastCopyId: state.lastCopyId, canvasPreset: state.canvasPreset, canvasWidth: state.canvasWidth,
       canvasHeight: state.canvasHeight, canvasUnit: state.canvasUnit, ruler: state.ruler,
@@ -2445,6 +2517,7 @@
       if (data.dimensionMemory) state.dimensionMemory = data.dimensionMemory;
       if (Array.isArray(data.recentShapes)) state.recentShapes = data.recentShapes.slice(0, 8);
       if (Array.isArray(data.lassoGroups)) state.lassoGroups = data.lassoGroups;
+      state.placedGroups = readPlacedGroups(data.placedGroups);
       if (data.lastDimensionMode) state.lastDimensionMode = { ...state.lastDimensionMode, ...data.lastDimensionMode };
       if (data.lastCopyId) state.lastCopyId = data.lastCopyId;
       if (data.canvasPreset) state.canvasPreset = data.canvasPreset;
@@ -2524,13 +2597,57 @@
     state.lassoGroups = state.lassoGroups.filter(item => JSON.stringify(item.shapes) !== signature);
     state.lassoGroups.unshift(preset); renderRecall(); scheduleSave();
   }
+  function readPlacedGroups(groups) {
+    return Array.isArray(groups) ? groups.filter(group =>
+      typeof group?.label === 'string' && Array.isArray(group.ids) &&
+      group.ids.length > 0 && group.ids.every(id => typeof id === 'string')) : [];
+  }
+  function livePlacedGroups() {
+    const ids = new Set(state.shapes.map(shape => shape.id));
+    return state.placedGroups.flatMap(group => {
+      const remaining = group.ids.filter(id => ids.has(id));
+      return remaining.length ? [{ ...group, ids: remaining }] : [];
+    });
+  }
+  function rememberPlacedGroup(shapes, label) {
+    if (shapes.length < 2) return;
+    const ids = new Set(shapes.map(shape => shape.id));
+    const groups = livePlacedGroups();
+    if (groups.some(group => group.ids.length === ids.size && group.ids.every(id => ids.has(id)))) return;
+    state.placedGroups = [{ label: label || lassoGroupLabel(shapes).replace('Lasso group · ', ''), ids: [...ids] }, ...groups];
+  }
+  function placedGroupSelection(group, byId = new Map(state.shapes.map((shape, index) => [shape.id, index]))) {
+    return [...new Set(group.ids)].map(id => byId.get(id)).filter(index => index !== undefined);
+  }
+  function selectRecalledGroup(index) {
+    const group = state.placedGroups[index];
+    if (!group) return;
+    const indices = placedGroupSelection(group);
+    if (!indices.length || indices.some(i => !isCopyable(state.shapes[i]))) { renderRecall(); return; }
+    setTool('lasso', { redraw: false });
+    state.selected = -1;
+    state.multiSelected = indices;
+    state.copyPanelOpen = false;
+    $('#recallPopover').hidden = true;
+    canvasNotice = 'Group selected · choose Erase or drag to move';
+    draw();
+  }
   function renderRecall() {
     const list = $('#recallList'), empty = $('#recallEmpty');
     if (!list || !empty) return;
     const groups = state.lassoGroups.map((shape, index) => `<button class="recall-item recall-group" type="button" data-recall-kind="group" data-recall-index="${index}"><i>⌖</i><span><b>${escapeHTML(shapeDescription(shape))}</b><small>Paste this complete lasso selection</small></span></button>`).join('');
     const shapes = state.recentShapes.map((shape, index) => `<button class="recall-item" type="button" data-recall-kind="shape" data-recall-index="${index}"><i>${shape.type === 'circle' ? '○' : shape.type === 'line' ? '╱' : shape.type === 'triangle' ? '△' : shape.type === 'rectangle' ? '▭' : '◇'}</i><span>${escapeHTML(shapeDescription(shape))}</span></button>`).join('');
-    empty.hidden = Boolean(state.lassoGroups.length || state.recentShapes.length);
-    list.innerHTML = groups + shapes;
+    const byId = new Map(state.shapes.map((shape, index) => [shape.id, index]));
+    const placements = state.placedGroups.map((group, index) => {
+      const indices = placedGroupSelection(group, byId);
+      if (!indices.length) return '';
+      const available = indices.every(i => isCopyable(state.shapes[i]));
+      const detail = available ? `${indices.length} parts · select to move or erase` : 'Some parts are hidden or locked';
+      return `<button class="recall-item recall-placement" type="button" data-recall-placement="${index}" ${available ? '' : 'disabled'}><i aria-hidden="true">⌖</i><span><b>Group ${state.placedGroups.length - index} · ${escapeHTML(group.label)}</b><small>${detail}</small></span></button>`;
+    }).join('');
+    empty.hidden = Boolean(placements || groups || shapes);
+    list.innerHTML = (placements ? `<h3>On this canvas</h3>${placements}` : '') +
+      (groups || shapes ? `<h3>Place a copy</h3>${groups}${shapes}` : '');
   }
   function recallShape(index, kind = 'shape') {
     if (kind === 'group') {
@@ -2693,6 +2810,8 @@
       shapeSegments(shape).forEach((segment, index) => { if (index !== hover.segmentIndex) replacements.push({ type: 'line', a: { ...segment.a }, b: { ...segment.b }, name: `${shape.name || shape.type} segment`, ...common }); });
     }
     replacements.forEach(replacement => { delete replacement.id; ensureShapeId(replacement); });
+    state.placedGroups = state.placedGroups.map(group => group.ids.includes(shape.id) ?
+      { ...group, ids: group.ids.flatMap(id => id === shape.id ? replacements.map(item => item.id) : [id]) } : group);
     state.shapes.splice(hover.index, 1, ...replacements); state.selected = -1; state.multiSelected = []; state.segmentEraseHover = null;
     scheduleSave(); draw();
   }
@@ -2844,13 +2963,14 @@
   }
 
   function setTool(tool, { redraw = true } = {}) {
+    cancelGroupMoveFrame();
     if (tool !== 'paste') pasteMoveIndex = -1;
     canvasNotice='';
     overlaps=[]; overlapPoint=null; linkHighlight=[]; nodeModeId=null; nodeDrag=null;
     if (!['select','lasso','pan'].includes(tool)) isolatedIds=null;
     partSelection = null; regionPreview=[]; sections=[]; sectionPlacement=null; sectionMessage='';
     clearErasePreview();
-    pasteAnchorCache = null;
+    pasteAnchorCache = stationaryGroupCache = null;
     recentSnapChoice = snapChoice = null;
     linePointer = null;
     pasteAim = null;
@@ -2870,6 +2990,7 @@
     if (redraw) draw();
   }
   function pointerDown(event) {
+    cancelGroupMoveFrame();
     if (projectBusy || (pencilMode && event.pointerType === 'pen' && touchPointers.size)) return;
     if (shapeEdit && !state.spaceDown) closeShapeEdit();
     canvas.setPointerCapture(event.pointerId); const raw = screenToWorld(event.clientX, event.clientY);
@@ -2981,7 +3102,8 @@
       const bounds = selectionBounds(indices);
       if (bounds && raw.x >= bounds.left && raw.x <= bounds.right && raw.y >= bounds.top && raw.y <= bounds.bottom) {
         if (partSelection && state.links.some(outsidePartLink)) return;
-        state.multiDrag = { start: raw, indices, originals: indices.map(index => JSON.parse(JSON.stringify(state.shapes[index]))), moved: false };
+        state.snapTargets = [];
+        state.multiDrag = { start: raw, indices, excluded: new Set(indices), originals: indices.map(index => state.shapes[index]), moved: false };
         if (event.pointerType === 'touch') updateTouchLens(event.clientX, event.clientY);
         canvas.style.cursor = 'move';
       } else {
@@ -3065,6 +3187,22 @@
     if (state.tool === 'triangle' || state.tool === 'square') commit({ type: 'polygon', name: state.tool === 'triangle' ? 'Triangle' : 'Square', c: a, r: dist(a, b), angle: Math.atan2(b.y - a.y, b.x - a.x), sides: state.tool === 'triangle' ? 3 : 4, color: state.stroke, width: state.strokeWidth });
     if (state.tool === 'rectangle') commit({ type: 'rectangle', name: 'Rectangle', a, b, color: state.stroke, width: state.strokeWidth });
     if (state.tool === 'measure') commit({ type: 'measure', a, b, color: state.stroke, width: 1 });
+  }
+  let groupMoveFrame = 0, queuedGroupMove;
+  function cancelGroupMoveFrame() {
+    if (groupMoveFrame) cancelAnimationFrame(groupMoveFrame);
+    groupMoveFrame = 0;
+    queuedGroupMove = null;
+  }
+  function queuePointerMove(event) {
+    const largeGroup = state.multiDrag?.indices.length >= 24 || state.pasteShapes.length >= 24;
+    if (!largeGroup || pinchGesture || navigationFinger || state.dragging) { pointerMove(event); return; }
+    queuedGroupMove = event;
+    if (!groupMoveFrame) groupMoveFrame = requestAnimationFrame(() => {
+      const latest = queuedGroupMove;
+      cancelGroupMoveFrame();
+      pointerMove(latest);
+    });
   }
   function pointerMove(event) {
     lastCanvasPoint=screenToWorld(event.clientX,event.clientY);
@@ -3201,13 +3339,18 @@
     const group = state.multiDrag;
     const dx = raw.x - group.start.x, dy = raw.y - group.start.y;
     if (!group.moved && Math.hypot(dx, dy) <= 1 / state.zoom) return;
+    canvasNotice = '';
     if (!group.moved) snapshot();
-    const result = snapShapeGroup(group.originals, dx, dy, new Set(group.indices));
+    const result = snapShapeGroup(group.originals, dx, dy, group.excluded);
     group.indices.forEach((index, offset) => { state.shapes[index] = result.shapes[offset]; });
     state.snapTargets = result.matches;
     group.moved = true;
   }
   function pointerUp(event) {
+    const queued = queuedGroupMove?.pointerId === event.pointerId;
+    cancelGroupMoveFrame();
+    // A quick release may arrive before the final animation frame.
+    if (queued && state.multiDrag && event.type === 'pointerup') pointerMove(event);
     if (nodeDrag?.pointer===event.pointerId) {
       touchPointers.delete(event.pointerId);
       const {original,preview}=nodeDrag, index=state.shapes.indexOf(original);
@@ -7841,7 +7984,9 @@
     if (!indices.size) return;
     snapshot();
     state.shapes = state.shapes.filter((_, index) => !indices.has(index));
+    state.placedGroups = livePlacedGroups();
     state.selected = -1; state.multiSelected = []; state.snapTargets = [];
+    canvasNotice = 'Group erased · Undo to restore';
     scheduleSave(); draw();
   };
   $('#multiCopyBtn').onclick = () => copySelectionForPlacement(true);
@@ -7885,6 +8030,8 @@
   $('#recallToolBtn').onclick = () => { renderRecall(); $('#recallPopover').hidden = !$('#recallPopover').hidden; };
   $('#closeRecallBtn').onclick = () => { $('#recallPopover').hidden = true; };
   $('#recallList').addEventListener('click', event => {
+    const placement = event.target.closest('[data-recall-placement]');
+    if (placement) { selectRecalledGroup(Number(placement.dataset.recallPlacement)); return; }
     const button = event.target.closest('[data-recall-index]'); if (button) recallShape(Number(button.dataset.recallIndex), button.dataset.recallKind);
   });
   $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
@@ -8205,6 +8352,7 @@
     }
   });
   window.addEventListener('blur', () => {
+    cancelGroupMoveFrame();
     editContacts.clear(); altSnap=false; navigationFinger=null; touchUndoGesture=null;
     if (state.tool === 'eraser' || state.tool === 'segment-eraser') {
       touchPointers.clear(); pinchGesture = null;
@@ -8217,7 +8365,7 @@
       if (event.target.closest('#drawingCanvas')) event.preventDefault();
     }, { passive: false });
   }
-  canvas.addEventListener('pointerdown', pointerDown); canvas.addEventListener('pointermove', pointerMove); canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
+  canvas.addEventListener('pointerdown', pointerDown); canvas.addEventListener('pointermove', queuePointerMove); canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
     const unitScale = event.deltaMode === 1 ? 14 : event.deltaMode === 2 ? 120 : 1;
