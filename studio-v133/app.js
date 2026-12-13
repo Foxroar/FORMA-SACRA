@@ -8938,6 +8938,9 @@
     const findings=[], shapes=state.shapes.filter(shapeIsVisible);
     const report=(text,shape,remove=false)=>findings.push({text,shape,remove});
     const ends=shapes.flatMap(shape=>shapeAnchors(shape).filter(p=>p.kind==='endpoint').map(p=>({p,shape})));
+    overlappingShapePairs(shapes,(i,j)=>{
+      for(const p of cachedShapeIntersections(shapes[i],shapes[j]))ends.push({p:{...p,kind:'intersection'},shape:shapes[j]});
+    });
     for(let i=0;i<shapes.length;i++){
       const a=shapes[i];
       if(staleLinkedGeometry.has(a.id))report('Broken geometry relationship',a);
@@ -8957,7 +8960,9 @@
     for(const {p,shape} of ends){
       const x=Math.floor(p.x/tolerance),y=Math.floor(p.y/tolerance);
       for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const other of buckets.get((x+dx)+','+(y+dy))||[]){
-        const d=dist(p,other.p);if(shape!==other.shape&&d>1e-8&&d<=tolerance)report('Possible endpoint gap · '+fromWorldUnits(d,'mm').toPrecision(4)+' mm',shape);
+        const d=dist(p,other.p);
+        if(p.kind===other.p.kind&&d>1e-8&&d<=tolerance&&(p.kind==='intersection'||shape!==other.shape))
+          report((p.kind==='intersection'?'Nearly coincident intersections':'Possible endpoint gap')+' · '+fromWorldUnits(d,'mm').toPrecision(4)+' mm',shape);
       }
       const key=x+','+y;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({p,shape});
     }

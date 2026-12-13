@@ -57,7 +57,7 @@
         <li>Switch units to convert existing readouts. The endpoints and distances keep their geometry.</li>
       </ol>
       <h4>Compare two circles</h4>
-      <p>Open Precision studio in Settings for numeric selection offsets, rotation, uniform scaling, position locks, drawing inspection and your personal geometry library. Library backups can be downloaded and restored on another device. Inspection reports potential gaps, duplicate strokes, close radii, stale links and reflected centers. These findings may be intentional. Select a finding to inspect it before editing.</p>
+      <p>Open Precision studio in Settings for numeric selection offsets, rotation, uniform scaling, position locks, drawing inspection and your personal geometry library. Library backups can be downloaded and restored on another device. Inspection reports nearby intersections, potential gaps, duplicate strokes, close radii, stale links and reflected centers. These findings may be intentional. Select a finding to inspect it before editing.</p>
       <p>When copying, choose Choose anchor, then tap a center, vertex, midpoint or intersection on the preview. Tap any other point to use a custom reference. Center anchor restores the default. The selected reference follows rotation and Flip, and the magnifier shows its landing point.</p>
       <p>Choose Check geometry in the Inspector or select two circles with Lasso and choose Check circles. Compare their radii and center spacing in the current measurement unit.</p>
       <h4>Use the movable ruler</h4>
