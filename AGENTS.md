@@ -6,6 +6,12 @@
 - Use `studio-v133/` for the current Forma Sacra review build in `Foxroar/FORMA-SACRA`, linked to `foxroarstudios/forma-sacra-review`. Keep archived snapshots in place. The older Android wrapper uses its own `dist/` files. See `README.md` for the source map.
 - Keep the script and stylesheet version queries in the selected build’s `index.html` and `sw.js` in sync when changing the offline app shell.
 
+## Forma Sacra iPad preview
+
+- Use the long-lived `ipad-preview` branch for builds intended for Fox's iPad bookmark. Vercel automatically updates its protected branch URL on successful deployments. Keep this branch after merging a PR. Separate experiments can stay on their own branches.
+- Fetch both `main` and `ipad-preview` before preparing the next review. Preserve pending work on both devices. Fast-forward to the latest shared base when possible, never force-push, and use the existing PR process against `main`.
+- Before sharing the bookmark, verify that its Vercel alias points to the ready preview for the reviewed SHA, that sign-in is still required, and that the matching ZIP passed. Lead with the bookmark and use the unique deployment URL for version-specific checks.
+
 ## FOXROAR STANDING WORKFLOW | All current and future web apps
 
 ### Verify the setup
