@@ -6,20 +6,25 @@
 - Use `studio-v133/` for the current Forma Sacra review build in `Foxroar/FORMA-SACRA`, linked to `foxroarstudios/forma-sacra-review`. Keep archived snapshots in place. The older Android wrapper uses its own `dist/` files. See `README.md` for the source map.
 - Keep the script and stylesheet version queries in the selected build’s `index.html` and `sw.js` in sync when changing the offline app shell.
 
-## Foxroar Codex workflow
+## FOXROAR STANDING WORKFLOW | All current and future web apps
 
-### Set it up once
+### Verify the setup
 
-- Verify the GitHub repository, app root, and production branch. Reuse the correct Vercel project. Ask Fox once before creating or linking a project.
-- Configure GitHub Actions to test, build, and upload a ZIP of the runnable app for each review build. Configure Vercel’s Git integration to deploy that same commit from the review branch. Keep preview sign-in enabled unless Fox explicitly approves public access for that project. Use test data if a database is needed. Enter credentials only through authorized settings.
-- Prove the setup with a review-branch push that automatically produces both the artifact and a ready Preview for the same commit. Preserve archives and separate apps.
+- Inventory active repositories read-only as Ready, Needs setup, or Not applicable. Leave archives alone. Verify the repository, app root, and production branch; use the intended base for review.
+- Reuse existing hosting. Ask Fox before creating or linking anything. Keep preview sign-in required unless Fox approves public access. Use only test data where needed.
+- When setting up the review workflow, configure GitHub Actions to test, build, and upload the runnable ZIP, and use the linked Vercel Git integration to produce the matching protected Preview. Prove both outputs on a review branch. Enter credentials only through authorized settings and keep separate apps separate.
+- Add this workflow to each repository's `AGENTS.md` as you work on it, preserve other project rules, and include it in every new app template. Show Fox the PR that saves it.
 
-### Deliver every change
+### Review every change
 
-- After each fix, update, or tweak, commit and push to the review branch. Wait for tests, the downloadable GitHub Actions ZIP, and the Vercel Preview. Verify that the ZIP and preview match the same commit. Open the preview and test the changed interaction. Report any checks that still need a physical iPad.
-- Reply in this order: **Open in Safari** (direct app URL and sign-in requirements), **Download ZIP** (GitHub Actions artifact URL), **Commit** (SHA, checks passed, and one thing to tap or check), then links to any GitHub pull requests.
-- Include “Open the preview to test. No merge or Vercel dashboard steps needed.” If either output is missing, name the actual blocker and the one action needed. Label earlier previews by their build. Keep the review flow on the linked services.
-- Merge, promotion, and production publishing require Fox’s approval.
+- Test the change, push a review branch, and open or update a GitHub PR against the intended base. Wait for the Vercel Git Preview and the GitHub Actions runnable ZIP. Verify both match the PR head SHA, then test the changed interaction on that preview. Report any checks that still require a physical iPad.
+- Reply in this order:
+  1. **Open in Safari:** Direct app preview URL and sign-in requirement.
+  2. **Review changes:** Actual GitHub PR link and status. If already merged, link the existing PR and say so.
+  3. **Download ZIP:** GitHub Actions artifact link for that SHA. Attach the runnable ZIP directly where supported so GitHub sign-in is not required to download the attachment. If Fox asks for a GitHub-ready copy, also supply a separate source ZIP pinned to that SHA, with folders, tests, and workflows intact.
+  4. **Verification:** Exact SHA, checks passed, and one thing to try on an iPad.
+- No dashboard visit, merge, or manual upload is needed to test. If something is blocked, name the actual blocker and the one next step. Do not substitute the public Studio, an older build, or a local path.
+- Never merge, push to production, promote a preview, or publish live without Fox's approval.
 
 ## Workspace behavior to preserve
 
