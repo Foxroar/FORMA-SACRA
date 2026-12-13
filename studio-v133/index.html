@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=151-recall-placement.1" />
+<link rel="stylesheet" href="style.css?v=152-smooth-placement.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -147,6 +147,8 @@
       <section class="stage" id="stage">
         <button id="exitCanvasFocus" type="button" hidden>Show panels</button>
         <canvas id="drawingCanvas" aria-label="Sacred geometry drawing canvas"></canvas>
+        <canvas id="placementPreview" class="placement-layer" aria-hidden="true" hidden></canvas>
+        <canvas id="placementMarks" class="placement-layer" aria-hidden="true" hidden></canvas>
         <button id="clearIsolation" type="button" hidden>Show all geometry</button>
         <div id="geometryInspectBar" class="multi-actions parts-bar" hidden>
           <div class="parts-info"><b id="geometryInspectTitle"></b><small id="geometryInspectDetail" role="status"></small></div>
@@ -314,7 +316,7 @@
           <button id="hideExportFindings" type="button">Done</button>
         </div>
         <div id="touchMagnifier" class="touch-magnifier" aria-hidden="true" hidden>
-          <canvas id="touchMagnifierView" width="256" height="256"></canvas>
+          <canvas id="touchMagnifierView" width="304" height="304"></canvas>
           <span id="touchMagnifierLabel"></span>
         </div>
         <div id="snapChooser" class="snap-chooser" hidden>
@@ -734,10 +736,10 @@
   </div>
   <div id="printSheet"></div>
   <script src="constructions.js?v=133"></script>
-  <script src="manual.js?v=151-recall-placement.1"></script>
+  <script src="manual.js?v=152-smooth-placement.1"></script>
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=151-recall-placement.1"></script>
+  <script src="app.js?v=152-smooth-placement.1"></script>
 </body>
 </html>
