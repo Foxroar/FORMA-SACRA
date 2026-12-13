@@ -3,6 +3,12 @@
 [Open the hosted studio](https://forma-sacra-studio.leapingcow.chatgpt.site/?open=133)
 · [Snapshot user and developer notes](Forma-Sacra%204/README.md)
 
+## iPad review bookmark
+
+[Open the Forma Sacra preview](https://forma-sacra-review-git-ipad-preview-foxroarstudios.vercel.app/) in Safari, sign in to Vercel and add it to Favorites. Reopen this bookmark or reload the tab for each new review. Vercel updates the same address after each successful deployment from `ipad-preview`.
+
+Drawings are saved locally for each site and browser. To bring a drawing from an older preview, open that preview in the browser you used to draw it. Choose **Export → Save editable project** and save the `.formasacra` file to Files. In the bookmarked preview, choose **Open / import** and select that file.
+
 ## Source and version map
 
 | Build | Where to find it | Purpose |
