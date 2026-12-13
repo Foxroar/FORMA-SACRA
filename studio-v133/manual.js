@@ -56,6 +56,9 @@
         <li>Use the unit selector next to the readout. Switch between drawing units, mm, cm, and inches. It follows the most recent unit choice in your workspace.</li>
         <li>Switch units to convert existing readouts. The endpoints and distances keep their geometry.</li>
       </ol>
+      <h4>Measure an angle</h4>
+      <p>Choose Measure → Angle. Tap an endpoint on the first arm, the vertex where the arms meet, then an endpoint on the second arm. Use three distinct points. If several targets are close, choose Next target to move the mint marker and Use target to confirm it.</p>
+      <p>The smaller angle (0–180°) is temporary. Tap again to begin another angle or choose Cancel to clear it. The reading stays out of your project, undo history and print.</p>
       <h4>Compare two circles</h4>
       <p>Open Precision studio in Settings for numeric selection offsets, rotation, uniform scaling, position locks, drawing inspection and your personal geometry library. Library backups can be downloaded and restored on another device. Inspection reports nearby intersections, potential gaps, duplicate strokes, close radii, stale links and reflected centers. These findings may be intentional. Select a finding to inspect it before editing.</p>
       <p>Copies use the current drawing color. Turn on Keep source colors in the placement controls to retain a motif’s original palette. Moving existing geometry preserves its color. When copying, choose Choose anchor, then tap a center, vertex, midpoint or intersection on the preview. Tap any other point to use a custom reference. Center anchor restores the default. The selected reference follows rotation and Flip, and the magnifier shows its landing point.</p>

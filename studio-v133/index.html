@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=156-intersection-lock.1" />
+<link rel="stylesheet" href="style.css?v=157-angle.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -166,10 +166,14 @@
           </select>
         </label>
         <div class="measure-controls" id="measureControls" hidden>
-          <label for="measureUnit">Measure</label>
+          <div class="measure-modes" role="group" aria-label="Measurement type">
+            <button type="button" id="measureDistance" aria-pressed="true">Distance</button>
+            <button type="button" id="measureAngle" aria-pressed="false">Angle</button>
+          </div>
+          <button type="button" id="cancelAngle" hidden>Cancel</button>
           <select id="measureUnit" aria-label="Measurement unit"><option value="units">units</option><option value="mm">mm</option><option value="cm">cm</option><option value="in" selected>in</option></select>
           <output id="activeMeasureValue" aria-label="Measured distance" aria-live="off">—</output>
-          <small id="activeMeasureDetail">Place two points to measure</small>
+          <small id="activeMeasureDetail" role="status">Place two points to measure</small>
         </div>
         <div class="ruler-controls" id="rulerControls" hidden>
           <span><b>Drafting ruler</b><small>Drag to move · use the handle to rotate</small></span>
@@ -757,10 +761,10 @@
   </div>
   <div id="printSheet"></div>
   <script src="constructions.js?v=133"></script>
-  <script src="manual.js?v=156-intersection-lock.1"></script>
+  <script src="manual.js?v=157-angle.1"></script>
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=156-intersection-lock.1"></script>
+  <script src="app.js?v=157-angle.1"></script>
 </body>
 </html>

@@ -1298,7 +1298,22 @@ main.inspector-collapsed > .inspector { display: none; }
   color: #e4dcf0;
   font-size: 12px;
 }
-.measure-controls[hidden] { display: none; }
+.measure-controls[hidden], .measure-controls [hidden] { display: none; }
+.measure-modes { display: flex; background: #100d18; padding: 2px; border-radius: 7px; }
+.measure-controls button { min-height: 36px; padding: 4px 8px; border-radius: 6px; color: #dcd3ec; }
+.measure-controls button[aria-pressed="true"] { color: #acffde; background: #21352f; box-shadow: inset 0 0 0 1px #578976; }
+.measure-controls #cancelAngle { border: 1px solid #574864; }
+.measure-controls:has(#measureAngle[aria-pressed="true"]) { grid-template-columns: auto 1fr auto; width: min(332px, calc(100% - 28px)); }
+#cancelAngle { grid-column: 3; grid-row: 1; }
+#measureAngle[aria-pressed="true"] { font-weight: 600; }
+.measure-controls:has(#measureAngle[aria-pressed="true"]) output { text-align: center; font-size: 14px; }
+.measure-controls:not([hidden]) ~ .snap-chooser { bottom: 152px; flex-wrap: wrap; }
+@media (pointer: coarse) { .measure-controls button { min-height: 44px; } }
+@media (max-width: 360px) {
+  .measure-controls { column-gap: 4px; }
+  .measure-controls button { padding-inline: 4px; }
+  .measure-controls output { font-size: 12px; }
+}
 .measure-controls select { min-height: 32px; padding: 4px 13px 4px 5px; font-size: 14px; }
 .measure-controls output { color: #a5f6d4; font-weight: 700; white-space: nowrap; }
 .measure-controls small { grid-column: 1 / -1; color: #bcb0c8; font-size: 11px; }
