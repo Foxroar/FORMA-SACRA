@@ -12,6 +12,7 @@
 
 - Inventory active repositories read-only as Ready, Needs setup, or Not applicable. Leave archives alone. Verify the repository, app root, and production branch; use the intended base for review.
 - Reuse existing hosting. Ask Fox before creating or linking anything. Keep preview sign-in required unless Fox approves public access. Use only test data where needed.
+- When setting up the review workflow, configure GitHub Actions to test, build, and upload the runnable ZIP, and use the linked Vercel Git integration to produce the matching protected Preview. Prove both outputs on a review branch. Enter credentials only through authorized settings and keep separate apps separate.
 - Add this workflow to each repository's `AGENTS.md` as you work on it, preserve other project rules, and include it in every new app template. Show Fox the PR that saves it.
 
 ### Review every change
