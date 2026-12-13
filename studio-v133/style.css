@@ -444,6 +444,11 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 3px; }
 .recall-popover header button { color: var(--dim); font-size: 16px; padding: 2px 4px; border-radius: 5px; }
 .recall-popover header button:hover { color: var(--ink); background: rgba(255,255,255,.06); }
 .recall-list { display: grid; gap: 5px; max-height: 260px; overflow-y: auto; }
+.recall-list h3 { margin: 5px 0 1px; color: var(--muted); font-size: .7rem; font-weight: 650; }
+.recall-item.recall-placement { min-height: 44px; }
+.recall-placement:disabled { opacity: .65; }
+.recall-item.recall-placement span b { font-size: .73rem; overflow-wrap: anywhere; }
+.recall-item.recall-placement span small { font-size: .68rem; }
 .recall-item { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: #17131f; border: 1px solid var(--line); border-radius: 7px; padding: 8px; color: var(--muted); }
 .recall-item:hover { color: var(--ink); border-color: rgba(159,255,215,.3); background: #211a2b; }
 .recall-item i { width: 23px; height: 23px; border: 1px solid rgba(159,255,215,.35); border-radius: 50%; display: grid; place-items: center; color: #9fffd7; font-style: normal; font-size: 11px; flex: 0 0 auto; }
@@ -1774,7 +1779,7 @@ main.inspector-collapsed > .inspector { display: none; }
 }
 
 .touch-magnifier {
-  position: absolute; z-index: 13; width: 110px; padding: 2px;
+  position: absolute; z-index: 13; width: 134px; padding: 2px;
   display: grid; gap: 2px; justify-items: center;
   border: 1px solid #76698b; border-radius: 10px;
   background: #181422; color: #e9dff3; pointer-events: none;
@@ -1782,18 +1787,14 @@ main.inspector-collapsed > .inspector { display: none; }
 }
 .touch-magnifier[hidden] { display: none; }
 .touch-magnifier.is-locked { border-color: #9fffd7; color: #baffdf; }
-.touch-magnifier canvas { width: 104px; height: 104px; border-radius: 7px; }
+.touch-magnifier canvas { width: 128px; height: 128px; border-radius: 7px; }
 .touch-magnifier span { padding: 1px 3px 3px; text-align: center; font-size: .72rem; line-height: 1.15; }
 .project-checkpoint { display: flex; gap: 5px; }
 .project-checkpoint input { min-width: 0; }
 .project-versions [data-checkpoint-id] { display: grid; gap: 2px; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
 #editCymaticsLayer { width: 100%; min-height: 36px; }
 #alignPracticeBtn { color: #ffd0a9; border-color: #9a6850; }
-.touch-magnifier::after {
-  content: ''; position: absolute; left: calc(50% - 5px); top: 49px; width: 10px; height: 10px;
-  background: linear-gradient(currentColor, currentColor) center/10px 1px no-repeat,
-              linear-gradient(currentColor, currentColor) center/1px 10px no-repeat;
-}
+
 .knowledge { grid-column:1 / -1; width:100%; display:flex; align-items:center; gap:6px; min-height:44px; padding:3px 9px; color:#e3f6e7; background:radial-gradient(ellipse at 25% 65%,#32473b,#17221f 72%); border:1px solid #749482; border-radius:10px; text-align:left; font-weight:650 }
 .inspector.mobile-open { grid-template-columns: minmax(0, 1fr); overflow: hidden auto; touch-action: pan-y; }
 .inspector.mobile-open .layer-list { max-block-size: none; overflow: visible; }
