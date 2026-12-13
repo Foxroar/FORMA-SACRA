@@ -10,6 +10,88 @@ from playwright.sync_api import expect, sync_playwright
 from erase_touch import SHAPES
 
 
+def check_seed_drag(browser, url):
+    """A large seven-circle starter must glide while its exact grid landing stays fixed."""
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, has_touch=True, device_scale_factor=2)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(7000)
+    assert page.goto(url).ok
+    board = page.locator("#drawingCanvas").bounding_box()
+    x, y = board["x"] + board["width"] / 2, board["y"] + board["height"] / 2
+    page.locator("#gridSnapEnabled").check()
+    page.locator("#geometrySnapEnabled").check()
+    page.locator("summary").filter(has_text="More grid options").click()
+    page.locator("#touchMagnifierEnabled").check()
+    page.locator("#starterSize").fill("8")
+    page.locator('.starter-grid [data-template="seed"]').click()
+    session = context.new_cdp_session(page)
+
+    def touch(event, *points):
+        session.send("Input.dispatchTouchEvent", {
+            "type": event,
+            "touchPoints": [{"x": x + dx, "y": y + dy, "id": i + 1}
+                            for i, (dx, dy) in enumerate(points)],
+        })
+
+    lens = page.locator("#touchMagnifier")
+    preview = page.locator("#placementPreview")
+    touch("touchStart", (0, 0))
+    expect(lens).to_be_visible()
+    assert page.locator("#touchMagnifierView").bounding_box()["width"] == 152
+    # Observe frames in the browser, independent of the speed of the test driver.
+    preview.evaluate("""el => {
+        window.positions = [];
+        new MutationObserver(() => {
+          const r = el.getBoundingClientRect();
+          positions.push([r.x + r.width / 2, r.y + r.height / 2]);
+        }).observe(el, {attributes:true, attributeFilter:['style']});
+    }""")
+    touch("touchMove", (32, 20))
+    page.wait_for_function("([x,y]) => positions.some(([a,b]) => Math.hypot(a-x,b-y)<2)",
+                           arg=[x + 32, y + 20])
+    box = lens.bounding_box()
+    assert abs(box["x"] + box["width"] / 2 - x) < 1
+    assert abs(box["y"] + box["height"] - y + 40) < 1
+    page.wait_for_function("([x,y]) => Math.hypot(positions.at(-1)[0]-x,positions.at(-1)[1]-y)<2",
+                           arg=[x, y])
+    touch("touchMove", (82, 19))
+    touch("touchEnd")
+    expect(preview).to_be_hidden()
+    page.wait_for_function(f"() => ({SHAPES})().length === 7")
+    original = page.evaluate(SHAPES)
+    assert original[0]["c"] == {"x": 96, "y": 0}, original[0]
+    # An off-center grab should aim the group's center, even when canceled.
+    touch("touchStart", (146, 30))
+    touch("touchMove", (244, 31))
+    page.wait_for_function("""x => {
+      const r = document.querySelector('#touchMagnifier').getBoundingClientRect();
+      return Math.abs(r.x + r.width / 2 - x) < 1;
+    }""", arg=x + 192)
+    touch("touchCancel")
+    expect(preview).to_be_hidden()
+    touch("touchStart", (96, 0))
+    touch("touchMove", (191, 0))
+    touch("touchStart", (191, 0), (250, 0))
+    touch("touchEnd")
+    expect(lens).to_be_hidden()
+    expect(preview).to_be_hidden()
+    assert page.evaluate(SHAPES) == original
+    touch("touchStart", (96, 0))
+    touch("touchMove", (187, 10))
+    touch("touchEnd")
+    page.wait_for_function(f"() => ({SHAPES})()[0].c.x === 192")
+    page.locator("#undoBtn").click()
+    page.wait_for_function(f"() => ({SHAPES})()[0]?.c.x === 96")
+    assert page.evaluate(SHAPES) == original
+    page.locator("#redoBtn").click()
+    page.wait_for_function(f"() => ({SHAPES})()[0]?.c.x === 192")
+    assert not errors, errors
+    context.close()
+    print("Seed glide, centered lens, settle, fast release, cancellation, pinch and group Undo passed.")
+
+
 def check_recall_placement(browser, url):
     context = browser.new_context(viewport={"width": 1280, "height": 846}, has_touch=True, device_scale_factor=2)
     page = context.new_page()
@@ -25,7 +107,7 @@ def check_recall_placement(browser, url):
     page.locator("summary").filter(has_text="More grid options").click()
     page.locator("#touchMagnifierEnabled").check()
 
-    # 25 circles use the large-group input path. Draw one and use Repeat.
+    # Build a 25-circle group with Repeat, then copy and move it through Recall.
     page.locator('[data-tool="circle"]').click()
     page.mouse.click(x - 200, y - 90)
     page.mouse.click(x - 192, y - 90)
@@ -51,7 +133,7 @@ def check_recall_placement(browser, url):
     touch("touchStart", (x + 4, y + 3))
     expect(page.locator("#touchMagnifier")).to_have_class("touch-magnifier is-locked")
     assert page.locator("#touchMagnifierView").evaluate(
-        "(glass) => [...glass.getContext('2d').getImageData(128, 128, 1, 1).data]"
+        "(glass) => [...glass.getContext('2d').getImageData(glass.width / 2, glass.height / 2, 1, 1).data]"
     ) == [159, 255, 215, 255]
     touch("touchCancel")
     page.locator("#gridSnapEnabled").uncheck()
@@ -59,7 +141,7 @@ def check_recall_placement(browser, url):
     touch("touchMove", (x + 157, y - 35))
     expect(page.locator("#touchMagnifierLabel")).to_have_text("Free placement")
     assert page.locator("#touchMagnifierView").evaluate(
-        "(glass) => [...glass.getContext('2d').getImageData(128, 128, 1, 1).data]"
+        "(glass) => [...glass.getContext('2d').getImageData(glass.width / 2, glass.height / 2, 1, 1).data]"
     ) == [244, 246, 252, 255]
     touch("touchEnd")
     expect(page.locator("#touchMagnifier")).to_be_hidden()
@@ -111,5 +193,6 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=args.chromium)
+            check_seed_drag(browser, f"http://127.0.0.1:{server.server_port}/")
             check_recall_placement(browser, f"http://127.0.0.1:{server.server_port}/")
             browser.close()

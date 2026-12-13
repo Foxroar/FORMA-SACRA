@@ -1,12 +1,12 @@
-const CACHE_NAME = 'forma-sacra-shell-v151-recall-placement.1';
+const CACHE_NAME = 'forma-sacra-shell-v153-precision-studio.1';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=151-recall-placement.1',
+  './style.css?v=153-precision-studio.1',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './app.js?v=151-recall-placement.1',
-  './manual.js?v=151-recall-placement.1',
+  './app.js?v=153-precision-studio.1',
+  './manual.js?v=153-precision-studio.1',
   './constructions.js?v=133',
   './cymatics.js?v=133',
   './manifest.webmanifest?v=69',

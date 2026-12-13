@@ -18,7 +18,7 @@
     stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'in',
     shapes: [], links: [], placedGroups: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
     undo: [], redo: [], draft: null, hover: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, zoom: 1,
-    dragging: false, dragOrigin: null, shapeDrag: null, snapTargets: [], selected: -1, spaceDown: false, copyPanelOpen: false,
+    dragging: false, dragOrigin: null, snapTargets: [], selected: -1, spaceDown: false, copyPanelOpen: false,
     lastCopyId: null,
     repeatMode: false, repeatSourceId: null, repeatGhost: null, repeatCount: 0, copyPickHover: -1, phaseConflict: false,
     ruler: { visible: false, c: { x: 0, y: 0 }, angle: 0, length: 1152, lengthValue: 12, unit: 'in', lengthCustomized: false }, rulerDrag: null,
@@ -192,7 +192,7 @@
     if (!shape.id) shape.id = `shape-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
     return shape;
   }
-  function isCopyable(shape) { return Boolean(shape && shapeIsVisible(shape) && !layerForShape(shape)?.locked); }
+  function isCopyable(shape) { return Boolean(shape && !shape.positionLocked && shapeIsVisible(shape) && !layerForShape(shape)?.locked); }
   function rememberCopySource(shape) { if (shape) state.lastCopyId = ensureShapeId(shape).id; }
   function copySource() {
     const selected = state.shapes[state.selected];
@@ -384,9 +384,11 @@
     if (saved?.size === size) return saved.cells;
     const cells = new Map();
     targets.forEach((point, index) => {
-      const key = Math.floor(point.x / size) + ',' + Math.floor(point.y / size);
-      if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push(index);
+      const x = Math.floor(point.x / size), y = Math.floor(point.y / size);
+      if (!cells.has(x)) cells.set(x, new Map());
+      const column = cells.get(x);
+      if (!column.has(y)) column.set(y, []);
+      column.get(y).push(index);
     });
     groupTargetIndices.set(targets, { size, cells });
     return cells;
@@ -400,7 +402,7 @@
     sources.forEach((source, i) => {
       const cx = Math.floor(source.x / reach), cy = Math.floor(source.y / reach);
       for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
-        const cell = cells.get(x + ',' + y);
+        const cell = cells.get(x)?.get(y);
         if (!cell) continue;
         for (const j of cell) {
           const target = targets[j], dx = target.x - source.x, dy = target.y - source.y;
@@ -420,56 +422,77 @@
           bucket.firstPair = Math.min(bucket.firstPair, pair);
           if (weight > bucket.bestWeight || (weight === bucket.bestWeight && (distanceSquared < bucket.distanceSquared ||
               (distanceSquared === bucket.distanceSquared && pair < bucket.bestPair)))) {
-            Object.assign(bucket, { dx, dy, bestWeight: weight, distanceSquared, bestPair: pair });
+            bucket.dx = dx; bucket.dy = dy; bucket.bestWeight = weight;
+            bucket.distanceSquared = distanceSquared; bucket.bestPair = pair;
           }
         }
       }
     });
-    const candidates = [...buckets.values()].filter(bucket => bucket.count).sort((a, b) =>
-      b.score - a.score || b.count - a.count || a.distanceSquared - b.distanceSquared || a.firstPair - b.firstPair
-    ).slice(0, 32);
+    // Keep the same best 32 offsets without sorting thousands of discarded bins.
+    const rank = (a, b) => b.score - a.score || b.count - a.count ||
+      a.distanceSquared - b.distanceSquared || a.firstPair - b.firstPair;
+    const candidates = [];
+    for (const bucket of buckets.values()) {
+      if (!bucket.count || (candidates.length === 32 && rank(bucket, candidates[31]) >= 0)) continue;
+      let pos = candidates.length;
+      while (pos && rank(bucket, candidates[pos - 1]) < 0) pos--;
+      candidates.splice(pos, 0, bucket);
+      if (candidates.length > 32) candidates.pop();
+    }
     let best = null;
     const registered = [];
-    candidates.forEach(candidate => {
-      const usedTargets = new Set(), matches = [], possible = [];
-      // A matching offset can be at most two rounded bins away. Verify
-      // those pairs at full precision and retain the original match order.
+    // Reuse per-source lists and mark target ownership by candidate number.
+    // The source order and target-index tie break are part of the snap contract.
+    const possible = new Array(sources.length), used = new Uint8Array(targets.length);
+    candidates.forEach((candidate, index) => {
+      const stamp = index + 1;
       for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) {
         const bucket = buckets.get(candidate.key + x + y * stride);
         if (!bucket) continue;
         for (const pair of bucket.pairs) {
-          const i = Math.floor(pair / targets.length), j = pair % targets.length;
-          const source = sources[i], target = targets[j];
-          const distance = Math.hypot(source.x + candidate.dx - target.x, source.y + candidate.dy - target.y);
-          if (distance <= tolerance) (possible[i] ||= []).push({ target, targetIndex: j, distance });
+          const i = Math.floor(pair / targets.length);
+          (possible[i] ||= []).push(pair % targets.length);
         }
       }
-      possible.forEach((choices, i) => {
-        let nearest;
-        for (const choice of choices) {
-          if (usedTargets.has(choice.targetIndex)) continue;
-          if (!nearest || choice.distance < nearest.distance ||
-              (choice.distance === nearest.distance && choice.targetIndex < nearest.targetIndex)) nearest = choice;
+      const pairs = [], sourceOwners = new Set(), targetOwners = new Set();
+      let score = 0;
+      for (let i = 0; i < possible.length; i++) {
+        const choices = possible[i];
+        if (!choices?.length) continue;
+        const source = sources[i];
+        let nearest = -1, distance = Infinity;
+        for (const j of choices) {
+          if (used[j] === stamp) continue;
+          const target = targets[j];
+          const d = Math.hypot(source.x + candidate.dx - target.x, source.y + candidate.dy - target.y);
+          if (d <= tolerance && (d < distance || (d === distance && j < nearest))) {
+            nearest = j; distance = d;
+          }
         }
-        if (nearest) {
-          const source = sources[i];
-          usedTargets.add(nearest.targetIndex);
-          matches.push({ ...nearest, source, weight: anchorPairWeight(source, nearest.target) });
-        }
-      });
-      const strongMatches = matches.filter(match => match.weight >= 1), support = strongMatches.length;
-      const sourceOwners = new Set(strongMatches.flatMap(match => match.source.owners || []));
-      const targetOwners = new Set(strongMatches.flatMap(match => match.target.owners || []));
-      const score = strongMatches.reduce((sum, match) => sum + match.weight, 0);
-      const ownerCoverage = Math.min(sourceOwners.size, targetOwners.size);
+        choices.length = 0;
+        if (nearest < 0) continue;
+        used[nearest] = stamp;
+        const target = targets[nearest], weight = anchorPairWeight(source, target);
+        if (weight < 1) continue;
+        pairs.push(i * targets.length + nearest);
+        score += weight;
+        for (const owner of source.owners) sourceOwners.add(owner);
+        for (const owner of target.owners) targetOwners.add(owner);
+      }
+      const support = pairs.length, ownerCoverage = Math.min(sourceOwners.size, targetOwners.size);
       if (support >= minimumSupport && ownerCoverage >= minimumOwnerCoverage) {
         const result = { dx: candidate.dx, dy: candidate.dy, distance: Math.sqrt(candidate.distanceSquared),
-          score, support, ownerCoverage, matches: strongMatches, target: strongMatches[0].target };
+          score, support, ownerCoverage, pairs, target: targets[pairs[0] % targets.length] };
         if (placementCenter) registered.push(result);
         if (!best || ownerCoverage > best.ownerCoverage || (ownerCoverage === best.ownerCoverage && score > best.score) || (ownerCoverage === best.ownerCoverage && score === best.score && support > best.support) || (ownerCoverage === best.ownerCoverage && score === best.score && support === best.support && result.distance < best.distance)) best = result;
       }
     });
-    return placementCenter ? offerSnapChoice(scope, placementCenter, best, registered) : best;
+    const selected = placementCenter ? offerSnapChoice(scope, placementCenter, best, registered) : best;
+    if (!selected) return null;
+    const matches = selected.pairs.map(pair => ({
+      source: sources[Math.floor(pair / targets.length)], target: targets[pair % targets.length]
+    }));
+    return { ...selected, matches };
   }
   function shapeIntersections(first, second) {
     const firstEdges = sectionEdges(first), secondEdges = sectionEdges(second);
@@ -487,11 +510,18 @@
     secondCache.set(first, points);
     return points;
   }
+  function overlappingShapePairs(shapes, visit) {
+    const boxes = shapes.map((shape, i) => ({ ...shapeBounds(shape), i })).sort((a,b) => a.left-b.left);
+    for (let a=0; a<boxes.length; a++) for (let b=a+1; b<boxes.length && boxes[b].left<=boxes[a].right; b++) {
+      if (boxes[b].top<=boxes[a].bottom && boxes[b].bottom>=boxes[a].top)
+        visit(Math.min(boxes[a].i,boxes[b].i),Math.max(boxes[a].i,boxes[b].i));
+    }
+  }
   function intersectionAnchors(excludeIndex = -1) {
     const shapes = state.shapes.map((shape, index) => ({ shape, index })).filter(item => item.index !== excludeIndex && shapeIsVisible(item.shape));
     const points = [];
-    for (let i = 0; i < shapes.length && points.length < 1600; i++) for (let j = i + 1; j < shapes.length && points.length < 1600; j++) points.push(...cachedShapeIntersections(shapes[i].shape, shapes[j].shape));
-    return points.slice(0, 1600);
+    overlappingShapePairs(shapes.map(item=>item.shape), (i,j) => points.push(...cachedShapeIntersections(shapes[i].shape, shapes[j].shape)));
+    return points;
   }
   function anchors(excludeIndex = -1) {
     const points = [];
@@ -506,16 +536,14 @@
   function groupAnchors(shapes, cached = false) {
     const points = [];
     shapes.forEach((shape, shapeIndex) => points.push(...shapeAnchors(shape).map(point => ({ ...point, owners: [shapeIndex] }))));
-    for (let first = 0; first < shapes.length && points.length < 1600; first++) {
-      for (let second = first + 1; second < shapes.length && points.length < 1600; second++) {
-        const intersections = cached ? cachedShapeIntersections(shapes[first], shapes[second]) : shapeIntersections(shapes[first], shapes[second]);
-        points.push(...intersections.map(point => ({ ...point, owners: [first, second] })));
-      }
-    }
+    overlappingShapePairs(shapes, (first,second) => {
+      const intersections = cached ? cachedShapeIntersections(shapes[first], shapes[second]) : shapeIntersections(shapes[first], shapes[second]);
+      points.push(...intersections.map(point => ({...point, owners:[first,second]})));
+    });
     // Only collapse anchors that are numerically the same point.  A wider
     // visual tolerance made nearby sacred-geometry intersections behave as
     // one anchor and could move a group onto the wrong vertex.
-    return clusterAnchors(points.slice(0, 1600), Math.max(.05 / state.zoom, .00001));
+    return clusterAnchors(points, Math.max(.05 / state.zoom, .00001));
   }
 
   let stationaryGroupCache;
@@ -531,6 +559,17 @@
     const translate = (shape, x, y) => translateShapeCoordinates({ ...shape }, x, y);
     let moved = shapes.map(shape => translate(shape, dx, dy));
     if (!moved.length) return { shapes: moved, matches: [] };
+    if (state.tool === 'paste' && placementReference) {
+      const source = {x:placementReference.x+dx,y:placementReference.y+dy};
+      const fixed = state.snap && !snapsBypassed() ? stationaryGroupAnchors(state.shapes.filter((shape,index)=>!excludedIndices.has(index)&&shapeIsVisible(shape))) : [];
+      const threshold=18/state.zoom, cells=groupTargetIndex(fixed,threshold), near=[];
+      const x=Math.floor(source.x/threshold), y=Math.floor(source.y/threshold);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const i of cells.get(x+dx)?.get(y+dy)||[])near.push(fixed[i]);
+      const match = bestAnchorMatch([source],near,threshold,.25/state.zoom,'paste');
+      const target = match ? {...match.target,snapped:true} : snapToGrid(source);
+      const delta = {x:target.x-source.x,y:target.y-source.y};
+      return {shapes:moved.map(shape=>translate(shape,delta.x,delta.y)),matches:target.snapped?[target]:[]};
+    }
     if (snapsBypassed()) return { shapes: moved, matches: [] };
     if (moved.length === 1 && !sectionRemainders && moved[0].type === 'circle') {
       const lock = circleCenterLock(moved[0], excludedIndices, state.tool === 'paste' ? 'paste' : '');
@@ -761,7 +800,8 @@
 
   const mintBadges = new Map();
   function drawMintBadge(point, kind) {
-    const key = kind + ':' + dpr;
+    const symbol = point.kind || point.snapKind || '';
+    const key = kind + ':' + symbol + ':' + dpr;
     let badge = mintBadges.get(key);
     if (!badge) {
       badge = document.createElement('canvas');
@@ -776,7 +816,12 @@
       pen.fillStyle = '#13372f';
       pen.shadowColor = '#63e7b9';
       pen.shadowBlur = active ? 4 : 1.5;
-      pen.beginPath(); pen.arc(0, 0, radius, 0, Math.PI * 2); pen.fill(); pen.stroke();
+      pen.beginPath();
+      if (symbol.includes('intersection')) { pen.moveTo(0,-radius);pen.lineTo(radius,0);pen.lineTo(0,radius);pen.lineTo(-radius,0);pen.closePath(); }
+      else if (symbol.includes('vertex') || symbol==='endpoint') pen.rect(-radius,-radius,2*radius,2*radius);
+      else if (symbol==='midpoint') { pen.moveTo(0,-radius);pen.lineTo(radius,radius);pen.lineTo(-radius,radius);pen.closePath(); }
+      else pen.arc(0,0,radius,0,Math.PI*2);
+      pen.fill(); pen.stroke();
       pen.shadowBlur = 0;
       if (active || center) {
         const arm = radius + 3;
@@ -796,6 +841,8 @@
     ctx.restore();
   }
   function drawSnapMarker(point, passive = false) {
+    if (!passive && point?.snapped && snapChoice?.pinned && dist(point,snapChoice.pinned)<.1/state.zoom)
+      drawCanvasTag(point,'Target locked','#bdffe3',true);
     if (point?.snapped && !state.exporting) drawMintBadge(point, passive ? 'available' : 'active');
   }
   function snapLabel(point) {
@@ -887,25 +934,33 @@
   function updateTouchLens(clientX, clientY) {
     touchLens = { x: clientX, y: clientY, raw: screenToWorld(clientX, clientY) };
   }
-  function drawTouchLens(activeSnap) {
+  function drawTouchLens(activeSnap, landing) {
     const lens = $('#touchMagnifier');
     lens.hidden = !$('#touchMagnifierEnabled').checked || !touchLens || !!pinchGesture || state.exporting;
     if (lens.hidden) return;
     const rect = stage.getBoundingClientRect(), board = canvas.getBoundingClientRect();
     const locked = activeSnap?.snapped || activeSnap?.exactSize;
-    const placement = state.pasteGhosts.length ? boundsCenter(shapeGroupBounds(state.pasteGhosts)) :
-      state.repeatGhost && state.repeatMode ? shapeAnchor(state.repeatGhost) : null;
-    const target = locked || placement ? worldToScreen(locked ? activeSnap : placement) :
+    const target = landing ? worldToScreen(landing) : locked ? worldToScreen(activeSnap) :
       { x: touchLens.x - board.left, y: touchLens.y - board.top };
     const glass = $('#touchMagnifierView'), pen = glass.getContext('2d');
-    const crop = glass.clientWidth / 3;
+    const diameter = glass.getBoundingClientRect().width;
+    const crop = diameter / 3;
+    const pixels = Math.round(diameter * dpr);
+    if (pixels !== glass.width) glass.width = glass.height = pixels;
+    const peripheral = landing && locked && dist(activeSnap, landing) * state.zoom > .1;
+    const label = peripheral ? 'Group aligned' : activeSnap?.snapped ? snapLabel(activeSnap) :
+      activeSnap?.exactSize ? 'Exact radius' : 'Free placement';
+    lens.classList.toggle('is-locked', Boolean(locked));
+    if ($('#touchMagnifierLabel').textContent !== label) $('#touchMagnifierLabel').textContent = label;
 
     const dprX = canvas.width / board.width, dprY = canvas.height / board.height;
     pen.fillStyle = '#100e18';
     pen.fillRect(0, 0, glass.width, glass.height);
     pen.drawImage(canvas, (target.x - crop / 2) * dprX, (target.y - crop / 2) * dprY,
       crop * dprX, crop * dprY, 0, 0, glass.width, glass.height);
-    const mid = glass.width / 2;
+    pen.save();
+    pen.scale(pixels / 304, pixels / 304);
+    const mid = 152;
     pen.beginPath();
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       pen.moveTo(mid + 13 * dx, mid + 13 * dy);
@@ -921,14 +976,25 @@
     pen.stroke();
     pen.fillStyle = pen.strokeStyle;
     pen.fillRect(mid - 2, mid - 2, 4, 4);
-    lens.classList.toggle('is-locked', Boolean(locked));
-    const label = activeSnap?.snapped ? snapLabel(activeSnap) : activeSnap?.exactSize ? 'Exact radius' : 'Free placement';
-    if ($('#touchMagnifierLabel').textContent !== label) $('#touchMagnifierLabel').textContent = label;
-    const touchX = touchLens.x - rect.left, touchY = touchLens.y - rect.top;
-    const left = touchX + 24 + lens.offsetWidth < rect.width ? touchX + 24 : touchX - 24 - lens.offsetWidth;
-    const top = touchY - lens.offsetHeight - 20;
-    lens.style.left = Math.max(5, Math.min(rect.width - lens.offsetWidth - 5, left)) + 'px';
-    lens.style.top = Math.max(5, Math.min(rect.height - lens.offsetHeight - 5, top < 5 ? touchY + 20 : top)) + 'px';
+    pen.restore();
+
+    // The lens, its reticle and the mint crosshair all refer to the same world point.
+    const x = board.left - rect.left + target.x, y = board.top - rect.top + target.y;
+    const width = lens.offsetWidth, height = lens.offsetHeight;
+    const clamp = (v, max) => Math.max(5, Math.min(max - 5, v));
+    let left = x - width / 2;
+    let top = y - height - 40;
+    if (top < 5) {
+      if (rect.height - y >= height + 45) top = y + 40;
+      else if (y >= height + 20) top = 5;
+      else if (rect.height - y >= height + 20) top = rect.height - height - 5;
+      else {
+        // In a very short landscape window only a side position clears the target.
+        left = x < rect.width / 2 ? x + 40 : x - width - 40;
+        top = y - height / 2;
+      }
+    }
+    lens.style.transform = `translate3d(${clamp(left, rect.width - width)}px,${clamp(top, rect.height - height)}px,0)`;
   }
   function drawCanvasTag(point, label, color, below) {
     const scale = 1 / state.zoom, at = worldToScreen(point);
@@ -1131,6 +1197,11 @@
     drawMintBadge(shapeAnchor(shape), 'center');
   }
   function renderShape(shape, preview = false, index = -1, placement = false) {
+    if (ctx === canvas.getContext('2d') && !state.exporting && !preview && shape.type !== 'measure') {
+      const bounds = shapeBounds(shape), r = canvas.getBoundingClientRect(), margin = 32/state.zoom;
+      const a = screenToWorld(r.left,r.top), b = screenToWorld(r.right,r.bottom);
+      if (bounds.right<a.x-margin || bounds.left>b.x+margin || bounds.bottom<a.y-margin || bounds.top>b.y+margin) return;
+    }
     ctx.save();
     ctx.lineWidth = (shape.width || 1.5) / state.zoom; ctx.strokeStyle = shape.color || state.stroke; ctx.fillStyle = shape.color || state.stroke;
     ctx.globalAlpha = preview ? .72 : 1;
@@ -1343,8 +1414,156 @@
     if (state.ruler.angle <= -Math.PI) state.ruler.angle += Math.PI * 2;
     updateRulerUI(); scheduleSave(); draw();
   }
+  // During a rigid drag the main canvas is the stationary scene. Only the
+  // transparent preview moves. Snapping and commits always use world coordinates.
+  const previewLayer = $('#placementPreview'), markLayer = $('#placementMarks');
+  let motion = null, settleTimer = 0;
+
+  function endMotion() {
+    clearTimeout(settleTimer);
+    motion = null;
+    for (const layer of [previewLayer, markLayer]) {
+      if (!layer.hidden) {
+        layer.hidden = true;
+        layer.width = layer.height = 1;
+      }
+    }
+  }
+
+  function withLayer(layer, paint) {
+    const previous = ctx;
+    try {
+      ctx = layer.getContext('2d');
+      paint();
+    } finally { ctx = previous; }
+  }
+
+  function beginMotion() {
+    if (state.exporting || pinchGesture || state.dragging) return;
+    const group = state.multiDrag;
+    if (group?.single && !group.moved) return; // Selecting alone keeps the usual edit handles.
+    const mode = group ? 'group' : touchPlacementCandidate?.mode;
+    const shapes = group ? group.originals : mode === 'paste' ? state.pasteShapes :
+      mode === 'repeat' && state.repeatGhost ? [repeatSource()] : [];
+    if (!shapes.length || !shapes[0]) return;
+    const bounds = shapeGroupBounds(shapes);
+    const center = mode === 'paste' && placementReference ? placementReference : mode === 'repeat' || group?.single ? shapeAnchor(shapes[0]) : boundsCenter(bounds);
+    const margin = 32;
+    const width = Math.ceil((bounds.right - bounds.left) * state.zoom) + margin * 2;
+    const height = Math.ceil((bounds.bottom - bounds.top) * state.zoom) + margin * 2;
+    // Bound backing-store memory even when a shape extends far beyond the iPad.
+    const scale = Math.min(dpr, 3072 / Math.max(width, height), Math.sqrt(4194304 / (width * height)));
+    const origin = { x: (center.x - bounds.left) * state.zoom + margin, y: (center.y - bounds.top) * state.zoom + margin };
+    motion = { mode, center, origin, group };
+    previewLayer.width = Math.ceil(width * scale);
+    previewLayer.height = Math.ceil(height * scale);
+    previewLayer.style.width = previewLayer.width / scale + 'px';
+    previewLayer.style.height = previewLayer.height / scale + 'px';
+    previewLayer.hidden = false;
+    withLayer(previewLayer, () => {
+      ctx.setTransform(scale * state.zoom, 0, 0, scale * state.zoom,
+        scale * (margin - bounds.left * state.zoom), scale * (margin - bounds.top * state.zoom));
+      shapes.forEach((shape, i) => {
+        if (group) renderShape(shape, false, group.indices[i]);
+        else renderShape({ ...shape, color: state.phaseConflict ? '#ff7fa8' : '#aad6ff' }, true, -1, true);
+      });
+    });
+    markLayer.hidden = false;
+  }
+
+  function positionPreview(point) {
+    const { x, y } = worldToScreen(point);
+    const { origin } = motion;
+    previewLayer.style.transform = `translate3d(${x - origin.x}px,${y - origin.y}px,0)`;
+  }
+
+  function pasteReferenceWorld() {
+    if (!placementReference || !state.pasteGhosts.length) return boundsCenter(shapeGroupBounds(state.pasteGhosts));
+    const a=shapeAnchor(state.pasteGhosts[0]), b=shapeAnchor(state.pasteShapes[0]);
+    return {x:a.x-b.x+placementReference.x,y:a.y-b.y+placementReference.y};
+  }
+  function paintMotion(moving = false) {
+    if (!motion) { draw(); return; }
+    const { center, group, mode } = motion;
+    const raw = group ? group.aim || group.start : mode === 'paste' ? pasteAim : repeatAim;
+    const offset = group ? group.start : mode === 'repeat' || (mode === 'paste' && placementReference) ? center : { x: 0, y: 0 };
+    const free = { x: center.x + raw.x - offset.x, y: center.y + raw.y - offset.y };
+    const landing = group ? group.landing || center : mode === 'repeat' ? shapeAnchor(state.repeatGhost) :
+      pasteReferenceWorld();
+    const active = state.snapTargets[0];
+    clearTimeout(settleTimer);
+    const pinned = snapChoice?.pinned && active && dist(snapChoice.pinned, active) * state.zoom < .1;
+    if (moving && active && !pinned && dist(free, landing) * state.zoom > .1) {
+      positionPreview(free);
+      settleTimer = setTimeout(() => positionPreview(landing), 120);
+    } else positionPreview(landing);
+    // While crossing one grid cell only the preview needs to move.
+    const last = motion.last;
+    if (!last || last.landing.x !== landing.x || last.landing.y !== landing.y ||
+        last.conflict !== state.phaseConflict || last.points.length !== state.snapTargets.length ||
+        state.snapTargets.some((p, i) => p.x !== last.points[i].x || p.y !== last.points[i].y ||
+          snapLabel(p) !== snapLabel(last.points[i]))) {
+      motion.last = { landing, points: state.snapTargets, conflict: state.phaseConflict };
+      drawTouchLens(active, landing);
+      paintLandingMarks(landing, active);
+    }
+    updateCanvasStatus(active);
+    updateSnapChooser(active);
+    if (mode === 'repeat') $('#repeatPreviewBtn').disabled = !state.repeatGhost || state.phaseConflict;
+  }
+
+  function paintLandingMarks(landing, active) {
+    // Keep the common single-target overlay small on high-DPI screens.
+    const intersections = motion.mode === 'repeat' && state.snap && !state.phaseConflict ?
+      sceneIntersections(state.repeatGhost) : [];
+    const compact = !intersections.length && !state.snapTargets.some(point => dist(landing, point) * state.zoom > .1);
+    if (motion.compact !== compact) {
+      motion.compact = compact;
+      markLayer.width = compact ? Math.ceil(352 * dpr) : canvas.width;
+      markLayer.height = compact ? Math.ceil(88 * dpr) : canvas.height;
+      markLayer.style.width = compact ? '352px' : canvas.style.width;
+      markLayer.style.height = compact ? '88px' : canvas.style.height;
+    }
+    withLayer(markLayer, () => {
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, markLayer.width, markLayer.height);
+      if (compact) {
+        const p = worldToScreen(landing);
+        markLayer.style.transform = `translate3d(${p.x - 176}px,${p.y - 44}px,0)`;
+        ctx.setTransform(dpr * state.zoom, 0, 0, dpr * state.zoom,
+          dpr * (176 - landing.x * state.zoom), dpr * (44 - landing.y * state.zoom));
+      } else {
+        markLayer.style.transform = '';
+        setTransform();
+      }
+      intersections.forEach(point => drawSnapMarker(point, true));
+      if (!state.phaseConflict) drawPlacementCrosshair(landing, Boolean(active));
+      state.snapTargets.forEach((point, i) => drawSnapMarker(point, i > 0));
+      drawSnapLabel(active);
+    });
+  }
+
+  function updateSnapChooser(activeSnap) {
+    const choice = snapChoice;
+    const canChoose = !state.exporting && !pinchGesture && !state.dragging && !state.multiDrag?.single &&
+      (!state.multiDrag || touchLens) && !state.rulerDrag;
+    if (canChoose && choice?.candidates.length > 1 && activeSnap?.snapped && dist(activeSnap, choice.selected.target) < .1 / state.zoom) {
+      recentSnapChoice = { ...choice, pointer: choice.scope === 'section-move' ? sectionPlacement?.raw : pasteAim };
+    } else if (touchLens) recentSnapChoice = null;
+    const shown = recentSnapChoice;
+    $('#snapChooser').hidden = !canChoose || !shown;
+    $('#useSnapChoice').hidden = Boolean(touchLens);
+    if (canChoose && shown) {
+      const target = shown.selected.target;
+      const text = `${snapLabel(target)} · ${shown.candidates.indexOf(shown.selected) + 1} of ${shown.candidates.length}`;
+      if ($('#snapChoiceLabel').textContent !== text) $('#snapChoiceLabel').textContent = text;
+    }
+  }
+
   function draw() {
+    endMotion();
     updateLinkedGeometry();
+    beginMotion();
     if (state.tool === 'section') {
       const valid = sections.filter(s => state.shapes.includes(s.source) && isCopyable(s.source));
       if (valid.length !== sections.length) { sections = valid; cancelSectionPlacement(); }
@@ -1352,9 +1571,9 @@
     if (partSelection) syncParts();
     if (shapeEdit && !canKeepShapeEdit()) closeShapeEdit();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); setTransform(); drawArtboard(); drawGrid();
-    state.shapes.forEach((shape, index) => { if (shape.type === 'fill' && shapeIsVisible(shape)) renderShape(shape, false, index); });
+    state.shapes.forEach((shape, index) => { if (shape.type === 'fill' && !motion?.group?.excluded.has(index) && shapeIsVisible(shape)) renderShape(shape, false, index); });
     state.shapes.forEach((shape, index) => {
-      if (shape.type === 'fill' || !shapeIsVisible(shape)) return;
+      if (shape.type === 'fill' || motion?.group?.excluded.has(index) || !shapeIsVisible(shape)) return;
       const preview = nodeDrag?.id===shape.id ? nodeDrag.preview : shapeEdit?.index === index && shapeEdit.preview;
       if (preview) {
         renderShape({ ...preview, color: '#9fffd7' }, true);
@@ -1363,7 +1582,7 @@
       else renderShape(shape, false, index);
     });
     const activeSnap = state.snapTargets[0] || (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool) ? state.hover : null);
-    drawTouchLens(activeSnap);
+    if (motion) paintMotion(true); else drawTouchLens(activeSnap);
     drawPracticeGuide();
     drawStaleIntersections();
     let draftPreview = null;
@@ -1379,14 +1598,14 @@
       if (state.tool === 'rectangle') preview = { type: 'rectangle', a, b, name: 'Rectangle', color: state.stroke, width: state.strokeWidth };
       if (preview) { draftPreview = preview; renderShape(preview, true); }
     }
-    if (state.repeatMode && state.repeatGhost) {
+    if (!motion && state.repeatMode && state.repeatGhost) {
       const source = repeatSource();
       if (source) state.repeatGhost.width = source.width;
       renderShape({ ...state.repeatGhost, color: state.phaseConflict ? '#ff7fa8' : '#aad6ff' }, true, -1, true);
       if (!state.phaseConflict) drawPlacementCrosshair(shapeAnchor(state.repeatGhost), state.snapTargets.length > 0);
     }
-    state.pasteGhosts.forEach(shape => renderShape({ ...shape, color: '#aad6ff' }, true, -1, true));
-    if (state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(boundsCenter(shapeGroupBounds(state.pasteGhosts)), state.snapTargets.length > 0);
+    if (!motion) state.pasteGhosts.forEach(shape => renderShape({ ...shape, color: '#aad6ff' }, true, -1, true));
+    if (!motion && state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(pasteReferenceWorld(), state.snapTargets.length > 0);
     drawRuler();
     if (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool)) drawSnapMarker(state.hover);
     if (draftPreview) {
@@ -1402,30 +1621,19 @@
         }
       }
     }
-    if (state.snap && state.repeatMode && state.repeatGhost && !state.phaseConflict) sceneIntersections(state.repeatGhost).forEach(point => drawSnapMarker(point, true));
-    if (state.tool === 'select' && state.selected >= 0 && !shapeEdit && !pinchGesture && !shapeRotation && !state.rulerDrag && !zoomAnimation) selectedIntersections().forEach(point => drawSnapMarker(point, true));
+    if (!motion && state.snap && state.repeatMode && state.repeatGhost && !state.phaseConflict) sceneIntersections(state.repeatGhost).forEach(point => drawSnapMarker(point, true));
+    if (!motion && state.tool === 'select' && state.selected >= 0 && !shapeEdit && !pinchGesture && !shapeRotation && !state.rulerDrag && !zoomAnimation) selectedIntersections().forEach(point => drawSnapMarker(point, true));
     const grip = selectedRotationGrip();
-    if (grip && !state.exporting && !pinchGesture && !state.rulerDrag) drawRotationGrip(grip.x, grip.y, 12);
-    state.snapTargets.forEach((point, index) => drawSnapMarker(point, index > 0));
+    if (!motion && grip && !state.exporting && !pinchGesture && !state.rulerDrag) drawRotationGrip(grip.x, grip.y, 12);
+    if (!motion) state.snapTargets.forEach((point, index) => drawSnapMarker(point, index > 0));
     if (!state.exporting && !practiceSession && !shapeEdit && !pinchGesture) {
       const subject = state.repeatMode ? repeatSource() : state.tool === 'select' && state.copyPanelOpen ? state.shapes[state.selected] : null;
-      if (subject && shapeIsVisible(subject)) drawCanvasTag(shapeAnchor(subject), state.repeatMode ? 'Original' : 'Selected', '#baffdf', true);
+      if (!motion?.group && subject && shapeIsVisible(subject)) drawCanvasTag(shapeAnchor(subject), state.repeatMode ? 'Original' : 'Selected', '#baffdf', true);
     }
-    drawSnapLabel(activeSnap);
-    updateCanvasStatus(activeSnap);
-    const choice = snapChoice;
-    const canChoose = !state.exporting && !pinchGesture && !state.dragging && !state.shapeDrag &&
-      (!state.multiDrag || touchLens) && !state.rulerDrag;
-    if (canChoose && choice?.candidates.length > 1 && activeSnap?.snapped && dist(activeSnap, choice.selected.target) < .1 / state.zoom) {
-      recentSnapChoice = { ...choice, pointer: choice.scope === 'section-move' ? sectionPlacement?.raw : pasteAim };
-    } else if (touchLens) recentSnapChoice = null;
-    const shown = recentSnapChoice;
-    $('#snapChooser').hidden = !canChoose || !shown;
-    $('#useSnapChoice').hidden = Boolean(touchLens);
-    if (canChoose && shown) {
-      const target = shown.selected.target;
-      const text = `${snapLabel(target)} · ${shown.candidates.indexOf(shown.selected) + 1} of ${shown.candidates.length}`;
-      if ($('#snapChoiceLabel').textContent !== text) $('#snapChoiceLabel').textContent = text;
+    if (!motion) {
+      drawSnapLabel(activeSnap);
+      updateCanvasStatus(activeSnap);
+      updateSnapChooser(activeSnap);
     }
     drawLasso();
     drawVectorFindings();
@@ -1790,7 +1998,7 @@
     state.pasteExcludedIndices = moveIndex >= 0 ? new Set([moveIndex]) : new Set();
     state.selected = -1; state.copyPanelOpen = false;
     pasteBaseShapes = shapes.map(shape => JSON.parse(JSON.stringify(shape)));
-    pasteAngle = 0; pasteFlipped = false;
+    pasteAngle = 0; pasteFlipped = false; placementReference = referenceBase = null;
     $('#pasteAngleInput').value = '0';
     $('#pasteInvertBtn').setAttribute('aria-pressed', 'false');
     state.pasteShapes = shapes; state.pastePattern = pattern;
@@ -1819,6 +2027,7 @@
   function orientPastePreview() {
     if (state.tool !== 'paste' || !pasteBaseShapes.length) return;
     const pivot = boundsCenter(shapeGroupBounds(pasteBaseShapes));
+    if (referenceBase) placementReference = rotatedPoint(pasteFlipped ? {x:referenceBase.x,y:2*pivot.y-referenceBase.y}:referenceBase,pivot,pasteAngle*Math.PI/180);
     state.pasteShapes = pasteBaseShapes.map(shape => {
       const flipped = pasteFlipped ? invertedShape(shape, pivot) : shape;
       return rotatedShape(flipped, pasteAngle * Math.PI / 180, pivot);
@@ -1831,7 +2040,9 @@
   function updatePasteGhost(raw) {
     if (state.tool !== 'paste' || !state.pasteShapes.length) return;
     pasteAim = raw;
-    $('#pasteToolbar small').textContent = pasteMoveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
+    if (placementReference) raw = {x:raw.x-placementReference.x,y:raw.y-placementReference.y};
+    const hint = pasteMoveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
+    if ($('#pasteToolbar small').textContent !== hint) $('#pasteToolbar small').textContent = hint;
     if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) {
       state.pasteExcludedIndices = pasteMoveIndex >= 0 ? new Set([pasteMoveIndex]) : new Set();
       state.pasteLastRaw = null;
@@ -2334,7 +2545,7 @@
     const source = copySource();
     if (!source) return;
     snapshot();
-    state.tool = 'select'; state.draft = null; state.shapeDrag = null; state.snapTargets = []; hideDimensionPopover();
+    state.tool = 'select'; state.draft = null; state.multiDrag = null; state.snapTargets = []; hideDimensionPopover();
     $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === 'select'));
     $('#toolBadge').textContent = 'Select'; $('#sidesField').classList.remove('visible'); canvas.style.cursor = 'default';
     const duplicate = translatedShape(source, state.gridSize, 0);
@@ -2978,7 +3189,8 @@
     shapeRotation = null;
     touchPlacementCandidate = null; touchLens = null;
     state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null; state.phaseConflict = false;
-    state.tool = tool; state.draft = null; state.shapeDrag = null; state.multiDrag = null; state.snapTargets = []; state.eraseHover = -1; state.segmentEraseHover = null; state.copyPickHover = -1; state.lassoStart = null; state.lassoCurrent = null; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.pasteShapes = []; state.pastePattern = null; state.multiSelected = []; hideDimensionPopover();
+    pickingReference = false;
+    state.tool = tool; state.draft = null; state.multiDrag = null; state.snapTargets = []; state.eraseHover = -1; state.segmentEraseHover = null; state.copyPickHover = -1; state.lassoStart = null; state.lassoCurrent = null; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.pasteShapes = []; state.pastePattern = null; state.multiSelected = []; hideDimensionPopover();
     $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === tool));
     $('#copyToolBtn').classList.remove('active');
     $('#polygonPicker').open = tool === 'polygon';
@@ -2991,6 +3203,18 @@
   }
   function pointerDown(event) {
     cancelGroupMoveFrame();
+    if (pickingReference && state.tool === 'paste') {
+      event.preventDefault();
+      const raw = screenToWorld(event.clientX,event.clientY);
+      const offset = {x:shapeAnchor(state.pasteGhosts[0]).x-shapeAnchor(state.pasteShapes[0]).x,y:shapeAnchor(state.pasteGhosts[0]).y-shapeAnchor(state.pasteShapes[0]).y};
+      const local = {x:raw.x-offset.x,y:raw.y-offset.y};
+      const candidates = groupAnchors(state.pasteShapes,true).sort((a,b)=>dist(a,local)-dist(b,local));
+      placementReference = candidates[0] && dist(candidates[0],local)*state.zoom<24 ? {x:candidates[0].x,y:candidates[0].y} : local;
+      referenceBase = rotatedPoint(placementReference,boundsCenter(shapeGroupBounds(pasteBaseShapes)),-pasteAngle*Math.PI/180);
+      if (pasteFlipped) referenceBase.y=2*boundsCenter(shapeGroupBounds(pasteBaseShapes)).y-referenceBase.y;
+      pickingReference = false;
+      updatePasteGhost(raw); draw(); return;
+    }
     if (projectBusy || (pencilMode && event.pointerType === 'pen' && touchPointers.size)) return;
     if (shapeEdit && !state.spaceDown) closeShapeEdit();
     canvas.setPointerCapture(event.pointerId); const raw = screenToWorld(event.clientX, event.clientY);
@@ -3008,9 +3232,9 @@
         const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         pinchGesture = { distance: Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
         if (touchDraftStarted) { state.draft = null; hideDimensionPopover(); touchDraftStarted = false; }
-        if (shapeRotation?.moved || state.shapeDrag?.moved || state.multiDrag?.moved || state.rulerDrag) scheduleSave();
+        if (shapeRotation?.moved || state.rulerDrag) scheduleSave();
         shapeRotation = null; state.rulerDrag = null; state.multiDrag = null; state.lassoStart = null; state.lassoCurrent = null;
-        state.dragging = false; state.shapeDrag = null; state.snapTargets = [];
+        state.dragging = false; state.snapTargets = [];
         if (zoomAnimation) cancelAnimationFrame(zoomAnimation); zoomAnimation = 0; zoomTarget = state.zoom;
         draw(); return;
       }
@@ -3095,7 +3319,7 @@
       const shape = state.shapes[state.selected], center = rotationPivot(shape);
       shapeRotation = { id: event.pointerId, index: state.selected, shape, center, arm: grip.arm,
         angle: pointerAngle(raw, center), moved: false };
-      state.shapeDrag = null; state.snapTargets = []; canvas.style.cursor = 'grabbing'; return;
+      state.multiDrag = null; state.snapTargets = []; canvas.style.cursor = 'grabbing'; return;
     }
     if (state.tool === 'lasso' || (state.tool === 'select' && state.multiSelected.length)) {
       const indices = state.multiSelected.filter(index => isCopyable(state.shapes[index]));
@@ -3103,7 +3327,7 @@
       if (bounds && raw.x >= bounds.left && raw.x <= bounds.right && raw.y >= bounds.top && raw.y <= bounds.bottom) {
         if (partSelection && state.links.some(outsidePartLink)) return;
         state.snapTargets = [];
-        state.multiDrag = { start: raw, indices, excluded: new Set(indices), originals: indices.map(index => state.shapes[index]), moved: false };
+        state.multiDrag = { pointerId: event.pointerId, start: raw, indices, excluded: new Set(indices), originals: indices.map(index => state.shapes[index]), moved: false };
         if (event.pointerType === 'touch') updateTouchLens(event.clientX, event.clientY);
         canvas.style.cursor = 'move';
       } else {
@@ -3148,11 +3372,11 @@
       if (state.selected >= 0) {
         state.copyPanelOpen = true;
         rememberCopySource(state.shapes[state.selected]);
-        const origin = JSON.parse(JSON.stringify(state.shapes[state.selected]));
-        state.shapeDrag = { index: state.selected, start: raw, origin, anchor: shapeAnchor(origin), moved: false };
+        state.multiDrag = { single: true, pointerId: event.pointerId, start: raw, indices: [state.selected],
+          excluded: new Set([state.selected]), originals: [state.shapes[state.selected]], moved: false };
         canvas.style.cursor = 'move';
       } else {
-        state.shapeDrag = null; state.copyPanelOpen = false;
+        state.multiDrag = null; state.copyPanelOpen = false;
         state.lassoStart = raw; state.lassoCurrent = raw;
       }
       draw(); return;
@@ -3195,8 +3419,8 @@
     queuedGroupMove = null;
   }
   function queuePointerMove(event) {
-    const largeGroup = state.multiDrag?.indices.length >= 24 || state.pasteShapes.length >= 24;
-    if (!largeGroup || pinchGesture || navigationFinger || state.dragging) { pointerMove(event); return; }
+    const placement = state.multiDrag || state.tool === 'paste' || touchPlacementCandidate?.mode === 'repeat';
+    if (!placement || pinchGesture || navigationFinger || state.dragging) { pointerMove(event); return; }
     queuedGroupMove = event;
     if (!groupMoveFrame) groupMoveFrame = requestAnimationFrame(() => {
       const latest = queuedGroupMove;
@@ -3242,6 +3466,7 @@
         } else {
           state.hover = raw;
           if (touchPlacementCandidate.mode === 'repeat') updateRepeatGhost(raw); else updatePasteGhost(raw);
+          paintMotion(true); return;
         }
         draw(); return;
       }
@@ -3302,25 +3527,16 @@
       draw(); return;
     }
     if (state.multiDrag) {
+      if (event.pointerId !== state.multiDrag.pointerId) return;
       if (event.pointerType === 'touch') updateTouchLens(event.clientX, event.clientY);
-      aimGroupDrag(screenToWorld(event.clientX, event.clientY));
-      draw(); return;
+      aimGroupDrag(lastCanvasPoint);
+      if (state.multiDrag.moved) paintMotion(true);
+      return;
     }
     if (state.lassoStart) { state.lassoCurrent = screenToWorld(event.clientX, event.clientY); draw(); return; }
     if (state.tool === 'copy-pick') {
       const raw = screenToWorld(event.clientX, event.clientY); state.copyPickHover = hitTest(raw); state.hover = raw;
       canvas.style.cursor = 'crosshair';
-      draw(); return;
-    }
-    if (state.shapeDrag) {
-      const raw = screenToWorld(event.clientX, event.clientY);
-      if (dist(raw, state.shapeDrag.start) > 1 / state.zoom) {
-        if (!state.shapeDrag.moved) snapshot();
-        const result = snapTranslatedShape(state.shapeDrag.origin, raw.x - state.shapeDrag.start.x, raw.y - state.shapeDrag.start.y, state.shapeDrag.index);
-        state.shapes[state.shapeDrag.index] = result.shape;
-        state.snapTargets = result.matches;
-        state.shapeDrag.moved = true;
-      }
       draw(); return;
     }
     const raw = screenToWorld(event.clientX, event.clientY); state.hover = drawingPoint(raw);
@@ -3340,17 +3556,33 @@
     const dx = raw.x - group.start.x, dy = raw.y - group.start.y;
     if (!group.moved && Math.hypot(dx, dy) <= 1 / state.zoom) return;
     canvasNotice = '';
-    if (!group.moved) snapshot();
-    const result = snapShapeGroup(group.originals, dx, dy, group.excluded);
-    group.indices.forEach((index, offset) => { state.shapes[index] = result.shapes[offset]; });
-    state.snapTargets = result.matches;
+    if (group.single) {
+      const result = snapTranslatedShape(group.originals[0], dx, dy, group.indices[0]);
+      group.preview = [result.shape];
+      group.landing = shapeAnchor(result.shape);
+      state.snapTargets = result.matches;
+    } else {
+      const result = snapShapeGroup(group.originals, dx, dy, group.excluded);
+      group.preview = result.shapes;
+      group.landing = boundsCenter(shapeGroupBounds(result.shapes));
+      state.snapTargets = result.matches;
+    }
+    group.aim = raw;
     group.moved = true;
   }
   function pointerUp(event) {
-    const queued = queuedGroupMove?.pointerId === event.pointerId;
     cancelGroupMoveFrame();
-    // A quick release may arrive before the final animation frame.
-    if (queued && state.multiDrag && event.type === 'pointerup') pointerMove(event);
+    // Resolve the release sample even when it beats the scheduled preview frame.
+    const group = state.multiDrag;
+    if (group && group.pointerId !== event.pointerId) return;
+    if (group && event.type === 'pointerup') {
+      aimGroupDrag(screenToWorld(event.clientX, event.clientY));
+      if (group.moved) {
+        snapshot();
+        group.indices.forEach((index, i) => { state.shapes[index] = group.preview[i]; });
+        scheduleSave();
+      }
+    }
     if (nodeDrag?.pointer===event.pointerId) {
       touchPointers.delete(event.pointerId);
       const {original,preview}=nodeDrag, index=state.shapes.indexOf(original);
@@ -3441,18 +3673,15 @@
       if (mode === 'move' && event.type !== 'pointercancel' && dist(start, screenToWorld(event.clientX, event.clientY)) > 2 / state.zoom) snapRulerPosition();
       state.rulerDrag = null; canvas.style.cursor = state.tool === 'select' ? 'default' : 'crosshair'; scheduleSave(); draw();
     }
-    if (state.multiDrag) { if (state.multiDrag.moved) scheduleSave(); state.multiDrag = null; canvas.style.cursor = 'crosshair'; draw(); }
+    if (state.multiDrag) {
+      canvas.style.cursor = state.multiDrag.single ? 'default' : 'crosshair';
+      state.multiDrag = null; state.snapTargets = [];
+      draw();
+    }
     if (state.lassoStart && state.lassoCurrent) {
       const left = Math.min(state.lassoStart.x, state.lassoCurrent.x), right = Math.max(state.lassoStart.x, state.lassoCurrent.x), top = Math.min(state.lassoStart.y, state.lassoCurrent.y), bottom = Math.max(state.lassoStart.y, state.lassoCurrent.y);
       state.multiSelected = state.shapes.map((shape, index) => ({ index, center: boundsCenter(shapeBounds(shape)), shape })).filter(item => isCopyable(item.shape) && item.center.x >= left && item.center.x <= right && item.center.y >= top && item.center.y <= bottom).map(item => item.index);
       state.lassoStart = null; state.lassoCurrent = null; state.copyPanelOpen = false; draw();
-    }
-    if (state.shapeDrag) {
-      if (state.shapeDrag.moved) scheduleSave();
-      state.shapeDrag = null;
-      state.snapTargets = [];
-      canvas.style.cursor = 'default';
-      draw();
     }
     if (state.dragging) {
       state.dragging = false;
@@ -8353,6 +8582,11 @@
   });
   window.addEventListener('blur', () => {
     cancelGroupMoveFrame();
+    if (motion || state.multiDrag) {
+      touchLens = touchPlacementCandidate = state.multiDrag = null;
+      touchPointers.clear(); state.snapTargets = [];
+      draw();
+    }
     editContacts.clear(); altSnap=false; navigationFinger=null; touchUndoGesture=null;
     if (state.tool === 'eraser' || state.tool === 'segment-eraser') {
       touchPointers.clear(); pinchGesture = null;
@@ -8569,6 +8803,198 @@
   }
   window.addEventListener('resize', hideToolTooltip);
   document.addEventListener('scroll', hideToolTooltip, true);
+  let placementReference = null, referenceBase = null, pickingReference = false;
+  const refineDialog = document.createElement('dialog');
+  refineDialog.className='studio-dialog precision-dialog';
+  refineDialog.id='refineDialog';
+  refineDialog.innerHTML=`<header><h2>Precision studio</h2><button type="button" id="closeRefine" aria-label="Close precision studio">×</button></header>
+    <p id="refineMessage" role="status"></p>
+    <details open><summary>Adjust selection</summary>
+      <p>Offsets use the current workspace unit. Linked geometry must be adjusted through its source.</p>
+      <label>Horizontal offset <input id="refineX" type="number" step="any" value="0"></label>
+      <label>Vertical offset <input id="refineY" type="number" step="any" value="0"></label>
+      <label>Rotation in degrees <input id="refineAngle" type="number" step="any" value="0"></label>
+      <label>Uniform scale % <input id="refineScale" type="number" step="any" value="100" min="0.00001"></label>
+      <button id="applyRefine" type="button">Apply adjustment</button><button id="lockRefine" type="button">Lock selected positions</button>
+      <button id="unlockRefine" type="button">Unlock visible positions</button>
+    </details>
+    <details><summary>Inspect drawing</summary><label>Near miss tolerance in mm <input id="refineTolerance" type="number" min="0.000001" value="0.1" step="any"></label>
+    <button type="button" id="auditRefine">Inspect visible geometry</button>
+    <p>Findings are suggestions. Radii and gaps can be intentional. Symmetry is checked about the selected geometry’s center using vertical reflection.</p>
+    <div id="refineFindings"></div></details>
+    <details><summary>My geometry library</summary><label>Construction name <input id="refineName" maxlength="80"></label>
+    <label>Collection <input id="refineCollection" maxlength="80" value="My constructions"></label>
+    <button id="saveRefine" type="button">Save selection to library</button>
+    <button id="exportRefineLibrary" type="button">Download library backup</button>
+    <label>Restore library backup <input type="file" accept=".json,application/json" id="importRefineLibrary"></label>
+    <div id="refineLibrary"></div></details>
+    <details><summary>Project protection</summary><p>Projects are saved in this browser. Download an editable backup to keep a separate copy.</p>
+    <button id="backupRefine" type="button">Save editable backup</button>
+    <label><input type="checkbox" id="remindRefine"> Remind me to back up after 30 minutes of editing</label></details>`;
+  document.body.append(refineDialog);
+  const refineLaunch = document.createElement('button');
+  refineLaunch.textContent='Precision studio';
+  refineLaunch.id='openRefine';
+  $('#openGeometryCheck').after(refineLaunch);
+  const anchorButton=document.createElement('button');
+  anchorButton.type='button'; anchorButton.id='choosePlacementReference';anchorButton.textContent='Choose anchor';
+  $('#pasteToolbar').append(anchorButton);
+  anchorButton.onclick=()=>{
+    pickingReference=true;
+    $('#pasteToolbar small').textContent='Tap a center, vertex, midpoint or intersection on the preview. Tap elsewhere for a custom reference.';
+  };
+  const resetAnchor=document.createElement('button');
+  resetAnchor.type='button';resetAnchor.textContent='Center anchor';resetAnchor.id='resetPlacementReference';
+  $('#pasteToolbar').append(resetAnchor);
+  resetAnchor.onclick=()=>{placementReference=referenceBase=null;pickingReference=false;updatePasteGhost(pasteAim);draw();};
+  const indicesForRefine=()=> (state.multiSelected.length ? state.multiSelected : state.selected>=0?[state.selected]:[]).filter(i=>isCopyable(state.shapes[i]));
+  const refineMessage=message=>$('#refineMessage').textContent=message;
+  $('#closeRefine').onclick=()=>refineDialog.close();
+  refineLaunch.onclick=()=>{renderPersonalLibrary();refineMessage('Adjustments use '+state.units+'. Select geometry before opening this panel.');refineDialog.showModal();};
+  $('#applyRefine').onclick=()=>{
+    const indices=indicesForRefine(), values=['refineX','refineY','refineAngle','refineScale'].map(id=>Number($('#'+id).value));
+    if (!indices.length || !values.every(Number.isFinite) || values[3]<=0) return refineMessage('Select geometry and enter finite measurements with a positive scale.');
+    const ids=new Set(indices.map(i=>state.shapes[i].id));
+    if(state.links.some(link=>linkSources(link).some(id=>ids.has(id)) || ids.has(link.target))) return refineMessage('This selection has geometry links. Adjust its source using Link geometry to preserve those relationships.');
+    const pivot=boundsCenter(shapeGroupBounds(indices.map(i=>state.shapes[i])));
+    const updated=indices.map(i=>{let shape=scaledShape(state.shapes[i],values[3]/100,pivot);shape=rotatedShape(shape,values[2]*Math.PI/180,pivot);return translateShapeCoordinates(shape,toWorldUnits(values[0],state.units),toWorldUnits(values[1],state.units));});
+    try{validateProject({format:PROJECT_FORMAT,version:PROJECT_VERSION,document:{...savedState(),shapes:updated}});}
+    catch{return refineMessage('Those measurements exceed the supported numeric range.');}
+    snapshot();indices.forEach((index,i)=>state.shapes[index]=updated[i]);
+    scheduleSave();draw();refineMessage('Adjustment applied. Undo restores the selection.');
+  };
+  $('#lockRefine').onclick=()=>{
+    const indices=indicesForRefine();if(!indices.length)return refineMessage('Select shapes first.');
+    snapshot();indices.forEach(i=>state.shapes[i]={...state.shapes[i],positionLocked:true});
+    state.selected=-1;state.multiSelected=[];scheduleSave();draw();refineMessage('Positions locked. The shapes remain available for snapping.');
+  };
+  $('#unlockRefine').onclick=()=>{
+    const targets=state.shapes.filter(s=>shapeIsVisible(s)&&s.positionLocked&&!layerForShape(s)?.locked);
+    if(!targets.length)return refineMessage('No visible position locks to remove.');
+    snapshot();targets.forEach(s=>delete s.positionLocked);scheduleSave();draw();refineMessage('Visible positions unlocked.');
+  };
+  $('#backupRefine').onclick=()=>exportDrawing('project');
+  const libraryKey='forma-sacra-personal-geometry-v1';
+  let personalLibrary=[];
+  try {personalLibrary=JSON.parse(localStorage.getItem(libraryKey)||'[]');if(!Array.isArray(personalLibrary))personalLibrary=[];}catch{}
+  const persistLibrary=next=>{
+    personalLibrary=next;renderPersonalLibrary();
+    try {localStorage.setItem(libraryKey,JSON.stringify(next));personalLibrary=next;renderPersonalLibrary();return true;}
+    catch {refineMessage('Library storage is unavailable. Download a library backup before closing this page.');return false;}
+  };
+  function renderPersonalLibrary(){
+    const container=$('#refineLibrary');container.replaceChildren();
+    for(const item of personalLibrary){
+      const row=document.createElement('p'), label=document.createElement('span'), insert=document.createElement('button');
+      label.textContent=item.collection+' · '+item.name+' ';
+      insert.type='button';insert.textContent='Insert';
+      insert.onclick=()=>{refineDialog.close();startPasteMode({shapes:JSON.parse(JSON.stringify(item.shapes))});};
+      row.append(label,insert);container.append(row);
+    }
+  }
+  $('#saveRefine').onclick=()=>{
+    const shapes=indicesForRefine().map(i=>state.shapes[i]);
+    const name=$('#refineName').value.trim(),collection=$('#refineCollection').value.trim()||'My constructions';
+    if(!shapes.length||!name)return refineMessage('Select geometry and enter a construction name.');
+    const center=boundsCenter(shapeGroupBounds(shapes));
+    const copies=shapes.map(s=>{const copy=translatedShape(s,-center.x,-center.y);delete copy.id;delete copy.positionLocked;return copy;});
+    if(persistLibrary([...personalLibrary,{name,collection,shapes:copies}]))refineMessage('Saved to your library for use in any project. Download a backup to move it to another device.');
+  };
+  $('#exportRefineLibrary').onclick=()=>download(JSON.stringify({format:'forma-sacra-library',version:1,items:personalLibrary}), 'application/json','forma-sacra-library.json');
+  $('#importRefineLibrary').onchange=async event=>{
+    const file=event.target.files[0];if(!file)return;
+    try{
+      if(file.size>5000000)throw Error();
+      const data=JSON.parse(await file.text());
+      if(data.format!=='forma-sacra-library'||data.version!==1||!Array.isArray(data.items)||data.items.length>500)throw Error();
+      for(const item of data.items) {
+        if(typeof item.name!=='string'||typeof item.collection!=='string'||!Array.isArray(item.shapes)||item.shapes.length>20000)throw Error();
+        // Use the same project parser as ordinary editable imports.
+        const doc=JSON.parse(JSON.stringify(savedState()));doc.shapes=item.shapes;doc.links=[];doc.history={undo:[],redo:[]};
+        if(item.shapes.some(shape=>!['circle','line','measure','triangle','polygon','rectangle','path','image','fill'].includes(shape?.type)))throw Error();
+        const parsed=validateProject({format:PROJECT_FORMAT,version:PROJECT_VERSION,document:doc});
+
+      }
+      if(persistLibrary([...personalLibrary,...data.items]))refineMessage('Library restored.');
+    }catch{refineMessage('This is not a supported library backup.');}
+    event.target.value='';
+  };
+  const saveStatus=$('#saveState');
+  const backupWarning=document.createElement('button');
+  backupWarning.id='backupWarning';backupWarning.type='button';backupWarning.textContent='Save backup';backupWarning.hidden=true;
+  saveStatus.after(backupWarning);backupWarning.onclick=()=>exportDrawing('project');
+  new MutationObserver(()=>{
+    const warning=/unavailable|could not|failed/i.test(saveStatus.textContent);
+    saveStatus.dataset.health=warning?'warning':/Saved locally/.test(saveStatus.textContent)?'saved':'pending';
+    backupWarning.hidden=!warning;
+  }).observe(saveStatus,{childList:true,subtree:true,characterData:true});
+  try{$('#remindRefine').checked=localStorage.getItem('forma-backup-reminder')==='true';}catch{}
+  $('#remindRefine').onchange=()=>{try{localStorage.setItem('forma-backup-reminder',$('#remindRefine').checked);}catch{}};
+  let backupReminderAt=Date.now();
+  setInterval(()=>{if($('#remindRefine').checked&&state.undo.length&&Date.now()-backupReminderAt>1800000){backupWarning.hidden=false;backupWarning.textContent='Save a backup';backupReminderAt=Date.now();}},60000);
+  $('#auditRefine').onclick=async()=>{
+    const tolerance=toWorldUnits(Number($('#refineTolerance').value),'mm');
+    if(!Number.isFinite(tolerance)||tolerance<=0)return refineMessage('Enter a positive tolerance.');
+    const findings=[], shapes=state.shapes.filter(shapeIsVisible);
+    const report=(text,shape,remove=false)=>findings.push({text,shape,remove});
+    const ends=shapes.flatMap(shape=>shapeAnchors(shape).filter(p=>p.kind==='endpoint').map(p=>({p,shape})));
+    overlappingShapePairs(shapes,(i,j)=>{
+      for(const p of cachedShapeIntersections(shapes[i],shapes[j]))ends.push({p:{...p,kind:'intersection'},shape:shapes[j]});
+    });
+    for(let i=0;i<shapes.length;i++){
+      const a=shapes[i];
+      if(staleLinkedGeometry.has(a.id))report('Broken geometry relationship',a);
+      for(let j=i+1;j<shapes.length;j++){
+        const b=shapes[j];
+        const clean=s=>{
+          const v={...s};for(const key of ['id','layerId','color','width','positionLocked','centerMark'])delete v[key];
+          return JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));
+        };
+        if(clean(a)===clean(b))report('Duplicate geometry',b,true);
+        if(a.type==='circle'&&b.type==='circle'&&Math.abs(a.r-b.r)>1e-8&&Math.abs(a.r-b.r)<=tolerance)report('Similar radii differ by '+fromWorldUnits(Math.abs(a.r-b.r),'mm').toPrecision(4)+' mm',b);
+      }
+      if(i%40===0)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    // Neighboring endpoint buckets avoid comparing every endpoint to every other.
+    const buckets=new Map();
+    for(const {p,shape} of ends){
+      const x=Math.floor(p.x/tolerance),y=Math.floor(p.y/tolerance);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const other of buckets.get((x+dx)+','+(y+dy))||[]){
+        const d=dist(p,other.p);
+        if(p.kind===other.p.kind&&d>1e-8&&d<=tolerance&&(p.kind==='intersection'||shape!==other.shape))
+          report((p.kind==='intersection'?'Nearly coincident intersections':'Possible endpoint gap')+' · '+fromWorldUnits(d,'mm').toPrecision(4)+' mm',shape);
+      }
+      const key=x+','+y;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({p,shape});
+    }
+    const selected=indicesForRefine().map(i=>state.shapes[i]);
+    if(selected.length>1){
+      const center=boundsCenter(shapeGroupBounds(selected));
+      for(const a of selected){const p=shapeAnchor(a), reflected={x:2*center.x-p.x,y:p.y};
+        if(!selected.some(b=>b.type===a.type&&dist(shapeAnchor(b),reflected)<=tolerance))report('No matching center across selected vertical symmetry axis',a);
+      }
+    }
+    const output=$('#refineFindings');output.replaceChildren();
+    const note=document.createElement('p');note.textContent=findings.length+' findings. No geometry changed.';output.append(note);
+    for(const finding of findings){
+      const button=document.createElement('button');button.textContent=finding.text;button.type='button';
+      button.onclick=()=>{
+        if(!state.shapes.includes(finding.shape))return refineMessage('Drawing changed. Run inspection again.');
+        const center=shapeAnchor(finding.shape);state.zoom=Math.min(4,Math.max(state.zoom,1));
+        state.pan={x:-center.x*state.zoom,y:-center.y*state.zoom};
+        state.selected=state.shapes.indexOf(finding.shape);state.copyPanelOpen=true;refineDialog.close();updateZoom();draw();
+      };output.append(button);
+      if(finding.remove && isCopyable(finding.shape) && !state.links.some(link=>[link.target,...linkSources(link)].includes(finding.shape.id))){
+        const remove=document.createElement('button');remove.textContent='Remove this duplicate';remove.type='button';
+        remove.onclick=()=>{
+          const index=state.shapes.indexOf(finding.shape);
+          if(index<0||!isCopyable(finding.shape))return refineMessage('Run inspection again.');
+          snapshot();state.shapes.splice(index,1);state.selected=-1;state.multiSelected=[];scheduleSave();draw();
+          remove.disabled=button.disabled=true;refineMessage('Duplicate removed. Undo restores it.');
+        };output.append(remove);
+      }
+    }
+  };
+
   load(); loadLearning();
   $$('[data-pattern-icon]').forEach(element => { element.innerHTML = patternIconMarkup(element.dataset.patternIcon); });
   async function initializeStudio() {

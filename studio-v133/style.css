@@ -1778,8 +1778,16 @@ main.inspector-collapsed > .inspector { display: none; }
   .cymatics-figure svg { max-height: 48dvh; }
 }
 
+.placement-layer {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  transform-origin: top left; will-change: transform;
+}
+.stage:has(#placementPreview:not([hidden])) > :is(.paste-toolbar, .multi-actions, .repeat-toolbar, .coordinate-pill, .zoom-controls) {
+  backdrop-filter: none;
+}
 .touch-magnifier {
-  position: absolute; z-index: 13; width: 134px; padding: 2px;
+  --glass: 152px;
+  position: absolute; top: 0; left: 0; z-index: 13; width: calc(var(--glass) + 6px); padding: 2px;
   display: grid; gap: 2px; justify-items: center;
   border: 1px solid #76698b; border-radius: 10px;
   background: #181422; color: #e9dff3; pointer-events: none;
@@ -1787,7 +1795,26 @@ main.inspector-collapsed > .inspector { display: none; }
 }
 .touch-magnifier[hidden] { display: none; }
 .touch-magnifier.is-locked { border-color: #9fffd7; color: #baffdf; }
-.touch-magnifier canvas { width: 128px; height: 128px; border-radius: 7px; }
+@media (max-width: 540px), (max-height: 520px) {
+  .touch-magnifier { --glass: clamp(80px, calc(50dvh - 108px), 128px); }
+}
+@media (max-height: 520px) and (min-width: 540px) {
+  #pasteToolbar {
+    grid-template-columns: 56px 52px minmax(0, 1fr) 46px auto;
+    grid-template-areas: "finish place count flip angle" "hint hint hint hint hint";
+  }
+  #pasteInvertBtn { grid-area: flip; }
+  #pasteToolbar .paste-angle-label { grid-area: angle; }
+  #pasteToolbar .paste-title small { display: none; }
+  #pasteToolbar #pasteCount { font-size: 10px; }
+}
+@media (max-height: 520px) {
+  #pasteToolbar, #repeatToolbar { bottom: 8px; }
+  .stage:has(#placementPreview:not([hidden])) > :is(#pasteToolbar, #multiActions, #repeatToolbar) {
+    visibility: hidden;
+  }
+}
+.touch-magnifier canvas { width: var(--glass); height: var(--glass); border-radius: 7px; }
 .touch-magnifier span { padding: 1px 3px 3px; text-align: center; font-size: .72rem; line-height: 1.15; }
 .project-checkpoint { display: flex; gap: 5px; }
 .project-checkpoint input { min-width: 0; }
@@ -1940,3 +1967,16 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 .paste-toolbar .paste-angle-label { display: inline-flex; align-items: center; gap: 3px; color: #eadfff; font-size: 11px; white-space: nowrap; }
 .paste-toolbar #pasteAngleInput { width: 55px; min-height: 36px; padding: 4px; border: 1px solid rgba(191,167,255,.45); border-radius: 6px; color: #fff; background: #251e33; font-size: 14px; text-align: right; }
 .paste-toolbar #pasteInvertBtn[aria-pressed="true"] { color: #14111b; background: #aaffdc; }
+
+#refineDialog { max-height: 85dvh; overflow: auto; width: min(580px,calc(100vw - 24px)); }
+#refineDialog details { padding: 12px 0; border-top: 1px solid #51405f; }
+#refineDialog label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 0; }
+#refineDialog input { min-height:44px; max-width:55%; font-size:16px; }
+#refineDialog button { border:1px solid #716180; padding:10px; margin:4px; border-radius:7px; min-height:44px; }
+#refineFindings button {display:block; text-align:left;}
+#saveState[data-health="saved"] {color:#9fffd7;}
+#saveState[data-health="warning"], #backupWarning {color:#ffd078;}
+#backupWarning {font-size:11px;border:1px solid #c99555;border-radius:5px;padding:4px;}
+#choosePlacementReference,#resetPlacementReference {grid-row:4;min-height:44px;}
+#choosePlacementReference {grid-column:1/3;}
+#resetPlacementReference {grid-column:3/5;}
