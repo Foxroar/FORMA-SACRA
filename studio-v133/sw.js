@@ -1,12 +1,12 @@
-const CACHE_NAME = 'forma-sacra-shell-v154-lasso-color.1';
+const CACHE_NAME = 'forma-sacra-shell-v154-lasso-color.2';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=154-lasso-color.1',
+  './style.css?v=154-lasso-color.2',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './app.js?v=154-lasso-color.1',
-  './manual.js?v=154-lasso-color.1',
+  './app.js?v=154-lasso-color.2',
+  './manual.js?v=154-lasso-color.2',
   './constructions.js?v=133',
   './cymatics.js?v=133',
   './manifest.webmanifest?v=69',

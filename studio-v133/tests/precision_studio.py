@@ -58,6 +58,22 @@ window.precisionTest=async()=>{
  assert(state.shapes[1].color===purple,'Committed copy color');
  startPasteMode({shapes:[gold],moveIndex:0,suggestion:{x:0,y:0}});
  assert(state.pasteGhosts[0].color==='#f6d58a','Moving must preserve source color');
+ // The background solver must agree with a synchronous calculation.
+ const moving=Array.from({length:30},(_,i)=>({...circle(i%6*80,Math.floor(i/6)*80,50),id:'moving'+i}));
+ const fixed=moving.map((shape,i)=>({...translatedShape(shape,-100,-60),id:'fixed'+i}));
+ state.shapes=fixed;state.snap=true;state.gridSnap=false;
+ startPasteMode({shapes:moving,suggestion:{x:0,y:0}});
+ touchPlacementCandidate={mode:'paste',pointerId:78};draw();
+ updatePasteGhost({x:-96,y:-57},true);
+ assert(motion.worker && motion.awaitingSnap,'Large selection must use background solver');
+ await new Promise((resolve,reject)=>{
+   const deadline=performance.now()+8000;
+   const poll=()=>{if(!motion.awaitingSnap)return resolve();if(performance.now()>deadline)return reject(Error('Worker timeout'));setTimeout(poll,10);};poll();
+ });
+ const actual=state.pasteGhosts.map(shape=>shape.c);
+ const expected=snapShapeGroup(state.pasteShapes,-96,-57,state.pasteExcludedIndices).shapes.map(shape=>shape.c);
+ assert(JSON.stringify(actual)===JSON.stringify(expected),'Worker snap differs from synchronous solver');
+ touchPlacementCandidate=null;draw();
  // Touch input positions the cached preview before the expensive snap frame.
  touchPlacementCandidate={mode:'paste',pointerId:77};
  updateTouchLens(300,300);draw();
