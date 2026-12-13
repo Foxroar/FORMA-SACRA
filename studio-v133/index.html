@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=154-lasso-color.2" />
+<link rel="stylesheet" href="style.css?v=154-shape-measurements.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -210,6 +210,7 @@
               <button type="button" class="arrange-launch">Arrange &amp; array</button>
               <button id="editLinkedArray" type="button" hidden>Edit linked array</button>
               <button type="button" id="editNodes">Edit coordinates</button>
+              <button type="button" id="inspectMeasurements" aria-haspopup="dialog" hidden>Shape measurements</button>
               <button type="button" id="offsetGeometry">Offset</button>
               <button type="button" id="showNodeHandles">Edit nodes on canvas</button>
               <button type="button" class="isolate-launch">Isolate selection</button>
@@ -640,6 +641,15 @@
         <a href="https://cymatica-fox-2026.rachelgrundon.chatgpt.site/" target="_blank" rel="noopener">Open full Cymatica lab ↗</a>
       </footer>
     </dialog>
+    <dialog class="studio-dialog precision-dialog" id="shapeMeasurementsDialog" aria-labelledby="shapeMeasurementsTitle">
+      <form method="dialog">
+        <header><h2 id="shapeMeasurementsTitle">Shape measurements</h2></header>
+        <p id="shapeMeasurementsNote">Read-only · measured along the geometry, not the stroke edges.</p>
+        <label>Display unit <select id="shapeMeasurementsUnit"><option>units</option><option>mm</option><option>cm</option><option>in</option></select></label>
+        <dl id="shapeMeasurementsRows" class="shape-measurement-rows"></dl>
+        <footer><button type="submit">Done</button></footer>
+      </form>
+    </dialog>
     <dialog class="studio-dialog precision-dialog" id="offsetDialog" aria-labelledby="offsetTitle">
       <form id="offsetForm">
         <header><h2 id="offsetTitle">Offset geometry</h2></header>
@@ -737,10 +747,10 @@
   </div>
   <div id="printSheet"></div>
   <script src="constructions.js?v=133"></script>
-  <script src="manual.js?v=154-lasso-color.2"></script>
+  <script src="manual.js?v=154-shape-measurements.1"></script>
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=154-lasso-color.2"></script>
+  <script src="app.js?v=154-shape-measurements.1"></script>
 </body>
 </html>

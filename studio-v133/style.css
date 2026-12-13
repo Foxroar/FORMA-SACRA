@@ -1853,6 +1853,8 @@ main.inspector-collapsed > .inspector { display: none; }
 .precision-dialog [hidden] { display: none !important; }
 .precision-dialog input:not([type=checkbox]), .precision-dialog select { min-height: 38px; min-width: 0; width: 100%; font-size: 16px; }
 .precision-dialog footer { display: flex; gap: 8px; justify-content: end; }
+.shape-measurement-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 14px; margin: 0; }
+.shape-measurement-rows dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 main.canvas-focus { grid-template-columns: minmax(0,1fr); }
 main.canvas-focus > .stage { grid-area: 1 / 1; }
 main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspector-button) { display: none; }
