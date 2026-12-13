@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=155-balanced-menu.1" />
+<link rel="stylesheet" href="style.css?v=156-intersection-lock.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -64,6 +64,11 @@
       <aside class="toolrail" id="drawingTools" aria-label="Drawing tools and starters">
         <section class="panel drawing-tools-panel" aria-labelledby="drawingToolsTitle">
           <div class="panel-heading"><h3 id="drawingToolsTitle">Drawing Tools</h3></div>
+          <div class="rail-navigation-row" role="group" aria-label="Select, pan, and measure">
+            <button class="tool active" data-tool="select" title="Select (V)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 3 13 10-6 .7-2.5 5.8Z"/></svg></span><small>Select</small></button>
+            <button class="tool" data-tool="pan" title="Pan (H or hold Space)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 19v-9a1.4 1.4 0 0 1 2.8 0v3M8.2 14.6V5.4a1.4 1.4 0 0 1 2.8 0V10m2.8 1.2a1.4 1.4 0 0 1 2.8 0v2m0-.8a1.4 1.4 0 0 1 2.8 0v2.3A6.3 6.3 0 0 1 13 21h-1.1c-2 0-3.5-1.1-4.6-2.7l-3-4.3c-.9-1.3.7-2.7 1.8-1.7l2.1 2"/></svg></span><small>Pan</small></button>
+            <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
+          </div>
           <div class="rail-top">
             <div class="rail-tool-grid">
               <button class="tool lasso-tool" data-tool="lasso" title="Lasso shapes (A)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="11.5" cy="10.4" rx="8.3" ry="6.3" stroke-dasharray="2 2"/><path d="M17 15c4 1.5 3.8 5-.1 5-2.5 0-3.2-1.4-1.4-2.6"/></svg></span><small>Lasso</small></button>
@@ -83,11 +88,6 @@
               </label>
               <button class="rail-color-button" id="railColorButton" type="button" aria-controls="railColorPopover" aria-label="Choose stroke color" aria-expanded="false"><i id="railColorPreview"></i><small>Color</small></button>
             </div>
-          </div>
-          <div class="rail-navigation-row" role="group" aria-label="Select, pan, and measure">
-            <button class="tool active" data-tool="select" title="Select (V)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 3 13 10-6 .7-2.5 5.8Z"/></svg></span><small>Select</small></button>
-            <button class="tool" data-tool="pan" title="Pan (H or hold Space)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 19v-9a1.4 1.4 0 0 1 2.8 0v3M8.2 14.6V5.4a1.4 1.4 0 0 1 2.8 0V10m2.8 1.2a1.4 1.4 0 0 1 2.8 0v2m0-.8a1.4 1.4 0 0 1 2.8 0v2.3A6.3 6.3 0 0 1 13 21h-1.1c-2 0-3.5-1.1-4.6-2.7l-3-4.3c-.9-1.3.7-2.7 1.8-1.7l2.1 2"/></svg></span><small>Pan</small></button>
-            <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
           </div>
           <div class="rail-shape-grid" role="group" aria-label="Draw shapes">
             <button class="tool" data-tool="line" title="Line (L)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 18 12-12"/><circle cx="4.5" cy="19.5" r="1.7"/><circle cx="19.5" cy="4.5" r="1.7"/></svg></span><small>Line</small></button>
@@ -515,10 +515,15 @@
         </section>
 
         <div class="inspector-resources">
+          <button type="button" id="openWorkspaceGuide" aria-haspopup="dialog" aria-controls="workspaceGuide">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v6m0-10v2"/></svg>
+            What do these do?
+          </button>
           <div class="workspace-help">
-            <button id="openWorkspaceDefaults" type="button" aria-haspopup="dialog" aria-controls="workspaceDefaultsDialog">Workspace defaults</button>
-            <button id="openManual" type="button" aria-haspopup="dialog" aria-controls="manualDialog">Manual</button>
-            <button id="openGeometryCheck" type="button" aria-haspopup="dialog" aria-controls="geometryCheckDialog">Check geometry</button>
+            <button id="openWorkspaceDefaults" aria-describedby="defaultsHint" type="button" aria-haspopup="dialog" aria-controls="workspaceDefaultsDialog">Workspace defaults</button>
+            <button id="openManual" aria-describedby="manualHint" type="button" aria-haspopup="dialog" aria-controls="manualDialog">Manual</button>
+            <button id="openGeometryCheck" aria-describedby="checkHint" type="button" aria-haspopup="dialog" aria-controls="geometryCheckDialog">Check geometry</button>
+            <button id="openRefine" aria-describedby="refineHint" type="button" aria-haspopup="dialog" aria-controls="refineDialog">Precision studio</button>
           </div>
           <button class="cymatic-button" id="cymaticBridgeBtn" type="button" aria-haspopup="dialog" aria-controls="cymaticsDialog"><span aria-hidden="true">◉</span> Cymatics Studio</button>
 
@@ -586,6 +591,19 @@
         </div>
         <footer><button class="studio-primary" id="applyGeometryLink" type="submit">Link</button></footer>
       </form>
+    </dialog>
+    <dialog class="studio-dialog" id="workspaceGuide" aria-labelledby="workspaceGuideTitle">
+      <header><h2 id="workspaceGuideTitle">Workspace tools</h2><button class="studio-dialog-close" type="button" aria-label="Close workspace guide">×</button></header>
+      <dl>
+        <dt>Workspace defaults</dt>
+        <dd id="defaultsHint">Save your preferred grid, units and drawing settings for new canvases in this browser.</dd>
+        <dt>Manual</dt>
+        <dd id="manualHint">Search for a tool or technique and follow the steps to use it.</dd>
+        <dt>Check geometry</dt>
+        <dd id="checkHint">Compare two circles’ radii and the distance between their centers.</dd>
+        <dt>Precision studio</dt>
+        <dd id="refineHint">Move, rotate or scale a selection by exact amounts. Check for small gaps and duplicate shapes.</dd>
+      </dl>
     </dialog>
     <dialog class="studio-dialog geometry-check-dialog" id="geometryCheckDialog" aria-labelledby="geometryCheckTitle">
       <header><h2 id="geometryCheckTitle">Check two circles</h2><button class="studio-dialog-close" type="button" aria-label="Close geometry check">×</button></header>
@@ -739,10 +757,10 @@
   </div>
   <div id="printSheet"></div>
   <script src="constructions.js?v=133"></script>
-  <script src="manual.js?v=155-balanced-menu.1"></script>
+  <script src="manual.js?v=156-intersection-lock.1"></script>
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=155-balanced-menu.1"></script>
+  <script src="app.js?v=156-intersection-lock.1"></script>
 </body>
 </html>

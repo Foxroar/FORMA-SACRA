@@ -1,5 +1,6 @@
 """Verify distinct Recall placements, touch aiming, and large-group movement."""
 import argparse
+from math import hypot
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -87,9 +88,36 @@ def check_seed_drag(browser, url):
     assert page.evaluate(SHAPES) == original
     page.locator("#redoBtn").click()
     page.wait_for_function(f"() => ({SHAPES})()[0]?.c.x === 192")
+    original_at_192 = page.evaluate(SHAPES)
+    # A fully matching Seed sits just above and left of a two-circle crossing. Its
+    # peripheral locks must not pull the new Seed away from the crosshair.
+    page.locator("#gridSnapEnabled").uncheck()
+    page.locator("#geometrySnapEnabled").uncheck()
+    page.locator('[data-tool="circle"]').click()
+    page.mouse.click(x + 172, y + 46)
+    page.mouse.click(x + 222, y + 46)
+    page.touchscreen.tap(x + 232, y + 46)
+    page.locator("#repeatDoneBtn").click()
+    page.wait_for_function(f"() => ({SHAPES})().length === 9")
+    page.locator("#geometrySnapEnabled").check()
+    page.locator('.starter-grid [data-template="seed"]').click()
+    touch("touchStart", (240, -40))
+    touch("touchMove", (203, 7))
+    expect(page.locator("#touchMagnifierLabel")).to_have_text("Intersection")
+    touch("touchEnd")
+    page.wait_for_function(f"() => ({SHAPES})().length === 16")
+    placed = page.evaluate(SHAPES)
+    # Mouse and touch samples can round differently on a fractional viewport.
+    # Check both actual radii, independently of the app's intersection solver.
+    center = placed[9]["c"]
+    assert abs(center["x"] - 202) < 1 and abs(center["y"] - 6) < 1, center
+    for circle in placed[7:9]:
+        distance = hypot(center["x"] - circle["c"]["x"], center["y"] - circle["c"]["y"])
+        assert abs(distance - circle["r"]) < 1e-8, (center, circle)
+    assert placed[:7] == original_at_192
     assert not errors, errors
     context.close()
-    print("Seed glide, centered lens, settle, fast release, cancellation, pinch and group Undo passed.")
+    print("Seed intersection lock, glide, centered lens, settle, fast release, cancellation, pinch and group Undo passed.")
 
 
 def check_recall_placement(browser, url):

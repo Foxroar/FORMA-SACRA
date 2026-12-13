@@ -487,11 +487,44 @@
         if (!best || ownerCoverage > best.ownerCoverage || (ownerCoverage === best.ownerCoverage && score > best.score) || (ownerCoverage === best.ownerCoverage && score === best.score && support > best.support) || (ownerCoverage === best.ownerCoverage && score === best.score && support === best.support && result.distance < best.distance)) best = result;
       }
     });
+    // The crosshair is a placement anchor in its own right. A nearby crossing
+    // can have just two owners, even when a more distant offset fits every
+    // circle. Keep that whole-pattern alignment as a Next target alternative.
+    if (placementCenter && minimumSupport > 1 && (scope === 'paste' || scope === 'group-drag')) {
+      const cx = Math.floor(placementCenter.x / reach), cy = Math.floor(placementCenter.y / reach);
+      const direct = [];
+      for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
+        for (const j of cells.get(x)?.get(y) || []) {
+          const target = targets[j], distance = dist(placementCenter, target);
+          if (distance >= 14 / state.zoom) continue;
+          direct.push({ centerLock: true, target, distance, dx: target.x - placementCenter.x, dy: target.y - placementCenter.y });
+        }
+      }
+      if (direct.length) {
+        direct.sort((a, b) => a.distance - b.distance);
+        direct.length = Math.min(5, direct.length); // The chooser exposes at most five locks.
+        best = direct[0];
+        // A registration at the same offset is the same placement, even
+        // when its first matching point is out on the rim.
+        for (const candidate of direct) {
+          const index = registered.findIndex(item =>
+            Math.hypot(item.dx - candidate.dx, item.dy - candidate.dy) * state.zoom < .1);
+          if (index >= 0) candidate.pairs = registered.splice(index, 1)[0].pairs;
+        }
+        registered.unshift(...direct);
+      }
+    }
+    if (!best && placementCenter) snapChoice = null;
     const selected = placementCenter ? offerSnapChoice(scope, placementCenter, best, registered) : best;
     if (!selected) return null;
-    const matches = selected.pairs.map(pair => ({
+    const matches = (selected.pairs || []).map(pair => ({
       source: sources[Math.floor(pair / targets.length)], target: targets[pair % targets.length]
     }));
+    if (selected.centerLock) {
+      const duplicate = matches.findIndex(match => match.target === selected.target);
+      if (duplicate >= 0) matches.splice(duplicate, 1);
+      matches.unshift({ source: placementCenter, target: selected.target });
+    }
     return { ...selected, matches };
   }
   function shapeIntersections(first, second) {
@@ -8953,10 +8986,8 @@
     <button id="backupRefine" type="button">Save editable backup</button>
     <label><input type="checkbox" id="remindRefine"> Remind me to back up after 30 minutes of editing</label></details>`;
   document.body.append(refineDialog);
-  const refineLaunch = document.createElement('button');
-  refineLaunch.textContent='Precision studio';
-  refineLaunch.id='openRefine';
-  $('#openGeometryCheck').after(refineLaunch);
+  $('#openWorkspaceGuide').onclick = () => $('#workspaceGuide').showModal();
+  const refineLaunch = $('#openRefine');
   $('#pasteKeepColors').onchange=()=>{pastePaintColor=null;refreshPasteColors();draw();};
   const anchorButton=document.createElement('button');
   anchorButton.type='button'; anchorButton.id='choosePlacementReference';anchorButton.textContent='Choose anchor';
