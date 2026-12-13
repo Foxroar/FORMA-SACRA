@@ -1,0 +1,62 @@
+"""Test complete dense-scene snapping, reference placement and project protection."""
+from pathlib import Path
+from functools import partial
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from threading import Thread
+import argparse
+from playwright.sync_api import sync_playwright
+HOOK="""
+window.precisionTest=async()=>{
+ const assert=(v,m)=>{if(!v)throw Error(m)};
+ const circle=(x,y,r=40)=>({id:'c'+x+':'+y,layerId:state.activeLayerId,type:'circle',c:{x,y},r});
+ const shapes=Array.from({length:321},(_,i)=>circle(i%20*120,Math.floor(i/20)*120));
+ const results=[];
+ for(const scene of [shapes,shapes.slice().reverse()]){
+   state.shapes=scene;state.snap=true;state.gridSnap=false;setTool('paste',{redraw:false});
+   const result=snapShapeGroup([circle(0,-15,4),circle(0,15,4)],3,1920);
+   results.push(boundsCenter(shapeGroupBounds(result.shapes)));
+ }
+ assert(results.every(p=>p.x===0&&p.y===1920),'Order-dependent dense snapping');
+ state.shapes=[];state.snap=false;state.gridSnap=true;state.gridSize=96;
+ startPasteMode({shapes:[circle(0,0,40)],suggestion:{x:0,y:0}});
+ placementReference=referenceBase={x:40,y:0};
+ updatePasteGhost({x:97,y:0});
+ assert(state.pasteGhosts[0].c.x===56,'Rim anchor must land at 96 while center stays at 56');
+ pasteAngle=90;orientPastePreview();
+ assert(Math.abs(placementReference.x)<1e-8&&Math.abs(placementReference.y-40)<1e-8,'Reference rotation');
+ pasteFlipped=true;orientPastePreview();
+ assert(Math.abs(placementReference.y-40)<1e-8,'Reference inversion preserves base');
+ setTool('select');state.snap=state.gridSnap=false;
+ state.shapes=[circle(0,0)];state.selected=0;draw();
+ $('#refineX').value='1';$('#refineY').value='0';$('#refineAngle').value='0';$('#refineScale').value='100';state.units='in';
+ $('#applyRefine').click();
+ assert(state.shapes[0].c.x===96,'Numeric inch offset');
+ $('#lockRefine').click();assert(!isCopyable(state.shapes[0]),'Position lock');
+ $('#unlockRefine').click();assert(isCopyable(state.shapes[0]),'Position unlock');
+ state.selected=0;$('#refineName').value='Test circle';$('#saveRefine').click();
+ assert(personalLibrary.at(-1).name==='Test circle','Personal library');
+ assert(personalLibrary.at(-1).shapes[0].c.x===0,'Library normalization');
+ state.shapes.push({...state.shapes[0],id:'duplicate'});
+ await $('#auditRefine').onclick();
+ assert($('#refineFindings').textContent.includes('Duplicate geometry'),'Audit duplicates');
+ saveStatus.textContent='Recovery copy saved · gallery unavailable';
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert(!backupWarning.hidden&&saveStatus.dataset.health==='warning','Save failure warning');
+ return 'Dense snapping, anchor rotation, numeric movement, position locks, library, audit and backup warnings passed';
+};
+"""
+if __name__=='__main__':
+ parser=argparse.ArgumentParser();parser.add_argument('--chromium');args=parser.parse_args()
+ root=Path(__file__).resolve().parents[1]
+ script=(root/'app.js').read_text().replace('  initializeStudio();',HOOK+'  initializeStudio();')
+ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root))) as server:
+  Thread(target=server.serve_forever,daemon=True).start()
+  with sync_playwright() as p:
+   browser=p.chromium.launch(executable_path=args.chromium)
+   page=browser.new_page(service_workers='block')
+   page.route('**/app.js?*',lambda route:route.fulfill(content_type='text/javascript',body=script))
+   errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.goto(f'http://127.0.0.1:{server.server_port}/')
+   page.wait_for_function("window.precisionTest && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+   print(page.evaluate('precisionTest()'))
+   assert not errors,errors

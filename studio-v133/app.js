@@ -192,7 +192,7 @@
     if (!shape.id) shape.id = `shape-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
     return shape;
   }
-  function isCopyable(shape) { return Boolean(shape && shapeIsVisible(shape) && !layerForShape(shape)?.locked); }
+  function isCopyable(shape) { return Boolean(shape && !shape.positionLocked && shapeIsVisible(shape) && !layerForShape(shape)?.locked); }
   function rememberCopySource(shape) { if (shape) state.lastCopyId = ensureShapeId(shape).id; }
   function copySource() {
     const selected = state.shapes[state.selected];
@@ -510,11 +510,18 @@
     secondCache.set(first, points);
     return points;
   }
+  function overlappingShapePairs(shapes, visit) {
+    const boxes = shapes.map((shape, i) => ({ ...shapeBounds(shape), i })).sort((a,b) => a.left-b.left);
+    for (let a=0; a<boxes.length; a++) for (let b=a+1; b<boxes.length && boxes[b].left<=boxes[a].right; b++) {
+      if (boxes[b].top<=boxes[a].bottom && boxes[b].bottom>=boxes[a].top)
+        visit(Math.min(boxes[a].i,boxes[b].i),Math.max(boxes[a].i,boxes[b].i));
+    }
+  }
   function intersectionAnchors(excludeIndex = -1) {
     const shapes = state.shapes.map((shape, index) => ({ shape, index })).filter(item => item.index !== excludeIndex && shapeIsVisible(item.shape));
     const points = [];
-    for (let i = 0; i < shapes.length && points.length < 1600; i++) for (let j = i + 1; j < shapes.length && points.length < 1600; j++) points.push(...cachedShapeIntersections(shapes[i].shape, shapes[j].shape));
-    return points.slice(0, 1600);
+    overlappingShapePairs(shapes.map(item=>item.shape), (i,j) => points.push(...cachedShapeIntersections(shapes[i].shape, shapes[j].shape)));
+    return points;
   }
   function anchors(excludeIndex = -1) {
     const points = [];
@@ -529,16 +536,14 @@
   function groupAnchors(shapes, cached = false) {
     const points = [];
     shapes.forEach((shape, shapeIndex) => points.push(...shapeAnchors(shape).map(point => ({ ...point, owners: [shapeIndex] }))));
-    for (let first = 0; first < shapes.length && points.length < 1600; first++) {
-      for (let second = first + 1; second < shapes.length && points.length < 1600; second++) {
-        const intersections = cached ? cachedShapeIntersections(shapes[first], shapes[second]) : shapeIntersections(shapes[first], shapes[second]);
-        points.push(...intersections.map(point => ({ ...point, owners: [first, second] })));
-      }
-    }
+    overlappingShapePairs(shapes, (first,second) => {
+      const intersections = cached ? cachedShapeIntersections(shapes[first], shapes[second]) : shapeIntersections(shapes[first], shapes[second]);
+      points.push(...intersections.map(point => ({...point, owners:[first,second]})));
+    });
     // Only collapse anchors that are numerically the same point.  A wider
     // visual tolerance made nearby sacred-geometry intersections behave as
     // one anchor and could move a group onto the wrong vertex.
-    return clusterAnchors(points.slice(0, 1600), Math.max(.05 / state.zoom, .00001));
+    return clusterAnchors(points, Math.max(.05 / state.zoom, .00001));
   }
 
   let stationaryGroupCache;
@@ -554,6 +559,17 @@
     const translate = (shape, x, y) => translateShapeCoordinates({ ...shape }, x, y);
     let moved = shapes.map(shape => translate(shape, dx, dy));
     if (!moved.length) return { shapes: moved, matches: [] };
+    if (state.tool === 'paste' && placementReference) {
+      const source = {x:placementReference.x+dx,y:placementReference.y+dy};
+      const fixed = state.snap && !snapsBypassed() ? stationaryGroupAnchors(state.shapes.filter((shape,index)=>!excludedIndices.has(index)&&shapeIsVisible(shape))) : [];
+      const threshold=18/state.zoom, cells=groupTargetIndex(fixed,threshold), near=[];
+      const x=Math.floor(source.x/threshold), y=Math.floor(source.y/threshold);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const i of cells.get(x+dx)?.get(y+dy)||[])near.push(fixed[i]);
+      const match = bestAnchorMatch([source],near,threshold,.25/state.zoom,'paste');
+      const target = match ? {...match.target,snapped:true} : snapToGrid(source);
+      const delta = {x:target.x-source.x,y:target.y-source.y};
+      return {shapes:moved.map(shape=>translate(shape,delta.x,delta.y)),matches:target.snapped?[target]:[]};
+    }
     if (snapsBypassed()) return { shapes: moved, matches: [] };
     if (moved.length === 1 && !sectionRemainders && moved[0].type === 'circle') {
       const lock = circleCenterLock(moved[0], excludedIndices, state.tool === 'paste' ? 'paste' : '');
@@ -784,7 +800,8 @@
 
   const mintBadges = new Map();
   function drawMintBadge(point, kind) {
-    const key = kind + ':' + dpr;
+    const symbol = point.kind || point.snapKind || '';
+    const key = kind + ':' + symbol + ':' + dpr;
     let badge = mintBadges.get(key);
     if (!badge) {
       badge = document.createElement('canvas');
@@ -799,7 +816,12 @@
       pen.fillStyle = '#13372f';
       pen.shadowColor = '#63e7b9';
       pen.shadowBlur = active ? 4 : 1.5;
-      pen.beginPath(); pen.arc(0, 0, radius, 0, Math.PI * 2); pen.fill(); pen.stroke();
+      pen.beginPath();
+      if (symbol.includes('intersection')) { pen.moveTo(0,-radius);pen.lineTo(radius,0);pen.lineTo(0,radius);pen.lineTo(-radius,0);pen.closePath(); }
+      else if (symbol.includes('vertex') || symbol==='endpoint') pen.rect(-radius,-radius,2*radius,2*radius);
+      else if (symbol==='midpoint') { pen.moveTo(0,-radius);pen.lineTo(radius,radius);pen.lineTo(-radius,radius);pen.closePath(); }
+      else pen.arc(0,0,radius,0,Math.PI*2);
+      pen.fill(); pen.stroke();
       pen.shadowBlur = 0;
       if (active || center) {
         const arm = radius + 3;
@@ -1173,6 +1195,11 @@
     drawMintBadge(shapeAnchor(shape), 'center');
   }
   function renderShape(shape, preview = false, index = -1, placement = false) {
+    if (ctx === canvas.getContext('2d') && !state.exporting && !preview && shape.type !== 'measure') {
+      const bounds = shapeBounds(shape), r = canvas.getBoundingClientRect(), margin = 32/state.zoom;
+      const a = screenToWorld(r.left,r.top), b = screenToWorld(r.right,r.bottom);
+      if (bounds.right<a.x-margin || bounds.left>b.x+margin || bounds.bottom<a.y-margin || bounds.top>b.y+margin) return;
+    }
     ctx.save();
     ctx.lineWidth = (shape.width || 1.5) / state.zoom; ctx.strokeStyle = shape.color || state.stroke; ctx.fillStyle = shape.color || state.stroke;
     ctx.globalAlpha = preview ? .72 : 1;
@@ -1418,7 +1445,7 @@
       mode === 'repeat' && state.repeatGhost ? [repeatSource()] : [];
     if (!shapes.length || !shapes[0]) return;
     const bounds = shapeGroupBounds(shapes);
-    const center = mode === 'repeat' || group?.single ? shapeAnchor(shapes[0]) : boundsCenter(bounds);
+    const center = mode === 'paste' && placementReference ? placementReference : mode === 'repeat' || group?.single ? shapeAnchor(shapes[0]) : boundsCenter(bounds);
     const margin = 32;
     const width = Math.ceil((bounds.right - bounds.left) * state.zoom) + margin * 2;
     const height = Math.ceil((bounds.bottom - bounds.top) * state.zoom) + margin * 2;
@@ -1448,14 +1475,19 @@
     previewLayer.style.transform = `translate3d(${x - origin.x}px,${y - origin.y}px,0)`;
   }
 
+  function pasteReferenceWorld() {
+    if (!placementReference || !state.pasteGhosts.length) return boundsCenter(shapeGroupBounds(state.pasteGhosts));
+    const a=shapeAnchor(state.pasteGhosts[0]), b=shapeAnchor(state.pasteShapes[0]);
+    return {x:a.x-b.x+placementReference.x,y:a.y-b.y+placementReference.y};
+  }
   function paintMotion(moving = false) {
     if (!motion) { draw(); return; }
     const { center, group, mode } = motion;
     const raw = group ? group.aim || group.start : mode === 'paste' ? pasteAim : repeatAim;
-    const offset = group ? group.start : mode === 'repeat' ? center : { x: 0, y: 0 };
+    const offset = group ? group.start : mode === 'repeat' || (mode === 'paste' && placementReference) ? center : { x: 0, y: 0 };
     const free = { x: center.x + raw.x - offset.x, y: center.y + raw.y - offset.y };
     const landing = group ? group.landing || center : mode === 'repeat' ? shapeAnchor(state.repeatGhost) :
-      boundsCenter(shapeGroupBounds(state.pasteGhosts));
+      pasteReferenceWorld();
     const active = state.snapTargets[0];
     clearTimeout(settleTimer);
     const pinned = snapChoice?.pinned && active && dist(snapChoice.pinned, active) * state.zoom < .1;
@@ -1571,7 +1603,7 @@
       if (!state.phaseConflict) drawPlacementCrosshair(shapeAnchor(state.repeatGhost), state.snapTargets.length > 0);
     }
     if (!motion) state.pasteGhosts.forEach(shape => renderShape({ ...shape, color: '#aad6ff' }, true, -1, true));
-    if (!motion && state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(boundsCenter(shapeGroupBounds(state.pasteGhosts)), state.snapTargets.length > 0);
+    if (!motion && state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(pasteReferenceWorld(), state.snapTargets.length > 0);
     drawRuler();
     if (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool)) drawSnapMarker(state.hover);
     if (draftPreview) {
@@ -1964,7 +1996,7 @@
     state.pasteExcludedIndices = moveIndex >= 0 ? new Set([moveIndex]) : new Set();
     state.selected = -1; state.copyPanelOpen = false;
     pasteBaseShapes = shapes.map(shape => JSON.parse(JSON.stringify(shape)));
-    pasteAngle = 0; pasteFlipped = false;
+    pasteAngle = 0; pasteFlipped = false; placementReference = referenceBase = null;
     $('#pasteAngleInput').value = '0';
     $('#pasteInvertBtn').setAttribute('aria-pressed', 'false');
     state.pasteShapes = shapes; state.pastePattern = pattern;
@@ -1993,6 +2025,7 @@
   function orientPastePreview() {
     if (state.tool !== 'paste' || !pasteBaseShapes.length) return;
     const pivot = boundsCenter(shapeGroupBounds(pasteBaseShapes));
+    if (referenceBase) placementReference = rotatedPoint(pasteFlipped ? {x:referenceBase.x,y:2*pivot.y-referenceBase.y}:referenceBase,pivot,pasteAngle*Math.PI/180);
     state.pasteShapes = pasteBaseShapes.map(shape => {
       const flipped = pasteFlipped ? invertedShape(shape, pivot) : shape;
       return rotatedShape(flipped, pasteAngle * Math.PI / 180, pivot);
@@ -2005,6 +2038,7 @@
   function updatePasteGhost(raw) {
     if (state.tool !== 'paste' || !state.pasteShapes.length) return;
     pasteAim = raw;
+    if (placementReference) raw = {x:raw.x-placementReference.x,y:raw.y-placementReference.y};
     const hint = pasteMoveIndex >= 0 ? 'Set orientation, then tap to move' : 'Tap to place · or drag and release';
     if ($('#pasteToolbar small').textContent !== hint) $('#pasteToolbar small').textContent = hint;
     if (state.pasteLastRaw && dist(raw, state.pasteLastRaw) > 20 / state.zoom) {
@@ -3153,6 +3187,7 @@
     shapeRotation = null;
     touchPlacementCandidate = null; touchLens = null;
     state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null; state.phaseConflict = false;
+    pickingReference = false;
     state.tool = tool; state.draft = null; state.multiDrag = null; state.snapTargets = []; state.eraseHover = -1; state.segmentEraseHover = null; state.copyPickHover = -1; state.lassoStart = null; state.lassoCurrent = null; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.pasteShapes = []; state.pastePattern = null; state.multiSelected = []; hideDimensionPopover();
     $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === tool));
     $('#copyToolBtn').classList.remove('active');
@@ -3166,6 +3201,18 @@
   }
   function pointerDown(event) {
     cancelGroupMoveFrame();
+    if (pickingReference && state.tool === 'paste') {
+      event.preventDefault();
+      const raw = screenToWorld(event.clientX,event.clientY);
+      const offset = {x:shapeAnchor(state.pasteGhosts[0]).x-shapeAnchor(state.pasteShapes[0]).x,y:shapeAnchor(state.pasteGhosts[0]).y-shapeAnchor(state.pasteShapes[0]).y};
+      const local = {x:raw.x-offset.x,y:raw.y-offset.y};
+      const candidates = groupAnchors(state.pasteShapes,true).sort((a,b)=>dist(a,local)-dist(b,local));
+      placementReference = candidates[0] && dist(candidates[0],local)*state.zoom<24 ? {x:candidates[0].x,y:candidates[0].y} : local;
+      referenceBase = rotatedPoint(placementReference,boundsCenter(shapeGroupBounds(pasteBaseShapes)),-pasteAngle*Math.PI/180);
+      if (pasteFlipped) referenceBase.y=2*boundsCenter(shapeGroupBounds(pasteBaseShapes)).y-referenceBase.y;
+      pickingReference = false;
+      updatePasteGhost(raw); draw(); return;
+    }
     if (projectBusy || (pencilMode && event.pointerType === 'pen' && touchPointers.size)) return;
     if (shapeEdit && !state.spaceDown) closeShapeEdit();
     canvas.setPointerCapture(event.pointerId); const raw = screenToWorld(event.clientX, event.clientY);
@@ -8754,6 +8801,192 @@
   }
   window.addEventListener('resize', hideToolTooltip);
   document.addEventListener('scroll', hideToolTooltip, true);
+  let placementReference = null, referenceBase = null, pickingReference = false;
+  const refineDialog = document.createElement('dialog');
+  refineDialog.className='studio-dialog precision-dialog';
+  refineDialog.id='refineDialog';
+  refineDialog.innerHTML=`<header><h2>Precision studio</h2><button type="button" id="closeRefine" aria-label="Close precision studio">×</button></header>
+    <p id="refineMessage" role="status"></p>
+    <details open><summary>Adjust selection</summary>
+      <p>Offsets use the current workspace unit. Linked geometry must be adjusted through its source.</p>
+      <label>Horizontal offset <input id="refineX" type="number" step="any" value="0"></label>
+      <label>Vertical offset <input id="refineY" type="number" step="any" value="0"></label>
+      <label>Rotation in degrees <input id="refineAngle" type="number" step="any" value="0"></label>
+      <label>Uniform scale % <input id="refineScale" type="number" step="any" value="100" min="0.00001"></label>
+      <button id="applyRefine" type="button">Apply adjustment</button><button id="lockRefine" type="button">Lock selected positions</button>
+      <button id="unlockRefine" type="button">Unlock visible positions</button>
+    </details>
+    <details><summary>Inspect drawing</summary><label>Near miss tolerance in mm <input id="refineTolerance" type="number" min="0.000001" value="0.1" step="any"></label>
+    <button type="button" id="auditRefine">Inspect visible geometry</button>
+    <p>Findings are suggestions. Radii and gaps can be intentional. Symmetry is checked about the selected geometry’s center using vertical reflection.</p>
+    <div id="refineFindings"></div></details>
+    <details><summary>My geometry library</summary><label>Construction name <input id="refineName" maxlength="80"></label>
+    <label>Collection <input id="refineCollection" maxlength="80" value="My constructions"></label>
+    <button id="saveRefine" type="button">Save selection to library</button>
+    <button id="exportRefineLibrary" type="button">Download library backup</button>
+    <label>Restore library backup <input type="file" accept=".json,application/json" id="importRefineLibrary"></label>
+    <div id="refineLibrary"></div></details>
+    <details><summary>Project protection</summary><p>Projects are saved in this browser. Download an editable backup to keep a separate copy.</p>
+    <button id="backupRefine" type="button">Save editable backup</button>
+    <label><input type="checkbox" id="remindRefine"> Remind me to back up after 30 minutes of editing</label></details>`;
+  document.body.append(refineDialog);
+  const refineLaunch = document.createElement('button');
+  refineLaunch.textContent='Precision studio';
+  refineLaunch.id='openRefine';
+  $('#openGeometryCheck').after(refineLaunch);
+  const anchorButton=document.createElement('button');
+  anchorButton.type='button'; anchorButton.id='choosePlacementReference';anchorButton.textContent='Choose anchor';
+  $('#pasteToolbar').append(anchorButton);
+  anchorButton.onclick=()=>{
+    pickingReference=true;
+    $('#pasteToolbar small').textContent='Tap a center, vertex, midpoint or intersection on the preview. Tap elsewhere for a custom reference.';
+  };
+  const resetAnchor=document.createElement('button');
+  resetAnchor.type='button';resetAnchor.textContent='Center anchor';resetAnchor.id='resetPlacementReference';
+  $('#pasteToolbar').append(resetAnchor);
+  resetAnchor.onclick=()=>{placementReference=referenceBase=null;pickingReference=false;updatePasteGhost(pasteAim);draw();};
+  const indicesForRefine=()=> (state.multiSelected.length ? state.multiSelected : state.selected>=0?[state.selected]:[]).filter(i=>isCopyable(state.shapes[i]));
+  const refineMessage=message=>$('#refineMessage').textContent=message;
+  $('#closeRefine').onclick=()=>refineDialog.close();
+  refineLaunch.onclick=()=>{renderPersonalLibrary();refineMessage('Adjustments use '+state.units+'. Select geometry before opening this panel.');refineDialog.showModal();};
+  $('#applyRefine').onclick=()=>{
+    const indices=indicesForRefine(), values=['refineX','refineY','refineAngle','refineScale'].map(id=>Number($('#'+id).value));
+    if (!indices.length || !values.every(Number.isFinite) || values[3]<=0) return refineMessage('Select geometry and enter finite measurements with a positive scale.');
+    const ids=new Set(indices.map(i=>state.shapes[i].id));
+    if(state.links.some(link=>linkSources(link).some(id=>ids.has(id)) || ids.has(link.target))) return refineMessage('This selection has geometry links. Adjust its source using Link geometry to preserve those relationships.');
+    const pivot=boundsCenter(shapeGroupBounds(indices.map(i=>state.shapes[i])));
+    const updated=indices.map(i=>{let shape=scaledShape(state.shapes[i],values[3]/100,pivot);shape=rotatedShape(shape,values[2]*Math.PI/180,pivot);return translateShapeCoordinates(shape,toWorldUnits(values[0],state.units),toWorldUnits(values[1],state.units));});
+    try{validateProject({format:PROJECT_FORMAT,version:PROJECT_VERSION,document:{...savedState(),shapes:updated}});}
+    catch{return refineMessage('Those measurements exceed the supported numeric range.');}
+    snapshot();indices.forEach((index,i)=>state.shapes[index]=updated[i]);
+    scheduleSave();draw();refineMessage('Adjustment applied. Undo restores the selection.');
+  };
+  $('#lockRefine').onclick=()=>{
+    const indices=indicesForRefine();if(!indices.length)return refineMessage('Select shapes first.');
+    snapshot();indices.forEach(i=>state.shapes[i]={...state.shapes[i],positionLocked:true});
+    state.selected=-1;state.multiSelected=[];scheduleSave();draw();refineMessage('Positions locked. The shapes remain available for snapping.');
+  };
+  $('#unlockRefine').onclick=()=>{
+    const targets=state.shapes.filter(s=>shapeIsVisible(s)&&s.positionLocked&&!layerForShape(s)?.locked);
+    if(!targets.length)return refineMessage('No visible position locks to remove.');
+    snapshot();targets.forEach(s=>delete s.positionLocked);scheduleSave();draw();refineMessage('Visible positions unlocked.');
+  };
+  $('#backupRefine').onclick=()=>exportDrawing('project');
+  const libraryKey='forma-sacra-personal-geometry-v1';
+  let personalLibrary=[];
+  try {personalLibrary=JSON.parse(localStorage.getItem(libraryKey)||'[]');if(!Array.isArray(personalLibrary))personalLibrary=[];}catch{}
+  const persistLibrary=next=>{
+    try {localStorage.setItem(libraryKey,JSON.stringify(next));personalLibrary=next;renderPersonalLibrary();return true;}
+    catch {refineMessage('Library storage is unavailable. Download a library backup before closing this page.');return false;}
+  };
+  function renderPersonalLibrary(){
+    const container=$('#refineLibrary');container.replaceChildren();
+    for(const item of personalLibrary){
+      const row=document.createElement('p'), label=document.createElement('span'), insert=document.createElement('button');
+      label.textContent=item.collection+' · '+item.name+' ';
+      insert.type='button';insert.textContent='Insert';
+      insert.onclick=()=>{refineDialog.close();startPasteMode({shapes:JSON.parse(JSON.stringify(item.shapes))});};
+      row.append(label,insert);container.append(row);
+    }
+  }
+  $('#saveRefine').onclick=()=>{
+    const shapes=indicesForRefine().map(i=>state.shapes[i]);
+    const name=$('#refineName').value.trim(),collection=$('#refineCollection').value.trim()||'My constructions';
+    if(!shapes.length||!name)return refineMessage('Select geometry and enter a construction name.');
+    const center=boundsCenter(shapeGroupBounds(shapes));
+    const copies=shapes.map(s=>{const copy=translatedShape(s,-center.x,-center.y);delete copy.id;delete copy.positionLocked;return copy;});
+    if(persistLibrary([...personalLibrary,{name,collection,shapes:copies}]))refineMessage('Saved to your library for use in any project. Download a backup to move it to another device.');
+  };
+  $('#exportRefineLibrary').onclick=()=>download(JSON.stringify({format:'forma-sacra-library',version:1,items:personalLibrary}), 'application/json','forma-sacra-library.json');
+  $('#importRefineLibrary').onchange=async event=>{
+    const file=event.target.files[0];if(!file)return;
+    try{
+      if(file.size>5000000)throw Error();
+      const data=JSON.parse(await file.text());
+      if(data.format!=='forma-sacra-library'||data.version!==1||!Array.isArray(data.items)||data.items.length>500)throw Error();
+      for(const item of data.items) {
+        if(typeof item.name!=='string'||typeof item.collection!=='string'||!Array.isArray(item.shapes)||item.shapes.length>20000)throw Error();
+        // Use the same project parser as ordinary editable imports.
+        const doc=JSON.parse(JSON.stringify(savedState()));doc.shapes=item.shapes;doc.links=[];doc.history={undo:[],redo:[]};
+        if(item.shapes.some(shape=>!['circle','line','measure','triangle','polygon','rectangle','path','image','fill'].includes(shape?.type)))throw Error();
+        const parsed=validateProject({format:PROJECT_FORMAT,version:PROJECT_VERSION,document:doc});
+
+      }
+      if(persistLibrary([...personalLibrary,...data.items]))refineMessage('Library restored.');
+    }catch{refineMessage('This is not a supported library backup.');}
+    event.target.value='';
+  };
+  const saveStatus=$('#saveState');
+  const backupWarning=document.createElement('button');
+  backupWarning.id='backupWarning';backupWarning.type='button';backupWarning.textContent='Save backup';backupWarning.hidden=true;
+  saveStatus.after(backupWarning);backupWarning.onclick=()=>exportDrawing('project');
+  new MutationObserver(()=>{
+    const warning=/unavailable|could not|failed/i.test(saveStatus.textContent);
+    saveStatus.dataset.health=warning?'warning':/Saved locally/.test(saveStatus.textContent)?'saved':'pending';
+    backupWarning.hidden=!warning;
+  }).observe(saveStatus,{childList:true,subtree:true,characterData:true});
+  try{$('#remindRefine').checked=localStorage.getItem('forma-backup-reminder')==='true';}catch{}
+  $('#remindRefine').onchange=()=>{try{localStorage.setItem('forma-backup-reminder',$('#remindRefine').checked);}catch{}};
+  let backupReminderAt=Date.now();
+  setInterval(()=>{if($('#remindRefine').checked&&state.undo.length&&Date.now()-backupReminderAt>1800000){backupWarning.hidden=false;backupWarning.textContent='Save a backup';backupReminderAt=Date.now();}},60000);
+  $('#auditRefine').onclick=async()=>{
+    const tolerance=toWorldUnits(Number($('#refineTolerance').value),'mm');
+    if(!Number.isFinite(tolerance)||tolerance<=0)return refineMessage('Enter a positive tolerance.');
+    const findings=[], shapes=state.shapes.filter(shapeIsVisible);
+    const report=(text,shape,remove=false)=>findings.push({text,shape,remove});
+    const ends=shapes.flatMap(shape=>shapeAnchors(shape).filter(p=>p.kind==='endpoint').map(p=>({p,shape})));
+    for(let i=0;i<shapes.length;i++){
+      const a=shapes[i];
+      if(staleLinkedGeometry.has(a.id))report('Broken geometry relationship',a);
+      for(let j=i+1;j<shapes.length;j++){
+        const b=shapes[j];
+        const clean=s=>{
+          const v={...s};for(const key of ['id','layerId','color','width','positionLocked','centerMark'])delete v[key];
+          return JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));
+        };
+        if(clean(a)===clean(b))report('Duplicate geometry',b,true);
+        if(a.type==='circle'&&b.type==='circle'&&Math.abs(a.r-b.r)>1e-8&&Math.abs(a.r-b.r)<=tolerance)report('Similar radii differ by '+fromWorldUnits(Math.abs(a.r-b.r),'mm').toPrecision(4)+' mm',b);
+      }
+      if(i%40===0)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    // Neighboring endpoint buckets avoid comparing every endpoint to every other.
+    const buckets=new Map();
+    for(const {p,shape} of ends){
+      const x=Math.floor(p.x/tolerance),y=Math.floor(p.y/tolerance);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const other of buckets.get((x+dx)+','+(y+dy))||[]){
+        const d=dist(p,other.p);if(shape!==other.shape&&d>1e-8&&d<=tolerance)report('Possible endpoint gap · '+fromWorldUnits(d,'mm').toPrecision(4)+' mm',shape);
+      }
+      const key=x+','+y;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({p,shape});
+    }
+    const selected=indicesForRefine().map(i=>state.shapes[i]);
+    if(selected.length>1){
+      const center=boundsCenter(shapeGroupBounds(selected));
+      for(const a of selected){const p=shapeAnchor(a), reflected={x:2*center.x-p.x,y:p.y};
+        if(!selected.some(b=>b.type===a.type&&dist(shapeAnchor(b),reflected)<=tolerance))report('No matching center across selected vertical symmetry axis',a);
+      }
+    }
+    const output=$('#refineFindings');output.replaceChildren();
+    const note=document.createElement('p');note.textContent=findings.length+' findings. No geometry changed.';output.append(note);
+    for(const finding of findings){
+      const button=document.createElement('button');button.textContent=finding.text;button.type='button';
+      button.onclick=()=>{
+        if(!state.shapes.includes(finding.shape))return refineMessage('Drawing changed. Run inspection again.');
+        const center=shapeAnchor(finding.shape);state.zoom=Math.min(4,Math.max(state.zoom,1));
+        state.pan={x:-center.x*state.zoom,y:-center.y*state.zoom};
+        state.selected=state.shapes.indexOf(finding.shape);state.copyPanelOpen=true;refineDialog.close();updateZoom();draw();
+      };output.append(button);
+      if(finding.remove && isCopyable(finding.shape) && !state.links.some(link=>[link.target,...linkSources(link)].includes(finding.shape.id))){
+        const remove=document.createElement('button');remove.textContent='Remove this duplicate';remove.type='button';
+        remove.onclick=()=>{
+          const index=state.shapes.indexOf(finding.shape);
+          if(index<0||!isCopyable(finding.shape))return refineMessage('Run inspection again.');
+          snapshot();state.shapes.splice(index,1);state.selected=-1;state.multiSelected=[];scheduleSave();draw();
+          remove.disabled=button.disabled=true;refineMessage('Duplicate removed. Undo restores it.');
+        };output.append(remove);
+      }
+    }
+  };
+
   load(); loadLearning();
   $$('[data-pattern-icon]').forEach(element => { element.innerHTML = patternIconMarkup(element.dataset.patternIcon); });
   async function initializeStudio() {
