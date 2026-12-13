@@ -28,7 +28,7 @@
       <p>The lower-left status shows what to do next and the active snap. Enable Show X/Y coordinates in Grid spacing when you need numeric positions. Set a Square grid, Isometric grid, or Dot matrix. Set Spacing and its unit, then set Show grid, Snap to grid, and Snap to geometry independently. Use an Infinite canvas for open composition or choose US Letter, A4, Square, or Custom to set artboard dimensions. A fixed artboard is centered at the origin. Use Fit canvas before checking its edges or export framing.</p>
       <h4>Understand mint locks</h4>
       <p>Hover, tap, or drag near an existing center, vertex, endpoint, or intersection. A mint ring and label identify the active Center, Midpoint, Intersection, Grid, or other snap. Grid snapping can help with initial placement on an empty drawing. As geometry accumulates, aim for the specific construction point you want. For a crowded drawing, zoom in or hide guide layers to make the intended anchor easier to reach.</p>
-      <p>In Repeat, the six mint rings around the original circle mark exact places for the next center. Tap a ring to place a copy. For an enlarged view beside your finger, enable Touch magnifier under Grid spacing. The mint border and label show the current lock. If several anchors are close, use Next target while holding the placement, then release to place the selected point.</p>
+      <p>In Repeat, the six mint rings around the original circle mark exact places for the next center. Tap a ring to place a copy. Enable Touch magnifier under Grid spacing for a 3× view above the landing point. While you drag a starter, copy or selection, the preview follows your finger. The mint crosshair marks where the center will land. Pause to see the alignment, then lift to place it. The magnifier stays centered on the landing point even when an outer edge locks. If several anchors are close, use Next target while holding the placement, then release to place the selected point.</p>
       <h4>Choose Line snap behavior</h4>
       <p>Line has a separate snap control. Vertices targets nearby geometry and can follow the drafting ruler. Grid follows the grid when Snap to grid is enabled. Off gives you free placement. The live dimension and angle help you check a line before its second point.</p>
       <h4>Keep a circle pattern in phase</h4>
@@ -56,7 +56,12 @@
         <li>Use the unit selector next to the readout. Switch between drawing units, mm, cm, and inches. It follows the most recent unit choice in your workspace.</li>
         <li>Switch units to convert existing readouts. The endpoints and distances keep their geometry.</li>
       </ol>
+      <h4>Measure an angle</h4>
+      <p>Choose Measure → Angle. Tap an endpoint on the first arm, the vertex where the arms meet, then an endpoint on the second arm. Use three distinct points. If several targets are close, choose Next target to move the mint marker and Use target to confirm it.</p>
+      <p>The smaller angle (0–180°) is temporary. Tap again to begin another angle or choose Cancel to clear it. The reading stays out of your project, undo history and print.</p>
       <h4>Compare two circles</h4>
+      <p>Open Precision studio in Settings for numeric selection offsets, rotation, uniform scaling, position locks, drawing inspection and your personal geometry library. Library backups can be downloaded and restored on another device. Inspection reports nearby intersections, potential gaps, duplicate strokes, close radii, stale links and reflected centers. These findings may be intentional. Select a finding to inspect it before editing.</p>
+      <p>Copies use the current drawing color. Turn on Keep source colors in the placement controls to retain a motif’s original palette. Moving existing geometry preserves its color. When copying, choose Choose anchor, then tap a center, vertex, midpoint or intersection on the preview. Tap any other point to use a custom reference. Center anchor restores the default. The selected reference follows rotation and Flip, and the magnifier shows its landing point.</p>
       <p>Choose Check geometry in the Inspector or select two circles with Lasso and choose Check circles. Compare their radii and center spacing in the current measurement unit.</p>
       <h4>Use the movable ruler</h4>
       <p>Choose Ruler, then drag its body to move it. Drag an end handle to rotate through a full turn. Use the angle field for an exact heading or the 15° buttons for increments. Change its physical length with the Length field and its display unit with Unit. The ruler can match nearby geometry when moved or rotated.</p>
@@ -89,6 +94,7 @@
       <p>Most shape tools enter Repeat after the original is placed. When you switch to another tool or Sacred Starter, that tool takes over the next placement.</p>
       <h4>Copy and recall groups</h4>
       <p>After lassoing, choose Copy + place. Move the preview by its crosshair, then tap to stamp the group. Continue placing copies until you choose Done. Open Recall to retrieve a recent exact shape or a saved lasso group. The saved proportions are carried into its next placement.</p>
+      <p>Under Recall → On this canvas, select a group to highlight that particular placement. Choose Erase to remove all its parts in one step, or drag inside the selection to move it. Undo restores an erased group. For a placement from an older drawing, lasso its parts and choose Erase from the selection controls.</p>
     `],
     ['links', 'Linked geometry', `
       <h4>Make relationships persist when shapes change</h4>
@@ -135,6 +141,7 @@
     `],
     ['projects', 'Projects, backups and file transfer', `
       <h4>Manage drawings</h4>
+      <p>Undo and Redo stay with each drawing in this browser, even after you close it. The studio keeps up to 50 recent steps, fewer for large drawings. A new edit clears Redo. Older drawings can step back to earlier saved versions if available. One such step may undo several changes together. Tap Redo to return.</p>
       <p>Use Projects in the header to open your gallery. Open a drawing, rename it, duplicate it, or save a version. Earlier versions let you open a restored copy. New canvas starts an independent drawing and keeps the current drawing in the gallery.</p>
       <h4>Keep an editable backup</h4>
       <p>In Projects, open Save checkpoint on a project card and name the version. Open a named checkpoint to create a separate editable copy. The original project and checkpoint stay available.</p>
