@@ -841,6 +841,8 @@
     ctx.restore();
   }
   function drawSnapMarker(point, passive = false) {
+    if (!passive && point?.snapped && snapChoice?.pinned && dist(point,snapChoice.pinned)<.1/state.zoom)
+      drawCanvasTag(point,'Target locked','#bdffe3',true);
     if (point?.snapped && !state.exporting) drawMintBadge(point, passive ? 'available' : 'active');
   }
   function snapLabel(point) {
@@ -8876,6 +8878,7 @@
   let personalLibrary=[];
   try {personalLibrary=JSON.parse(localStorage.getItem(libraryKey)||'[]');if(!Array.isArray(personalLibrary))personalLibrary=[];}catch{}
   const persistLibrary=next=>{
+    personalLibrary=next;renderPersonalLibrary();
     try {localStorage.setItem(libraryKey,JSON.stringify(next));personalLibrary=next;renderPersonalLibrary();return true;}
     catch {refineMessage('Library storage is unavailable. Download a library backup before closing this page.');return false;}
   };
