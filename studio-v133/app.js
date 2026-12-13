@@ -1417,7 +1417,7 @@
   // During a rigid drag the main canvas is the stationary scene. Only the
   // transparent preview moves. Snapping and commits always use world coordinates.
   const previewLayer = $('#placementPreview'), markLayer = $('#placementMarks');
-  let motion = null, settleTimer = 0;
+  let motion = null, settleTimer = 0, lastMotionInput = 0;
 
   function endMotion() {
     clearTimeout(settleTimer);
@@ -1465,7 +1465,7 @@
         scale * (margin - bounds.left * state.zoom), scale * (margin - bounds.top * state.zoom));
       shapes.forEach((shape, i) => {
         if (group) renderShape(shape, false, group.indices[i]);
-        else renderShape({ ...shape, color: state.phaseConflict ? '#ff7fa8' : '#aad6ff' }, true, -1, true);
+        else renderShape({ ...shape, color: state.phaseConflict ? '#ff7fa8' : shape.color || state.stroke }, true, -1, true);
       });
     });
     markLayer.hidden = false;
@@ -1495,7 +1495,9 @@
     const pinned = snapChoice?.pinned && active && dist(snapChoice.pinned, active) * state.zoom < .1;
     if (moving && active && !pinned && dist(free, landing) * state.zoom > .1) {
       positionPreview(free);
-      settleTimer = setTimeout(() => positionPreview(landing), 120);
+      settleTimer = setTimeout(() => {
+        if (motion && !queuedGroupMove && performance.now() - lastMotionInput >= 115) positionPreview(landing);
+      }, 120);
     } else positionPreview(landing);
     // While crossing one grid cell only the preview needs to move.
     const last = motion.last;
@@ -1513,29 +1515,26 @@
   }
 
   function paintLandingMarks(landing, active) {
-    // Keep the common single-target overlay small on high-DPI screens.
     const intersections = motion.mode === 'repeat' && state.snap && !state.phaseConflict ?
       sceneIntersections(state.repeatGhost) : [];
-    const compact = !intersections.length && !state.snapTargets.some(point => dist(landing, point) * state.zoom > .1);
-    if (motion.compact !== compact) {
-      motion.compact = compact;
-      markLayer.width = compact ? Math.ceil(352 * dpr) : canvas.width;
-      markLayer.height = compact ? Math.ceil(88 * dpr) : canvas.height;
-      markLayer.style.width = compact ? '352px' : canvas.style.width;
-      markLayer.style.height = compact ? '88px' : canvas.style.height;
+    const points=[landing,...state.snapTargets,...intersections].map(worldToScreen);
+    const board=canvas.getBoundingClientRect();
+    const left=Math.max(-176,Math.min(...points.map(p=>p.x))-32);
+    const top=Math.max(-44,Math.min(...points.map(p=>p.y))-44);
+    const right=Math.min(board.width+176,Math.max(...points.map(p=>p.x))+176);
+    const bottom=Math.min(board.height+44,Math.max(...points.map(p=>p.y))+44);
+    const width=Math.max(1,Math.ceil(right-left)),height=Math.max(1,Math.ceil(bottom-top));
+    const pixelsW=Math.ceil(width*dpr),pixelsH=Math.ceil(height*dpr);
+    if(markLayer.width!==pixelsW || markLayer.height!==pixelsH){
+      markLayer.width=pixelsW;markLayer.height=pixelsH;
+      markLayer.style.width=width+'px';markLayer.style.height=height+'px';
     }
+    markLayer.style.transform=`translate3d(${left}px,${top}px,0)`;
     withLayer(markLayer, () => {
       ctx.resetTransform();
-      ctx.clearRect(0, 0, markLayer.width, markLayer.height);
-      if (compact) {
-        const p = worldToScreen(landing);
-        markLayer.style.transform = `translate3d(${p.x - 176}px,${p.y - 44}px,0)`;
-        ctx.setTransform(dpr * state.zoom, 0, 0, dpr * state.zoom,
-          dpr * (176 - landing.x * state.zoom), dpr * (44 - landing.y * state.zoom));
-      } else {
-        markLayer.style.transform = '';
-        setTransform();
-      }
+      ctx.clearRect(0,0,markLayer.width,markLayer.height);
+      ctx.setTransform(dpr*state.zoom,0,0,dpr*state.zoom,
+        dpr*(board.width/2+state.pan.x-left),dpr*(board.height/2+state.pan.y-top));
       intersections.forEach(point => drawSnapMarker(point, true));
       if (!state.phaseConflict) drawPlacementCrosshair(landing, Boolean(active));
       state.snapTargets.forEach((point, i) => drawSnapMarker(point, i > 0));
@@ -1561,6 +1560,7 @@
   }
 
   function draw() {
+    refreshPasteColors();
     endMotion();
     updateLinkedGeometry();
     beginMotion();
@@ -1604,7 +1604,7 @@
       renderShape({ ...state.repeatGhost, color: state.phaseConflict ? '#ff7fa8' : '#aad6ff' }, true, -1, true);
       if (!state.phaseConflict) drawPlacementCrosshair(shapeAnchor(state.repeatGhost), state.snapTargets.length > 0);
     }
-    if (!motion) state.pasteGhosts.forEach(shape => renderShape({ ...shape, color: '#aad6ff' }, true, -1, true));
+    if (!motion) state.pasteGhosts.forEach(shape => renderShape(shape, true, -1, true));
     if (!motion && state.tool === 'paste' && state.pasteGhosts.length) drawPlacementCrosshair(pasteReferenceWorld(), state.snapTargets.length > 0);
     drawRuler();
     if (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool)) drawSnapMarker(state.hover);
@@ -1991,6 +1991,17 @@
     startPasteMode({ suggestion: { x: center.x + Math.max(state.gridSize, (bounds.right - bounds.left) / 2), y: center.y } });
   }
   let pasteBaseShapes = [], pasteAngle = 0, pasteFlipped = false, pasteMoveIndex = -1;
+  let pastePaintColor = null;
+  function refreshPasteColors() {
+    if (state.tool !== 'paste' || !state.pasteShapes.length || pasteMoveIndex >= 0) return;
+    const preserve = $('#pasteKeepColors').checked, key = preserve ? 'source' : state.stroke;
+    if (pastePaintColor === key) return;
+    pastePaintColor = key;
+    state.pasteShapes = state.pasteShapes.map((shape,i) => ['image','fill'].includes(shape.type) ? shape :
+      {...shape,color:preserve ? pasteBaseShapes[i].color : state.stroke});
+    pasteAnchorCache = null;
+    if (pasteAim) updatePasteGhost(pasteAim);
+  }
   function startPasteMode({ suggestion, shapes = state.clipboardShapes, pattern = null, moveIndex = -1 } = {}) {
     if (!shapes.length) return;
     setTool('paste', { redraw: false });
@@ -2002,6 +2013,9 @@
     $('#pasteAngleInput').value = '0';
     $('#pasteInvertBtn').setAttribute('aria-pressed', 'false');
     state.pasteShapes = shapes; state.pastePattern = pattern;
+    pastePaintColor = null;
+    $('#pasteKeepColors').closest('label').hidden = moveIndex >= 0;
+    refreshPasteColors();
     $('#pasteToolbar').classList.toggle('is-starter', Boolean(pattern));
     $('#pasteCount').textContent = moveIndex >= 0 || pattern ? '' : '0 placed';
     $('#pasteToolbar b').textContent = moveIndex >= 0 ? 'Move shape' : pattern ? `${pattern.name} preview` : 'Copy preview';
@@ -2034,6 +2048,7 @@
     });
     state.pasteExcludedIndices = pasteMoveIndex >= 0 ? new Set([pasteMoveIndex]) : new Set();
     state.pasteLastRaw = null;
+    pastePaintColor = null; refreshPasteColors();
     updatePasteGhost(pasteAim || pivot);
     draw();
   }
@@ -3419,6 +3434,17 @@
     queuedGroupMove = null;
   }
   function queuePointerMove(event) {
+    if (motion && event.pointerType === 'touch' && !pinchGesture && !navigationFinger) {
+      // Move the cached raster immediately. Snap solving uses the latest sample
+      // on the next frame, independently of this inexpensive transform.
+      lastMotionInput = performance.now();
+      clearTimeout(settleTimer);
+      const raw=screenToWorld(event.clientX,event.clientY);
+      const offset=motion.group ? motion.group.start :
+        motion.mode==='repeat'||placementReference ? motion.center : {x:0,y:0};
+      positionPreview({x:motion.center.x+raw.x-offset.x,y:motion.center.y+raw.y-offset.y});
+    }
+
     const placement = state.multiDrag || state.tool === 'paste' || touchPlacementCandidate?.mode === 'repeat';
     if (!placement || pinchGesture || navigationFinger || state.dragging) { pointerMove(event); return; }
     queuedGroupMove = event;
@@ -8836,6 +8862,7 @@
   refineLaunch.textContent='Precision studio';
   refineLaunch.id='openRefine';
   $('#openGeometryCheck').after(refineLaunch);
+  $('#pasteKeepColors').onchange=()=>{pastePaintColor=null;refreshPasteColors();draw();};
   const anchorButton=document.createElement('button');
   anchorButton.type='button'; anchorButton.id='choosePlacementReference';anchorButton.textContent='Choose anchor';
   $('#pasteToolbar').append(anchorButton);
