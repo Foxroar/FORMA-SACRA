@@ -8162,7 +8162,7 @@
     closeMobileTools();
     addTemplate(button.dataset.template);
   }));
-  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
+  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#closePatternLibrary').focus({ preventScroll: true }); };
   $('#closePatternLibrary').onclick = () => { $('#patternLibrary').hidden = true; };
   $('#patternSearch').oninput = renderPatternLibrary;
   $('#patternCategory').onchange = renderPatternLibrary;
