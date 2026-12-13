@@ -487,11 +487,44 @@
         if (!best || ownerCoverage > best.ownerCoverage || (ownerCoverage === best.ownerCoverage && score > best.score) || (ownerCoverage === best.ownerCoverage && score === best.score && support > best.support) || (ownerCoverage === best.ownerCoverage && score === best.score && support === best.support && result.distance < best.distance)) best = result;
       }
     });
+    // The crosshair is a placement anchor in its own right. A nearby crossing
+    // can have just two owners, even when a more distant offset fits every
+    // circle. Keep that whole-pattern alignment as a Next target alternative.
+    if (placementCenter && minimumSupport > 1 && (scope === 'paste' || scope === 'group-drag')) {
+      const cx = Math.floor(placementCenter.x / reach), cy = Math.floor(placementCenter.y / reach);
+      const direct = [];
+      for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
+        for (const j of cells.get(x)?.get(y) || []) {
+          const target = targets[j], distance = dist(placementCenter, target);
+          if (distance >= 14 / state.zoom) continue;
+          direct.push({ centerLock: true, target, distance, dx: target.x - placementCenter.x, dy: target.y - placementCenter.y });
+        }
+      }
+      if (direct.length) {
+        direct.sort((a, b) => a.distance - b.distance);
+        direct.length = Math.min(5, direct.length); // The chooser exposes at most five locks.
+        best = direct[0];
+        // A registration at the same offset is the same placement, even
+        // when its first matching point is out on the rim.
+        for (const candidate of direct) {
+          const index = registered.findIndex(item =>
+            Math.hypot(item.dx - candidate.dx, item.dy - candidate.dy) * state.zoom < .1);
+          if (index >= 0) candidate.pairs = registered.splice(index, 1)[0].pairs;
+        }
+        registered.unshift(...direct);
+      }
+    }
+    if (!best && placementCenter) snapChoice = null;
     const selected = placementCenter ? offerSnapChoice(scope, placementCenter, best, registered) : best;
     if (!selected) return null;
-    const matches = selected.pairs.map(pair => ({
+    const matches = (selected.pairs || []).map(pair => ({
       source: sources[Math.floor(pair / targets.length)], target: targets[pair % targets.length]
     }));
+    if (selected.centerLock) {
+      const duplicate = matches.findIndex(match => match.target === selected.target);
+      if (duplicate >= 0) matches.splice(duplicate, 1);
+      matches.unshift({ source: placementCenter, target: selected.target });
+    }
     return { ...selected, matches };
   }
   function shapeIntersections(first, second) {
@@ -698,10 +731,75 @@
     }
     return closest;
   }
+  // Angle is a temporary inspection session. Never create a drawing draft,
+  // request a writable layer, or include the picked points in savedState.
+  let angleCheck = null;
+  const angleSteps = ['Tap the first arm endpoint', 'Tap the vertex', 'Tap the second arm endpoint', 'Tap to measure another angle'];
+
+  function angleSweep([a, vertex, b]) {
+    const ax = a.x - vertex.x, ay = a.y - vertex.y;
+    const bx = b.x - vertex.x, by = b.y - vertex.y;
+    return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+  }
+  function angleValue() {
+    if (angleCheck.points.length !== 3) return '—';
+    const degrees = Math.abs(angleSweep(angleCheck.points)) * 180 / Math.PI;
+    return Number(degrees.toFixed(4)) + '°';
+  }
+  function clearAngleAim() {
+    angleCheck.pointer = null;
+    angleCheck.choosing = false;
+    touchLens = recentSnapChoice = snapChoice = null;
+    state.hover = { ...state.hover, snapped: false };
+  }
+  function pickAnglePoint(point) {
+    const { points } = angleCheck;
+    clearAngleAim();
+    if (points.length === 3) points.length = 0;
+    if (points.some(p => dist(p, point) <= 1e-9)) {
+      angleCheck.message = 'Point already used. ' + angleSteps[points.length];
+    } else {
+      points.push({ x: point.x, y: point.y });
+      angleCheck.message = '';
+    }
+    draw();
+  }
+  function drawAngleCheck() {
+    const { points } = angleCheck;
+    if (!points.length || state.exporting) return;
+    const [a, vertex] = points, px = 1 / state.zoom;
+    ctx.save();
+    ctx.strokeStyle = '#9fffd7';
+    ctx.lineWidth = 1.6 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (points.length === 3) {
+      const start = Math.atan2(a.y - vertex.y, a.x - vertex.x);
+      const sweep = angleSweep(points);
+      const radius = Math.min(32 * px, dist(a, vertex) / 2, dist(points[2], vertex) / 2);
+      ctx.beginPath();
+      ctx.arc(vertex.x, vertex.y, radius, start, start + sweep, sweep < 0);
+      ctx.stroke();
+      drawCanvasTag(vertex, angleValue(), '#9fffd7', true);
+    }
+    for (const point of points) {
+      ctx.beginPath();
+      ctx.fillStyle = point === vertex ? '#f6d58a' : '#151321';
+      ctx.arc(point.x, point.y, 4 * px, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   let linePointer = null;
   function drawingPoint(raw) {
     if (snapChoice?.scope === 'point' && dist(raw, snapChoice.raw) > 12 / state.zoom) snapChoice = null;
-    const guided = practiceAim(raw);
+    const guided = !angleCheck && practiceAim(raw);
     if (guided) return guided;
     if (snapsBypassed()) return { ...raw, snapped:false };
     if (state.tool === 'line') {
@@ -870,7 +968,9 @@
       pan: 'Pan · drag the canvas', lasso: 'Lasso · drag around shapes',
       circle: state.draft ? (state.draft.measured ? 'Circle · choose Place exact' : 'Circle · tap rim or enter size') : 'Circle · tap center',
       line: state.draft ? 'Line · tap end or enter length' : 'Line · tap start',
-      measure: state.draft ? 'Measure · tap second point' : 'Measure · tap first point',
+      measure: angleCheck
+        ? (angleCheck.points.length === 3 ? 'Angle · temporary' : `Angle · ${angleCheck.points.length + 1} of 3`)
+        : state.draft ? 'Measure · tap second point' : 'Measure · tap first point',
       reveal: 'Fill · tap an enclosed area', region: 'Region · tap inside a shape',
       section: sectionPlacement?.mode === 'move' ? 'Move sections' : 'Section · tap a stroke',
       paste: pasteMoveIndex >= 0 ? 'Move shape · tap or choose Place' : 'Copy · tap or choose Place',
@@ -917,6 +1017,10 @@
     if (!recentSnapChoice || touchLens) return;
     const choice = snapChoice = recentSnapChoice;
     choice.pinned = choice.selected.target;
+    if (angleCheck) {
+      if (angleCheck.pointer === null) pickAnglePoint(choice.selected.target);
+      return;
+    }
     if (choice.scope === 'repeat') { updateRepeatGhost(choice.raw); placeRepeatCopy(); }
     else if (choice.scope === 'paste') placeClipboard(choice.pointer);
     else if (choice.scope === 'section-move') sectionTap(choice.pointer);
@@ -1666,6 +1770,7 @@
     });
     const activeSnap = state.snapTargets[0] || (!state.dragging && ['line', 'circle', 'triangle', 'square', 'rectangle', 'polygon', 'measure'].includes(state.tool) ? state.hover : null);
     if (motion) paintMotion(true); else drawTouchLens(activeSnap);
+    if (angleCheck) drawAngleCheck();
     drawPracticeGuide();
     drawStaleIntersections();
     let draftPreview = null;
@@ -3278,6 +3383,8 @@
 
   function setTool(tool, { redraw = true } = {}) {
     cancelGroupMoveFrame();
+    if (angleCheck) clearAngleAim();
+    angleCheck = null;
     if (tool !== 'paste') pasteMoveIndex = -1;
     canvasNotice='';
     overlaps=[]; overlapPoint=null; linkHighlight=[]; nodeModeId=null; nodeDrag=null;
@@ -3330,7 +3437,7 @@
         touchPlacementCandidate = null; touchLens = null;
         recentSnapChoice = snapChoice = null;
         const points = [...touchPointers.values()];
-        touchUndoGesture = touchUndo ? { start:performance.now(), points:new Map(touchPointers), moved:false } : null;
+        touchUndoGesture = touchUndo && !angleCheck ? { start:performance.now(), points:new Map(touchPointers), moved:false } : null;
         navigationFinger = null; nodeDrag=null;
         const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         pinchGesture = { distance: Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)), midpoint };
@@ -3354,6 +3461,17 @@
     }
     if (!state.repeatMode && state.tool !== 'paste' && sectionPlacement?.mode !== 'move') {
       state.hover = event.pointerType === 'touch' && state.tool === 'circle' ? circleTouchPoint(raw) : drawingPoint(raw);
+    }
+    if (angleCheck && !state.spaceDown) {
+      if (event.button !== 0 || editContacts.size > 1 || pinchGesture || angleCheck.pointer !== null) {
+        clearAngleAim();
+      } else {
+        angleCheck.pointer = event.pointerId;
+        angleCheck.choosing = false;
+        angleCheck.message = '';
+      }
+      draw();
+      return;
     }
     if (state.spaceDown || state.tool === 'pan') { state.dragging = true; state.dragOrigin = { client: { x: event.clientX, y: event.clientY }, pan: { ...state.pan } }; canvas.style.cursor = 'grabbing'; return; }
     if (nodeModeId) {
@@ -3585,6 +3703,16 @@
         draw(); return;
       }
     }
+    if (angleCheck && !state.dragging) {
+      if (angleCheck.choosing || (angleCheck.pointer !== null && angleCheck.pointer !== event.pointerId)) return;
+      if (event.pointerType === 'touch') {
+        if (angleCheck.pointer !== event.pointerId) return;
+        updateTouchLens(event.clientX, event.clientY);
+      }
+      state.hover = drawingPoint(lastCanvasPoint);
+      draw();
+      return;
+    }
     if (nodeDrag?.pointer===event.pointerId) {
       const raw=screenToWorld(event.clientX,event.clientY);
       if (dist(raw,nodeDrag.start)>2/state.zoom) {
@@ -3693,6 +3821,24 @@
   }
   function pointerUp(event) {
     cancelGroupMoveFrame();
+    if (angleCheck && angleCheck.pointer === event.pointerId) {
+      touchPointers.delete(event.pointerId);
+      if (event.type !== 'pointerup' || pinchGesture || editContacts.size) {
+        clearAngleAim();
+        draw();
+        return;
+      }
+      angleCheck.pointer = null;
+      touchLens = null;
+      state.hover = drawingPoint(screenToWorld(event.clientX, event.clientY));
+      // Give a single finger access to the existing chooser after lift.
+      if (snapChoice?.candidates.length > 1 && !snapChoice.pinned && state.hover.snapped &&
+          dist(snapChoice.selected.target, state.hover) < .1 / state.zoom) {
+        angleCheck.choosing = true;
+        draw();
+      } else pickAnglePoint(state.hover);
+      return;
+    }
     // Resolve the release sample even when it beats the scheduled preview frame.
     const group = state.multiDrag;
     if (group && group.pointerId !== event.pointerId) return;
@@ -3886,6 +4032,14 @@
     return `${converted.toFixed(converted < 10 ? 2 : 1)} ${state.units}`;
   }
   function refreshMeasurementReadout() {
+    if ($('#measureUnit').hidden !== Boolean(angleCheck)) {
+      $('#measureDistance').setAttribute('aria-pressed', String(!angleCheck));
+      $('#measureAngle').setAttribute('aria-pressed', String(!!angleCheck));
+      $('#measureUnit').hidden = !!angleCheck;
+      $('#cancelAngle').hidden = !angleCheck;
+      $('#activeMeasureValue').setAttribute('aria-label', angleCheck ? 'Measured angle' : 'Measured distance');
+      $('#activeMeasureValue').setAttribute('aria-live', angleCheck ? 'polite' : 'off');
+    }
     const pair = state.tool === 'measure' && state.draft
       ? { a: state.draft.a, b: state.hover }
       : state.shapes.findLast(shape => shape.type === 'measure' && shapeIsVisible(shape));
@@ -3896,7 +4050,10 @@
       const angle = Math.round(Math.atan2(pair.b.y - pair.a.y, pair.b.x - pair.a.x) * 180 / Math.PI);
       detail = `ΔX ${dx.toFixed(dx < 10 ? 2 : 1)} · ΔY ${dy.toFixed(dy < 10 ? 2 : 1)} ${state.units} · ${angle}°`;
     }
-    for (const [id, value] of [['#measureValue', distance], ['#activeMeasureValue', distance], ['#measureDetail', detail], ['#activeMeasureDetail', detail]]) {
+    const prompt = angleCheck?.choosing ? 'Choose a point, then tap Use target' :
+      angleCheck && (angleCheck.message || angleSteps[angleCheck.points.length]);
+    for (const [id, value] of [['#measureValue', distance], ['#activeMeasureValue', angleCheck ? angleValue() : distance],
+      ['#measureDetail', detail], ['#activeMeasureDetail', prompt || detail]]) {
       const field = $(id);
       if (field.textContent !== value) field.textContent = value;
     }
@@ -8016,6 +8173,7 @@
     scheduleSave(); draw();
   };
   function refreshSnapping() {
+    if (angleCheck) clearAngleAim();
     state.snapTargets = [];
     state.hover = { ...state.hover, snapped: false };
     if (state.repeatGhost && repeatAim) updateRepeatGhost(repeatAim);
@@ -8373,6 +8531,16 @@
   const selectMeasurementUnit = event => { setMeasurementUnit(event.target.value); scheduleSave(); draw(); };
   $('#rulerUnit').onchange = selectMeasurementUnit;
   $('#measureUnit').onchange = selectMeasurementUnit;
+  $('#measureAngle').onclick = () => {
+    if (angleCheck) return;
+    setTool('measure', { redraw: false });
+    angleCheck = { points: [], message: '' };
+    clearAngleAim();
+    draw();
+  };
+  $('#cancelAngle').onclick = $('#measureDistance').onclick = () => {
+    if (angleCheck) setTool('measure');
+  };
   $('#rulerHideBtn').onclick = () => toggleRuler(false);
   $('#repeatDoneBtn').onclick = stopRepeatMode;
   $('#repeatMoveBtn').onclick = moveRepeatOriginal;
@@ -8688,14 +8856,24 @@
   $('#zoomReset').onclick = () => { if (zoomAnimation) cancelAnimationFrame(zoomAnimation); zoomAnimation = 0; zoomTarget = 1; state.zoom = 1; state.pan = { x: 0, y: 0 }; updateZoom(); draw(); };
   // A second contact can land outside the canvas while the first is aiming.
   document.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'mouse') return;
+    if (event.pointerType === 'mouse' && !angleCheck) return;
     editContacts.add(event.pointerId);
     if (editContacts.size > 1) cancelErasePreview();
+    if (angleCheck && angleCheck.pointer !== null && !event.target.closest('#snapChooser')) {
+      clearAngleAim();
+      draw();
+    }
   }, true);
   for (const type of ['pointerup', 'pointercancel']) {
     document.addEventListener(type, event => editContacts.delete(event.pointerId), true);
   }
   canvas.addEventListener('lostpointercapture', event => {
+    if (angleCheck?.pointer === event.pointerId) {
+      editContacts.delete(event.pointerId);
+      touchPointers.delete(event.pointerId);
+      clearAngleAim();
+      draw();
+    }
     if (pendingErase?.pointerId === event.pointerId) {
       touchPointers.delete(event.pointerId);
       cancelErasePreview();
@@ -8703,6 +8881,12 @@
   });
   window.addEventListener('blur', () => {
     cancelGroupMoveFrame();
+    if (angleCheck) {
+      clearAngleAim();
+      touchPointers.clear();
+      pinchGesture = null;
+      draw();
+    }
     if (motion || state.multiDrag) {
       touchLens = touchPlacementCandidate = state.multiDrag = null;
       touchPointers.clear(); state.snapTargets = [];
@@ -8737,6 +8921,7 @@
       }
       return;
     }
+    if (event.key === 'Escape' && angleCheck && $('#exportMenu').hidden) { setTool('measure'); return; }
     if (event.key === 'Escape' && nodeModeId) { nodeModeId=null; nodeDrag=null; draw(); return; }
     if (event.key === 'Escape' && isolatedIds) { isolatedIds=null; draw(); return; }
     if (event.key === 'Escape' && $('main').classList.contains('canvas-focus')) { canvasFocus(false); return; }
@@ -8953,10 +9138,8 @@
     <button id="backupRefine" type="button">Save editable backup</button>
     <label><input type="checkbox" id="remindRefine"> Remind me to back up after 30 minutes of editing</label></details>`;
   document.body.append(refineDialog);
-  const refineLaunch = document.createElement('button');
-  refineLaunch.textContent='Precision studio';
-  refineLaunch.id='openRefine';
-  $('#openGeometryCheck').after(refineLaunch);
+  $('#openWorkspaceGuide').onclick = () => $('#workspaceGuide').showModal();
+  const refineLaunch = $('#openRefine');
   $('#pasteKeepColors').onchange=()=>{pastePaintColor=null;refreshPasteColors();draw();};
   const anchorButton=document.createElement('button');
   anchorButton.type='button'; anchorButton.id='choosePlacementReference';anchorButton.textContent='Choose anchor';

@@ -61,7 +61,11 @@ window.precisionTest=async()=>{
  // The background solver must agree with a synchronous calculation.
  const moving=Array.from({length:30},(_,i)=>({...circle(i%6*80,Math.floor(i/6)*80,50),id:'moving'+i}));
  const fixed=moving.map((shape,i)=>({...translatedShape(shape,-100,-60),id:'fixed'+i}));
- state.shapes=fixed;state.snap=true;state.gridSnap=false;
+ // The moving group's bounds center is (200,160). The crossed lines are
+ // closer to the aim than the matching 30-circle array at (100,100).
+ const line=(a,b)=>({id:'line'+a.x,type:'line',layerId:state.activeLayerId,a,b});
+ state.shapes=[...fixed,line({x:84,y:103},{x:146,y:103}),line({x:104,y:63},{x:104,y:120})];
+ state.snap=true;state.gridSnap=false;
  startPasteMode({shapes:moving,suggestion:{x:0,y:0}});
  touchPlacementCandidate={mode:'paste',pointerId:78};draw();
  updatePasteGhost({x:-96,y:-57},true);
@@ -70,9 +74,16 @@ window.precisionTest=async()=>{
    const deadline=performance.now()+8000;
    const poll=()=>{if(!motion.awaitingSnap)return resolve();if(performance.now()>deadline)return reject(Error('Worker timeout'));setTimeout(poll,10);};poll();
  });
+ assert(!motion.workerFailed && state.snapTargets[0]?.kind==='intersection','Worker must prefer the center crossing');
+ assert(dist(pasteReferenceWorld(),{x:104,y:103})<1e-8,'Worker landing point');
  const actual=state.pasteGhosts.map(shape=>shape.c);
  const expected=snapShapeGroup(state.pasteShapes,-96,-57,state.pasteExcludedIndices).shapes.map(shape=>shape.c);
  assert(JSON.stringify(actual)===JSON.stringify(expected),'Worker snap differs from synchronous solver');
+ assert(snapChoice.candidates.length>1,'Missing alternative registrations');
+ const alternate=snapChoice.candidates[1];
+ snapChoice.pinned=alternate.target;
+ updatePasteGhost({x:-96,y:-57});
+ assert(dist(pasteReferenceWorld(),{x:104+alternate.dx,y:103+alternate.dy})<1e-8,'Explicit target must win');
  touchPlacementCandidate=null;draw();
  // Touch input positions the cached preview before the expensive snap frame.
  touchPlacementCandidate={mode:'paste',pointerId:77};

@@ -18,7 +18,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=args.chromium)
-            for width, height in [(900, 415), (980, 450), (390, 844), (390, 600), (820, 1180)]:
+            for width, height in [(1280, 846), (1366, 902), (900, 415), (980, 450), (390, 844), (390, 600), (820, 1180)]:
                 page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=True,
                                         reduced_motion='reduce')
                 page.set_default_timeout(5000)
@@ -31,6 +31,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                     page.wait_for_function("document.querySelector('#zoomReset').textContent === '78%'")
                     page.locator('#zoomReset').click()
                     expect(page.locator('#zoomReset')).to_have_text('100%')
+                tools = page.locator('#mobileToolsBtn')
+                if tools.is_visible():
+                    tools.tap()
+                row = page.locator('.rail-navigation-row')
+                expect(row.locator('small')).to_have_text(['Select', 'Pan', 'Measure'])
+                assert row.evaluate("""el => el.getBoundingClientRect().bottom <=
+                    document.querySelector('.rail-top').getBoundingClientRect().top""")
+                if tools.is_visible():
+                    tools.tap()
                 drawer = page.locator('#inspector')
                 toggle = page.locator('#mobileInspectorBtn')
                 if toggle.is_visible():
@@ -65,6 +74,18 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                         cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
                         page.wait_for_function("document.querySelector('#inspector').scrollTop > 0")
                         drawer.evaluate('drawer => { drawer.scrollTop = 0; }')
+                if width >= 1001:
+                    for _ in range(4):
+                        page.locator('#addLayerBtn').tap()
+                    assert drawer.evaluate('el => el.scrollHeight <= el.clientHeight'), (width, height)
+                page.locator('#openWorkspaceGuide').tap()
+                guide = page.locator('#workspaceGuide')
+                expect(guide).to_be_visible()
+                expect(guide.locator('dt')).to_have_text(page.locator('.workspace-help button').all_text_contents())
+                assert page.locator('.workspace-help button').evaluate_all("""buttons => buttons.length === 4 &&
+                    buttons.every(button => document.getElementById(button.getAttribute('aria-describedby')).textContent.length > 20)""")
+                guide.locator('.studio-dialog-close').tap()
+                expect(guide).to_be_hidden()
                 page.locator('#learnBtn').tap()
                 expect(page.locator('#learningStudio')).to_be_visible()
                 print(f'{width}×{height}: full-width Learn opens, settings stack, no horizontal overflow')
