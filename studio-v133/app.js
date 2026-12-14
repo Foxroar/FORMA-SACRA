@@ -8162,7 +8162,7 @@
     closeMobileTools();
     addTemplate(button.dataset.template);
   }));
-  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
+  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#closePatternLibrary').focus({ preventScroll: true }); };
   $('#closePatternLibrary').onclick = () => { $('#patternLibrary').hidden = true; };
   $('#patternSearch').oninput = renderPatternLibrary;
   $('#patternCategory').onchange = renderPatternLibrary;
@@ -8898,6 +8898,14 @@
       cancelErasePreview();
     }
   });
+  // WebKit can start rubber-band scrolling from controls over the canvas.
+  // Cancel native movement only on drawing surfaces. Atlas, lessons, settings
+  // and editable fields keep their normal scrolling and keyboard behavior.
+  const canvasGestureSurface = '#drawingCanvas, #repeatToolbar, #pasteToolbar, #snapChooser, #multiActions, .zoom-controls';
+  stage.addEventListener('touchmove', event => {
+    if (event.cancelable && event.target.closest(canvasGestureSurface) &&
+        !event.target.closest('input, select, textarea, [contenteditable="true"]')) event.preventDefault();
+  }, { passive: false });
   // Safari can send a page-pinch gesture alongside the canvas pointer gesture.
   for (const type of ['gesturestart', 'gesturechange']) {
     stage.addEventListener(type, event => {
