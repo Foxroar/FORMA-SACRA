@@ -58,14 +58,19 @@ def real_files(browser, path):
     return files
 
 def check(browser,url,script,files):
-    p=browser.new_page(viewport={'width':1180,'height':820}, has_touch=True, service_workers='block')
-    p.route('**/app.js?*',lambda r:r.fulfill(content_type='text/javascript',body=script))
     errors=[]
-    p.on('pageerror',lambda e:errors.append(str(e)))
-    p.route('https://**/*',lambda r:r.abort())
-    p.set_default_timeout(6000)
-    p.goto(url,wait_until='domcontentloaded')
-    expect(p.locator('#saveState')).to_contain_text('No drawing saved yet')
+    def open_blank():
+        page=browser.new_page(viewport={'width':1180,'height':820}, has_touch=True,
+                              service_workers='block', accept_downloads=True)
+        page.route('**/app.js?*',lambda r:r.fulfill(content_type='text/javascript',body=script))
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.route('https://**/*',lambda r:r.abort())
+        page.set_default_timeout(6000)
+        page.goto(url,wait_until='domcontentloaded')
+        expect(page.locator('#saveState')).to_contain_text('No drawing saved yet')
+        assert not page.evaluate('bridgeTest.state().shapes')
+        return page
+    p=open_blank()
     def state():return p.evaluate('bridgeTest.state()')
     def load(data):
         p.locator('#importInput').set_input_files({'name':'test.cymatica','mimeType':'application/json',
@@ -117,21 +122,44 @@ def check(browser,url,script,files):
     p.keyboard.press('Escape')
     assert not state()['shapes']
     first=place(files[0])
+    def edit_node(shape, shift):
+        p.evaluate('id=>bridgeTest.select(id)',shape['id'])
+        p.locator('#selectionMore summary').click()
+        p.locator('#editNodes').click()
+        y=p.locator('#nodeY')
+        y.fill(str(float(y.input_value())+shift))
+        p.locator('#nodeForm button[type=submit]').click()
+        return next(s for s in imports(440) if s['id']==shape['id'])['points'][0]
+
     touched=first[1]
-    p.evaluate('id=>bridgeTest.select(id)',touched['id'])
-    p.locator('#selectionMore summary').click()
-    p.locator('#editNodes').click()
-    y=p.locator('#nodeY')
-    y.fill(str(float(y.input_value())+.125))
-    p.locator('#nodeForm button[type=submit]').click()
-    edited=next(s for s in imports(440) if s['id']==touched['id'])['points'][0]
+    edited=edit_node(touched,.125)
     assert edited!=touched['points'][0]
     save_and_reopen(440,(touched['id'],edited))
     prior=imports(440)
     other=place(files[1])
     assert other[0]['layerId']!=prior[0]['layerId'] and imports(440)==prior
     save_and_reopen(440,(touched['id'],edited))
-    assert imports(440)==prior and imports(528)==other and not errors, errors
+    assert imports(440)==prior and imports(528)==other
+
+    # Open the downloaded file in a fresh browser context. It cannot fall
+    # back to the first context's local project/gallery or recovery copy.
+    p.locator('#exportBtn').click()
+    with p.expect_download() as pending:
+        p.locator('[data-export="project"]').click()
+    download=pending.value
+    name=download.suggested_filename
+    assert name.endswith('.formasacra'), name
+    exported=download.path().read_bytes()
+    p.close()
+    p=open_blank()
+    p.locator('#importInput').set_input_files({'name':name,'mimeType':'application/json','buffer':exported})
+    p.wait_for_function('n=>bridgeTest.state().shapes.length===n',arg=len(prior)+len(other))
+    assert imports(440)==prior and imports(528)==other
+    reopened=next(s for s in imports(440) if s['id']==touched['id'])
+    assert reopened['points'][0]==edited
+    changed=edit_node(reopened,-.25)
+    assert changed!=edited and imports(528)==other and not errors,errors
+    p.close()
 
 if __name__=='__main__':
     arg=argparse.ArgumentParser()
@@ -145,4 +173,4 @@ if __name__=='__main__':
         browser=p.chromium.launch(executable_path=options.chromium)
         files=real_files(browser,options.cymatica) if options.cymatica else [fixture(440),fixture(528)]
         check(browser,url,script,files)
-    print('Cymatica file paths, 50.8 mm scale, legacy/corrupt inputs, node editing, and two-layer reopen passed.')
+    print('Cymatica file paths, 50.8 mm scale, legacy/corrupt inputs, node editing, autosave, and fresh-context editable project round trip passed.')
