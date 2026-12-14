@@ -3299,7 +3299,7 @@
     const list = $('#layerList');
     $('#activeGuideLayer').checked = activeLayer()?.guide === true;
     $('#fabricationRole').value = fabricationRole(activeLayer()) === 'artwork' ? '' : fabricationRole(activeLayer());
-    $('#editCymaticsLayer').hidden = !activeLayer()?.cymatica;
+    $('#editCymaticsLayer').hidden = !activeLayer()?.cymatica || Boolean(activeLayer()?.cymatica?.geometrySnapshot);
     list.innerHTML = state.layers.map(layer => `
       <div class="layer-row ${layer.id === state.activeLayerId ? 'active' : ''}" data-layer-id="${layer.id}">
         <button class="visibility ${layer.visible ? 'on' : ''}" data-action="visibility" aria-label="${layer.visible ? 'Hide' : 'Show'} ${layer.name}">${layer.visible ? '◉' : '○'}</button>
@@ -5815,7 +5815,7 @@
   }
 
   let cymaticsMode = 'seal', cymaticsDesign = null, cymaticsDesignKey = '', cymaticsFrame = 0;
-  let cymaticaTransfer = null, cymaticsLayerId = null, legacyCymaticsCount = 0;
+  let cymaticaTransfer = null, cymaticsLayerId = null, legacyCymaticsCount = 0, invalidCymaticaFile = false;
   const cymaticsTitle = ({ type, hz }) => (type === 'plate' ? 'Plate contours' : 'Frequency seal') + ' · ' + hz + ' Hz';
   function cymaticsMembers(layer) {
     const members = state.shapes.filter(shape => (shape.layerId || state.layers[0].id) === layer.id);
@@ -5825,7 +5825,7 @@
     return members.filter(shape => shape.name === label && ['path', 'circle'].includes(shape.type));
   }
   function canReplaceCymatics(layer, members) {
-    if (!layer || !layer.visible || layer.locked || !members.length) return false;
+    if (!layer || !layer.visible || layer.locked || layer.cymatica?.geometrySnapshot || !members.length) return false;
     if (!layer.cymaticaShapeIds && members.length !== legacyCymaticsCount) return false;
     const ids = new Set(members.map(shape => shape.id));
     return !state.links.some(link => ids.has(link.target) || ids.has(link.source) || ids.has(link.second));
@@ -5855,10 +5855,11 @@
     cymaticsFrame = 0;
     const input = $('#cymaticFrequency'), hz = input.valueAsNumber;
     const plate = cymaticsMode === 'plate' ? cymaticaTransfer?.plate : null;
+    const snapshot = cymaticaTransfer?.geometry;
     const key = input.validity.valid ? cymaticsMode + ':' + hz : '';
     if (key !== cymaticsDesignKey) {
       cymaticsDesignKey = key;
-      cymaticsDesign = key ? (cymaticsMode === 'plate'
+      cymaticsDesign = snapshot ? {shapes:snapshot.shapes} : key ? (cymaticsMode === 'plate'
         ? FormaSacraCymatics.plateContours(hz, true, plate || undefined) : FormaSacraCymatics.frequencySeal(hz)) : null;
       const preview = $('#cymaticsPreview');
       const halfHeight = .58 * (plate ? plate.height / plate.width : 1);
@@ -5866,7 +5867,7 @@
       preview.innerHTML = cymaticsDesign?.shapes.map(shape => svgShapeMarkup({ ...shape, color: state.stroke, width: .004 })).join('') || '';
     }
     $('#hearCymaticBtn').disabled = !key;
-    const canPlace = Boolean(cymaticsDesign?.shapes.length && $('#cymaticsSize').validity.valid);
+    const canPlace = Boolean(!invalidCymaticaFile && cymaticsDesign?.shapes.length && $('#cymaticsSize').validity.valid);
     $('#generateCymaticBtn').disabled = !canPlace;
     const layer = state.layers.find(item => item.id === cymaticsLayerId);
     const replace = $('#replaceCymaticsLayer');
@@ -5880,7 +5881,7 @@
       button.setAttribute('aria-pressed', String(Boolean(key) && Number(button.dataset.cymaticsHz) === hz));
     });
     const caption = $('#cymaticsCaption');
-    const summary = !cymaticsDesign ? 'Enter a frequency from 20 to 12000 Hz to see its pattern.' :
+    const summary = snapshot ? `${hz} Hz · ${snapshot.shapes.length - 1} imported contours · editable on a new layer` : !cymaticsDesign ? 'Enter a frequency from 20 to 12000 Hz to see its pattern.' :
       cymaticsMode === 'plate'
         ? 'Nearest modeled mode ' + cymaticsDesign.m + ' × ' + cymaticsDesign.n + ' at ' +
           cymaticsDesign.resonance.toFixed(1) + ' Hz · ' + cymaticsDesign.contours + ' contours'
@@ -5889,6 +5890,7 @@
   }
   function openCymatics(fromLearn = false, transfer = null, editingLayer = null) {
     cymaticaTransfer = transfer;
+    invalidCymaticaFile = false;
     cymaticsLayerId = editingLayer?.id || null;
     legacyCymaticsCount = 0;
     if (editingLayer && !editingLayer.cymaticaShapeIds && transfer) {
@@ -5899,11 +5901,14 @@
     const transferInfo = $('#cymaticaTransferInfo');
     transferInfo.hidden = !transfer;
     const plate = transfer?.plate;
+    const snapshot = transfer?.geometry;
+    $('#cymaticFrequency').readOnly = Boolean(snapshot);
+    $$('[data-cymatics-mode], [data-cymatics-hz]').forEach(button => { button.disabled = Boolean(snapshot); });
     if (transfer) {
       $('#cymaticFrequency').value = transfer.hz;
       if (plate) {
         $('#cymaticsUnit').value = 'mm';
-        $('#cymaticsSize').value = plate.width * 1000;
+        $('#cymaticsSize').value = snapshot?.widthMm ?? plate.width * 1000;
       }
       const supports = { center: 'center-driven, free edge', free: 'free edge', simply: 'simply supported', clamped: 'clamped' };
       transferInfo.textContent = plate
@@ -5932,6 +5937,7 @@
     cymaticsDesignKey = '';
     $('#cymaticsStatus').textContent = '';
     setCymaticsMode(transfer?.type || (fromLearn ? 'plate' : cymaticsMode));
+    if (snapshot) $('#cymaticsNote').textContent = 'Uses the paths in this file. To try another frequency, export it from Cymatica and import as a new layer.';
     $('#cymaticsDialog').returnValue = '';
     if (!$('#cymaticsDialog').open) $('#cymaticsDialog').showModal();
   }
@@ -5941,6 +5947,8 @@
       transfer = FormaSacraCymatics.readTransfer(raw);
     } catch {
       openCymatics();
+      invalidCymaticaFile = true;
+      refreshCymatics();
       $('#cymaticsStatus').textContent = 'Could not read this Cymatica transfer. Send the pattern again or import a new .cymatica file.';
       return;
     }
@@ -5955,7 +5963,7 @@
   async function importCymaticaTransfer(file) {
     $('#importInput').value = '';
     try {
-      openCymaticaTransfer(file.size <= 2048 ? await file.text() : null);
+      openCymaticaTransfer(file.size <= 1024 * 1024 ? await file.text() : null);
     } catch {
       openCymaticaTransfer(null);
     }
@@ -5963,7 +5971,7 @@
   function placeCymatics(event) {
     event.preventDefault();
     refreshCymatics();
-    if (!cymaticsDesign?.shapes.length || !event.currentTarget.reportValidity()) return;
+    if (invalidCymaticaFile || !cymaticsDesign?.shapes.length || !event.currentTarget.reportValidity()) return;
     const hz = $('#cymaticFrequency').valueAsNumber;
     const scale = toWorldUnits($('#cymaticsSize').valueAsNumber, $('#cymaticsUnit').value);
     const name = cymaticsTitle({ type: cymaticsMode, hz });
@@ -5976,6 +5984,7 @@
     }));
     const cymatica = { format: 'cymatica', version: 1, type: cymaticsMode, hz };
     if (cymaticsMode === 'plate') cymatica.plate = cymaticaTransfer?.plate || FormaSacraCymatics.defaultPlate;
+    if (cymaticaTransfer?.geometry) cymatica.geometrySnapshot = { version: 2, sourceWidthMm: cymaticaTransfer.geometry.widthMm };
     const replacing = event.submitter?.id === 'replaceCymaticsLayer';
     if (replacing && !canReplaceCymatics(layer, members)) return;
     cymaticsOpenedFromLearn = false;

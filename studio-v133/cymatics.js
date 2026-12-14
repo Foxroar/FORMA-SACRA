@@ -52,13 +52,14 @@
   const modeCache = new WeakMap();
 
   function readTransfer(raw) {
-    if (typeof raw !== 'string' || raw.length > 2048) throw new Error('This Cymatica transfer is too large.');
+    if (typeof raw !== 'string' || raw.length > 1024 * 1024) throw new Error('This Cymatica transfer is too large.');
     const source = JSON.parse(raw);
-    if (source?.format !== 'cymatica' || source.version !== 1 ||
+    if (source?.format !== 'cymatica' || ![1, 2].includes(source.version) || (source.version === 2 && source.type !== 'plate') ||
         !['seal', 'plate'].includes(source.type) || !frequencyInRange(source.hz)) {
       throw new Error('This Cymatica transfer format or frequency is unsupported.');
     }
     const recipe = { format: 'cymatica', version: 1, type: source.type, hz: source.hz };
+    if (source.version === 1 && raw.length > 2048) throw new Error('This Cymatica recipe is too large.');
     if (source.type === 'seal') return recipe;
     const plate = source.plate;
     if (!plate || !Object.hasOwn(plateMaterials, plate.materialKey) || !Object.hasOwn(boundaryFactors, plate.boundary)) {
@@ -74,7 +75,29 @@
       if (!Number.isFinite(value) || value < min || value > max) throw new Error('Invalid plate parameter: ' + parameter + '.');
       recipe.plate[parameter] = value;
     }
-    return recipe;
+    if (source.version === 1) return recipe;
+    const geometry = source.geometry, halfHeight = plate.height / plate.width / 2;
+    if (!geometry || geometry.unit !== 'mm' || !Number.isFinite(geometry.width) || geometry.width < .01 ||
+        geometry.width > 10000 || !Array.isArray(geometry.paths) || !geometry.paths.length || geometry.paths.length > 512) {
+      throw new Error('Invalid Cymatica geometry.');
+    }
+    let count = 0;
+    const shapes = geometry.paths.map(({ closed, points } = {}) => {
+      if (typeof closed !== 'boolean' || !Array.isArray(points) || points.length < (closed ? 3 : 2) ||
+          (count += points.length) > 24000) throw new Error('Invalid Cymatica contour.');
+      return path(points.map(p => {
+        if (!Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite) ||
+            Math.abs(p[0]) > .500001 || Math.abs(p[1]) > halfHeight + .000001) {
+          throw new Error('Cymatica point is outside the plate.');
+        }
+        return { x:p[0], y:p[1] };
+      }), closed);
+    });
+    // The first path is the physical frame; it defines the drawing's scale.
+    const corners = [{x:-.5,y:-halfHeight},{x:.5,y:-halfHeight},{x:.5,y:halfHeight},{x:-.5,y:halfHeight}];
+    if (!shapes[0].closed || shapes[0].points.length !== 4 || shapes[0].points.some((p,i)=>
+      Math.hypot(p.x-corners[i].x,p.y-corners[i].y) > .000001)) throw new Error('Invalid Cymatica plate frame.');
+    return {...recipe, version:2, geometry:{ widthMm:geometry.width, shapes }};
   }
 
   function plateModes(plate) {
