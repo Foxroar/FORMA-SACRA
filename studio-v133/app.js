@@ -2284,7 +2284,7 @@
       $('#pasteToolbar small').textContent = 'This drawing has reached its geometry or link limit.';
       return;
     }
-    snapshot();
+    snapshot(placementChoice());
     const layer = pattern ? addLayer(pattern.name, { redraw: false }) : ensureWritableLayer();
     const start = state.shapes.length;
     const placed = state.pasteGhosts.map(source => {
@@ -2741,7 +2741,7 @@
       draw();
       return;
     }
-    snapshot(); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
+    snapshot({ shapes: [state.repeatGhost], sourceId: state.repeatSourceId }); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
     if (duplicate.type === 'circle') duplicate.centerMark = true;
     state.shapes.push(duplicate); state.selected = state.shapes.length - 1; rememberCopySource(duplicate); state.repeatCount++;
     suggestNextCircle(repeatSource());
@@ -2832,8 +2832,8 @@
     state.placedGroups = readPlacedGroups(data.placedGroups);
     return data.earlierVersion;
   }
-  function snapshot() {
-    state.undo.push(JSON.stringify(historyState()));
+  function snapshot(retryPlacement = null) {
+    state.undo.push(JSON.stringify({ ...historyState(), ...(retryPlacement ? { retryPlacement } : {}) }));
     if (state.undo.length > historyLimit) state.undo.shift();
     state.redo = [];
     syncHistoryButtons();
@@ -2841,7 +2841,7 @@
   function commit(shape) {
     recentSnapChoice = snapChoice = null;
     if (!validatePracticeShape(shape)) return;
-    snapshot(); shape.layerId = state.activeLayerId; ensureShapeId(shape); state.shapes.push(shape); state.selected = state.shapes.length - 1; state.multiSelected = []; state.draft = null;
+    snapshot(shape.type === 'measure' || practiceSession ? null : { shapes: [shape] }); shape.layerId = state.activeLayerId; ensureShapeId(shape); state.shapes.push(shape); state.selected = state.shapes.length - 1; state.multiSelected = []; state.draft = null;
     rememberCopySource(shape);
     state.copyPanelOpen = true;
     if (shape.type !== 'measure') rememberShape(shape);
@@ -2860,15 +2860,68 @@
     if (practiceSession) renderLessonCoach();
     scheduleSave(); draw();
   }
+  function placementChoice() {
+    return {
+      shapes: pasteBaseShapes, patternId: state.pastePattern?.id,
+      angle: pasteAngle, flipped: pasteFlipped, reference: referenceBase,
+      keepColors: $('#pasteKeepColors').checked, color: state.stroke
+    };
+  }
+  function resumePlacement(choice) {
+    if (!choice?.shapes?.length || choice.shapes.some(shape => shape.type === 'measure')) return;
+    // Project history may have come from an imported file. Apply the same
+    // geometry validation used by the project importer before showing a retry.
+    const document = { shapes: JSON.parse(JSON.stringify(choice.shapes)), layers: state.layers };
+    try {
+      const count = document.shapes.length;
+      validateProject({ format: PROJECT_FORMAT, version: PROJECT_VERSION, document });
+      if (count !== document.shapes.length) return;
+    } catch { return; }
+    const source = state.shapes.find(shape => shape.id === choice.sourceId && isCopyable(shape));
+    if (source) { startRepeatMode(source); return; }
+    const center = boundsCenter(shapeGroupBounds(document.shapes));
+    const shapes = document.shapes.map(shape => {
+      const copy = translatedShape(shape, -center.x, -center.y);
+      delete copy.id; delete copy.layerId; delete copy.positionLocked;
+      return copy;
+    });
+    const pattern = patternCatalog.find(pattern => pattern.id === choice.patternId) || null;
+    if (normalizeHex(choice.color)) state.stroke = normalizeHex(choice.color);
+    $('#pasteKeepColors').checked = choice.keepColors ?? true;
+    startPasteMode({ shapes, pattern });
+    pasteAngle = Number.isFinite(choice.angle) ? choice.angle : 0;
+    pasteFlipped = choice.flipped === true;
+    referenceBase = Number.isFinite(choice.reference?.x) && Number.isFinite(choice.reference?.y)
+      ? { x: choice.reference.x - center.x, y: choice.reference.y - center.y } : null;
+    $('#pasteAngleInput').value = String(pasteAngle);
+    $('#pasteInvertBtn').setAttribute('aria-pressed', String(pasteFlipped));
+    orientPastePreview();
+  }
   function undo() {
     if (!state.undo.length) return;
-    state.redo.push(JSON.stringify(historyState()));
-    refreshAfterHistory(restoreHistory(state.undo.pop()));
+    const raw = state.undo.pop(), frame = JSON.parse(raw);
+    let retryPlacement = frame.retryPlacement;
+    // Older files have document-only frames. Recover a removed placement only
+    // when every remaining shape is unchanged, so edits and erasures stay edits.
+    if (!retryPlacement && !frame.earlierVersion) {
+      const prior = Array.isArray(frame) ? frame : frame.shapes || [];
+      const ids = new Set(prior.map(shape => shape.id));
+      const removed = state.shapes.filter(shape => !ids.has(shape.id));
+      if (removed.length && prior.every(shape =>
+          JSON.stringify(shape) === JSON.stringify(state.shapes.find(current => current.id === shape.id)))) {
+        retryPlacement = { shapes: removed };
+      }
+    }
+    state.redo.push(JSON.stringify({ ...historyState(), ...(retryPlacement ? { retryPlacement } : {}) }));
+    const earlierVersion = restoreHistory(raw);
+    refreshAfterHistory(earlierVersion);
+    if (!earlierVersion && !practiceSession) resumePlacement(retryPlacement);
   }
   function redo() {
     if (!state.redo.length) return;
-    state.undo.push(JSON.stringify(historyState()));
-    refreshAfterHistory(restoreHistory(state.redo.pop()));
+    const raw = state.redo.pop(), frame = JSON.parse(raw);
+    state.undo.push(JSON.stringify({ ...historyState(), ...(frame.retryPlacement ? { retryPlacement: frame.retryPlacement } : {}) }));
+    refreshAfterHistory(restoreHistory(raw));
   }
   function savedState() {
     return {
