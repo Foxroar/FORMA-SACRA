@@ -1,14 +1,15 @@
-const CACHE_NAME = 'forma-sacra-shell-v160-cymatica-file.1';
+const CACHE_NAME = 'forma-sacra-shell-v162-applied-geometry.1';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=160-cymatica-file.1',
+  './style.css?v=162-applied-geometry.1',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './app.js?v=160-cymatica-file.1',
-  './manual.js?v=160-cymatica-file.1',
+  './geometry-lab.js?v=162-applied-geometry.1',
+  './app.js?v=162-applied-geometry.1',
+  './manual.js?v=162-applied-geometry.1',
   './constructions.js?v=133',
-  './cymatics.js?v=160-cymatica-file.1',
+  './cymatics.js?v=162-applied-geometry.1',
   './manifest.webmanifest?v=69',
   './forma-sacra-icon.svg',
   './forma-sacra-icon-180.png',

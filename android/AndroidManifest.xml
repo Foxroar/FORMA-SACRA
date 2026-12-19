@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luxconvergence.formasacra.preview"
-    android:versionCode="162"
-    android:versionName="0.162-preview">
+    android:versionCode="163"
+    android:versionName="0.163-preview">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <application android:label="Forma Sacra Preview" android:icon="@drawable/forma_sacra_icon" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar"

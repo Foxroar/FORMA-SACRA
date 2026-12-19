@@ -10,7 +10,7 @@ public final class StudioFilesTest {
         check(StudioFiles.assetType("/android-build.json") == null, "Metadata must not become a route");
         check(StudioFiles.assetType("/../MainActivity.java") == null, "Traversal route");
         check(StudioFiles.assetType(null) == null, "Null route");
-        for (String name : new String[]{"forma-sacra.pdf", "forma-sacra-scale-test.pdf"})
+        for (String name : new String[]{"forma-sacra.pdf", "forma-sacra-scale-test.pdf", "forma-sacra-paper-net.pdf"})
             check("application/pdf".equals(StudioFiles.exportType(name)), "PDF MIME");
         for (String name : new String[]{"forma-sacra.svg", "forma-sacra-stencil.svg"})
             check("image/svg+xml".equals(StudioFiles.exportType(name)), "SVG MIME");
