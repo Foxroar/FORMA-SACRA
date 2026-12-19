@@ -2107,3 +2107,6 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
   .geometry-lab { width: calc(100% - 12px); max-height: 96dvh; }
   .lab-projects { grid-template-columns: minmax(0, 1fr); }
 }
+
+.geometry-lab details { margin: 12px 0; }
+.geometry-lab summary { cursor: pointer; min-height: 44px; align-content: center; color: #b7f5df; }
