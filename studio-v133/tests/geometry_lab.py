@@ -53,6 +53,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
 
         lab()
         tab('solids')
+        page.get_by_text('Predict a corner before folding', exact=True).tap()
+        page.locator('#labCheckCorner').tap()
+        expect(page.locator('#labCornerResult')).to_have_text('6 × 60° = 360°. The faces lie flat.')
+        page.locator('#labCornerFace').select_option('5')
+        page.locator('#labCornerCount').select_option('3')
+        page.locator('#labCheckCorner').tap()
+        expect(page.locator('#labCornerResult')).to_contain_text('324°')
+        page.get_by_text('Predict a corner before folding', exact=True).tap()
         for key in ['tetrahedron', 'cube', 'octahedron', 'dodecahedron', 'icosahedron']:
             page.locator('#labSolid').select_option(key)
             page.locator('#labSolidView').select_option('solid')
@@ -94,6 +102,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         expect(page.locator('#labNatureReadout')).to_have_text('137.508°')
         page.locator('#labNature').select_option('spiral')
         expect(page.locator('#labNatureReadout')).to_have_text('1.618×')
+        spiral = page.locator('#labNatureCanvas')
+        before = spiral.evaluate('canvas => canvas.toDataURL()')
+        page.locator('#labSpiralCompare').check()
+        expect(page.locator('#labSpiralLegend')).to_be_visible()
+        assert spiral.evaluate('canvas => canvas.toDataURL()') != before
+        page.locator('#labSpiralCompare').uncheck()
+        assert spiral.evaluate('canvas => canvas.toDataURL()') == before
         page.locator('#labNature').select_option('symmetry')
         page.locator('#labNatureCompare').tap()
         expect(page.locator('#labNatureReadout')).to_have_text('6')
@@ -101,6 +116,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         tab('music')
         page.locator('#labInterval').select_option('fifth')
         expect(page.locator('#labMusicReadout')).to_contain_text('330 Hz')
+        expect(page.locator('#labMusicCanvas')).to_have_accessible_name(
+            'Reference: 2 cycles. Higher note: 3 cycles in the same time window.')
+        page.locator('#labMusicView').select_option('strings')
+        expect(page.locator('#labMusicReadout')).to_contain_text('length ratio 1:0.667')
+        page.locator('#labMusicView').select_option('waves')
         page.evaluate("""() => {
             const frequencies=[];
             window.tones=frequencies;
@@ -135,6 +155,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         lab()
         page.locator('[data-lab-practice]').tap()
         expect(page.locator('#lessonCoach')).to_be_visible()
+        expect(page.locator('#lessonCoachTitle')).to_have_text('Vesica Piscis')
+        page.locator('#learnBtn').tap()
+        lab()
+        tab('creation')
+        page.locator('[data-lab-seed-practice]').tap()
+        expect(page.locator('#lessonCoachTitle')).to_have_text('Seed of Life')
         assert not errors, errors
         print('Five solid nets, calibrated bridge PDFs, nature, intervals, creation steps and editable project placement passed')
         browser.close()

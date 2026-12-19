@@ -1,12 +1,12 @@
-const CACHE_NAME = 'forma-sacra-shell-v162-applied-geometry.1';
+const CACHE_NAME = 'forma-sacra-shell-v163-draw-and-discover';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=162-applied-geometry.1',
+  './style.css?v=163-draw-and-discover',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './geometry-lab.js?v=162-applied-geometry.1',
-  './app.js?v=162-applied-geometry.1',
+  './geometry-lab.js?v=163-draw-and-discover',
+  './app.js?v=163-draw-and-discover',
   './manual.js?v=162-applied-geometry.1',
   './constructions.js?v=133',
   './cymatics.js?v=162-applied-geometry.1',

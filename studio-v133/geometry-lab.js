@@ -214,9 +214,9 @@
       <div class="lab-projects">
         <article>
           <h4>Vesica stencil</h4>
-          <p>Use the same compass opening for both circles. Measure the center spacing and both radii. All three should match.</p>
+          <p>Put the second center on the first circle’s rim. Use the mint locks to join both centers to one crossing. What do you notice about the triangle’s three sides?</p>
           <p>Keep your practice drawing, then open Print &amp; vector export and choose Actual size. Measure the artwork and the one-inch calibration square on paper.</p>
-          <button type="button" data-lab-practice>Start the Vesica lesson</button>
+          <button type="button" data-lab-practice>Draw the Vesica and triangle</button>
           <button type="button" data-lab-print>Print my current drawing</button>
         </article>
         <article>
@@ -242,7 +242,19 @@
         <label>Highlight face <select id="labSolidFace"></select></label>
       </div>
       <p id="labSolidStats" class="lab-reading"></p>
-      <p>At least three regular faces meet at each corner. Their angles must total less than 360° so the corner can rise from the page. Three hexagons already fill a flat turn, while three, four, or five triangles can form three different corners.</p>
+      <details class="lab-corner">
+        <summary>Predict a corner before folding</summary>
+        <p>Can six equilateral triangles meet and form a raised corner? Make a prediction, then compare squares and pentagons.</p>
+        <div class="lab-fields">
+          <label>Face <select id="labCornerFace"><option value="3">Triangle</option><option value="4">Square</option><option value="5">Pentagon</option><option value="6">Hexagon</option></select></label>
+          <label>Faces meeting <select id="labCornerCount"><option>3</option><option>4</option><option>5</option><option selected>6</option></select></label>
+          <button type="button" id="labCheckCorner">Check the corner</button>
+        </div>
+        <p id="labCornerResult" class="lab-reading" role="status"></p>
+        <details><summary>Why are there exactly five?</summary>
+          <p>At least three faces must meet at a vertex. The angles must add up to less than 360°. Try three, four, or five triangles, three squares, and three pentagons. Each gives one of the five solids. Even three hexagons use the full 360°, and polygons with more sides have larger angles.</p>
+        </details>
+      </details>
       <p id="labSolidTradition"></p>
       <div class="lab-fields">
         <label>Printed edge <select id="labEdgeSize"><option>15</option><option selected>20</option><option>25</option><option>30</option><option>40</option><option>50</option><option>60</option></select> mm</label>
@@ -263,7 +275,9 @@
         <button type="button" id="labNatureCompare">Compare with 120°</button>
         <button type="button" id="labNaturePlace">Place editable model</button>
       </div>
+      <label id="labSpiralCompareRow" hidden><input type="checkbox" id="labSpiralCompare"> Overlay Fibonacci squares and arcs</label>
       <p id="labNatureGuide"></p>
+      <p id="labSpiralLegend" hidden>Dashed squares are the guides. The gold curve uses quarter circles with radii 1, 1, 2, 3, 5, and 8. The mint curve grows continuously. The curves share an outer endpoint so you can compare their paths inward.</p>
       <p class="lab-sources"><a href="https://doi.org/10.1098/rsos.160091" target="_blank" rel="noopener">Sunflower spiral counts in observed plants</a></p>
     </section>
     <section data-lab-panel="music" hidden aria-labelledby="lab-music-title">
@@ -272,9 +286,11 @@
         <option value="unison">Unison · 1:1</option><option value="octave">Octave · 2:1</option>
         <option value="fifth">Perfect fifth · 3:2</option><option value="fourth">Perfect fourth · 4:3</option>
       </select></label>
+      <label>Diagram <select id="labMusicView"><option value="waves">Wave cycles</option><option value="strings">String lengths</option></select></label>
       <canvas id="labMusicCanvas" width="540" height="230" role="img" aria-label="Comparison of vibrating string lengths"></canvas>
       <p id="labMusicReadout" class="lab-reading"></p>
-      <p>For ideal strings with equal tension and mass per length, halving the vibrating length doubles the frequency. Try the 12th fret on a guitar, then compare the other length ratios.</p>
+      <p id="labWaveGuide">Count the cycles across the same time window, then listen to both notes.</p>
+      <p id="labStringGuide" hidden>For ideal strings with equal tension and mass per length, halving the vibrating length doubles the frequency. Try the 12th fret on a guitar, then compare the other length ratios.</p>
       <p>These are just-intonation ratios. Equal-tempered fifths and fourths differ slightly from them.</p>
       <div class="lab-fields"><button type="button" id="labPlayInterval">Hear both notes</button><button type="button" id="labStopInterval" disabled>Stop sound</button></div>
       <p id="labAudioStatus" role="status"></p>
@@ -289,10 +305,13 @@
         <button type="button" id="labSeedNext">Next circle</button>
       </div>
       <p id="labSeedRule" class="lab-reading" aria-live="polite"></p>
-      <p>In modern sacred geometry, the Seed of Life can evoke emergence from unity. Genesis 1–2 describes six days of creation and a seventh day of rest. Read the relationship between the rosette and the seven-day story as a contemporary reflection.</p>
-      <p>What changes when you repeat one rule? What stays the same from the first circle to the last?</p>
-      <button type="button" data-lab-seed-practice>Practice the Seed of Life</button>
-      <p class="lab-sources"><a href="https://www.biblegateway.com/passage/?search=Genesis%201%3A1-2%3A3" target="_blank" rel="noopener">Genesis 1:1–2:3</a><a href="https://www.youtube.com/watch?v=FSmdSw9eEIA" target="_blank" rel="noopener">Spirit Science film</a><a href="https://www.youtube.com/watch?v=KStDRQcV-Nc" target="_blank" rel="noopener">Universal SG video</a></p>
+      <p>Keep the compass opening fixed. After placing the first outer circle, look for its crossing with the central circle to find the next center.</p>
+      <button type="button" data-lab-seed-practice>Draw it yourself</button>
+      <details><summary>Creation symbolism</summary>
+        <p>In the Spirit Science film, a first circle represents unity. Each move of its center becomes a new act of creation. Genesis describes six days of creation and a seventh day of rest. The film reads the growing rosette alongside that story.</p>
+        <p>What changes as the pattern grows? What stays the same?</p>
+      </details>
+      <p class="lab-sources"><a href="https://www.biblegateway.com/passage/?search=Genesis%201%3A1-2%3A3" target="_blank" rel="noopener">Genesis 1:1–2:3</a><a href="https://www.youtube.com/watch?v=FSmdSw9eEIA&amp;t=605s" target="_blank" rel="noopener">Spirit Science film</a><a href="https://www.youtube.com/watch?v=KStDRQcV-Nc" target="_blank" rel="noopener">Universal SG video</a></p>
     </section>
   `;
 
@@ -313,8 +332,8 @@
     if (closed) ctx.closePath();
   }
 
-  function drawShapes(canvas, shapes) {
-    const points = shapes.flatMap(shape => {
+  function drawShapes(canvas, shapes, guides = [], comparison = []) {
+    const points = [...shapes, ...guides, ...comparison].flatMap(shape => {
       if (shape.type === 'circle') {
         const { x, y } = shape.c;
         return [[x - shape.r, y - shape.r], [x + shape.r, y + shape.r]];
@@ -322,14 +341,19 @@
       return (shape.points || [shape.a, shape.b]).map(p => [p.x, p.y]);
     });
     const { ctx, point, zoom } = surface(canvas, extent(points));
-    ctx.strokeStyle = '#a9efdb';
-    ctx.lineWidth = 2;
-    shapes.forEach(shape => {
-      if (shape.type === 'circle') {
-        ctx.beginPath(); ctx.arc(...point([shape.c.x, shape.c.y]), shape.r * zoom, 0, Math.PI * 2);
-      } else trace(ctx, (shape.points || [shape.a, shape.b]).map(p => point([p.x, p.y])), shape.closed);
-      ctx.stroke();
-    });
+    for (const [group, color, dash] of [
+      [guides, '#9587ae', [4, 5]], [shapes, '#a9efdb', []], [comparison, '#f3cf98', []]
+    ]) {
+      ctx.strokeStyle = color;
+      ctx.setLineDash(dash);
+      ctx.lineWidth = dash.length ? 1 : 2;
+      for (const shape of group) {
+        if (shape.type === 'circle') {
+          ctx.beginPath(); ctx.arc(...point([shape.c.x, shape.c.y]), shape.r * zoom, 0, Math.PI * 2);
+        } else trace(ctx, (shape.points || [shape.a, shape.b]).map(p => point([p.x, p.y])), shape.closed);
+        ctx.stroke();
+      }
+    }
   }
 
   window.mountGeometryLab = (dialog, actions) => {
@@ -453,7 +477,19 @@
     function showNature() {
       const value = Number($('#labNatureValue').value);
       $('#labNatureReadout').textContent = format(value) + modes[$('#labNature').value].unit;
-      drawShapes($('#labNatureCanvas'), nature());
+      const canvas = $('#labNatureCanvas'), mode = $('#labNature').value;
+      const overlay = mode === 'spiral' && $('#labSpiralCompare').checked;
+      $('#labSpiralCompareRow').hidden = mode !== 'spiral';
+      $('#labSpiralLegend').hidden = !overlay;
+      canvas.setAttribute('aria-label', overlay ? 'Logarithmic spiral overlaid with Fibonacci squares and arcs' :
+        $('#labNature').selectedOptions[0].textContent);
+      const shapes = nature();
+      if (overlay) {
+        const { squares, arcs } = actions.fibonacciOverlay();
+        // The two constructions wind in the same direction in the comparison.
+        const spiral = { ...shapes[0], points: shapes[0].points.map(({ x, y }) => ({ x, y: -y })) };
+        drawShapes(canvas, [spiral], squares, arcs);
+      } else drawShapes(canvas, shapes);
     }
 
     const intervals = { unison: [1, 1], octave: [2, 1], fifth: [3, 2], fourth: [4, 3] };
@@ -468,16 +504,36 @@
     function showMusic() {
       stopTone();
       const [n, d] = intervals[$('#labInterval').value];
-      const canvas = $('#labMusicCanvas'), { ctx, point } = surface(canvas, { left: -20, right: 330, top: -42, bottom: 125 });
-      ctx.textAlign = 'left'; ctx.font = '18px system-ui'; ctx.lineWidth = 4;
-      [1, d / n].forEach((length, i) => {
-        const y = i * 75, width = length * 300;
-        ctx.fillStyle = '#eee5fb'; ctx.fillText(i ? 'Comparison string' : 'Reference string', ...point([0, y - 16]));
-        ctx.strokeStyle = i ? '#f3cf98' : '#a9efdb';
+      const waves = $('#labMusicView').value === 'waves';
+      const canvas = $('#labMusicCanvas'), { ctx, point } = surface(canvas, { left: -20, right: 330, top: -50, bottom: 120 });
+      $('#labWaveGuide').hidden = !waves;
+      $('#labStringGuide').hidden = waves;
+      canvas.setAttribute('aria-label', waves ? `Reference: ${d} cycles. Higher note: ${n} cycles in the same time window.` :
+        'Comparison of vibrating string lengths');
+      ctx.textAlign = 'left';
+      ctx.font = '18px system-ui';
+      [d, n].forEach((cycles, i) => {
+        const y = i * 75, width = waves || !i ? 300 : 300 * d / n;
+        ctx.fillStyle = '#eee5fb';
+        const label = waves ? `${i ? 'Comparison' : 'Reference'} · ${cycles} ${cycles === 1 ? 'cycle' : 'cycles'}` :
+          (i ? 'Comparison string' : 'Reference string');
+        ctx.fillText(label, ...point([0, y - 23]));
+        ctx.strokeStyle = '#756888';
+        ctx.lineWidth = 1;
         trace(ctx, [point([0, y]), point([width, y])]); ctx.stroke();
-        for (const x of [0, width]) { trace(ctx, [point([x, y - 6]), point([x, y + 6])]); ctx.stroke(); }
+        for (const x of [0, width]) {
+          trace(ctx, [point([x, y - 16]), point([x, y + 16])]); ctx.stroke();
+        }
+        ctx.strokeStyle = i ? '#f3cf98' : '#a9efdb';
+        ctx.lineWidth = 3;
+        const points = waves ? Array.from({ length: 161 }, (_, index) => {
+          const t = index / 160;
+          return point([300 * t, y - 13 * Math.sin(t * cycles * Math.PI * 2)]);
+        }) : [point([0, y]), point([width, y])];
+        trace(ctx, points); ctx.stroke();
       });
-      $('#labMusicReadout').textContent = `220 Hz and ${format(220 * n / d)} Hz · length ratio 1:${format(d / n)}`;
+      $('#labMusicReadout').textContent = `220 Hz and ${format(220 * n / d)} Hz · ${waves ?
+        `same ${format(d * 1000 / 220)} ms window` : `length ratio 1:${format(d / n)}`}`;
     }
     let audioRequest = 0;
     async function playInterval() {
@@ -537,6 +593,13 @@
     $('[data-lab-practice]').onclick = () => actions.practice('vesica-piscis');
     $('[data-lab-print]').onclick = actions.print;
     $('[data-lab-project-place]').onclick = () => actions.place(project(), titles[$('#labProject').value]);
+    $('#labCornerFace').onchange = $('#labCornerCount').onchange = () => { $('#labCornerResult').textContent = ''; };
+    $('#labCheckCorner').onclick = () => {
+      const angle = 180 - 360 / Number($('#labCornerFace').value), count = Number($('#labCornerCount').value);
+      const sum = angle * count;
+      $('#labCornerResult').textContent = `${count} × ${angle}° = ${sum}°. ${sum < 360 ?
+        'There is room to fold a raised corner.' : sum === 360 ? 'The faces lie flat.' : 'The faces overlap.'}`;
+    };
     $('#labSolid').onchange = showSolid;
     $('#labSolidView').onchange = $('#labSolidFace').onchange = showModel;
     $('#labYaw').oninput = $('#labPitch').oninput = showModel;
@@ -544,10 +607,11 @@
     $('#labSaveNet').onclick = () => { if (sheet) actions.saveNet(sheet); };
     $('#labNature').onchange = configureNature;
     $('#labNatureValue').oninput = showNature;
+    $('#labSpiralCompare').onchange = showNature;
     $('#labNatureReference').onclick = () => { $('#labNatureValue').value = modes[$('#labNature').value].pick[3]; showNature(); };
     $('#labNatureCompare').onclick = () => { $('#labNatureValue').value = modes[$('#labNature').value].other; showNature(); };
     $('#labNaturePlace').onclick = () => actions.place(nature(), $('#labNature').selectedOptions[0].textContent);
-    $('#labInterval').onchange = () => { ++audioRequest; showMusic(); };
+    $('#labInterval').onchange = $('#labMusicView').onchange = () => { ++audioRequest; showMusic(); };
     $('#labPlayInterval').onclick = playInterval;
     $('#labStopInterval').onclick = () => { ++audioRequest; stopTone(); };
     $('#labSeedStep').oninput = showSeed;
