@@ -6345,12 +6345,18 @@
     add(0, 'ENDSEC', 0, 'EOF');
     return pairs.join('\r\n') + '\r\n';
   }
-  function vectorPdf(shapes, bounds = svgBounds(shapes)) {
+  function vectorPdf(shapes, bounds = svgBounds(shapes), labels = []) {
     const ratio = 72 / 96;
     const number = value => Number(value.toFixed(6));
     const toPage = point => `${number((point.x - bounds.minX) * ratio)} ${number((bounds.minY + bounds.height - point.y) * ratio)}`;
     const commands = ['1 J 1 j'];
+    let dashed = false;
     for (const shape of shapes) {
+      const fold = labels.length > 0 && shape.fold === true;
+      if (fold !== dashed) {
+        dashed = fold;
+        commands.push(dashed ? '[4 3] 0 d' : '[] 0 d');
+      }
       const color = (normalizeHex(shape.color) || '#6b5874').slice(1);
       const rgb = color.match(/../g).map(channel => number(parseInt(channel, 16) / 255));
       commands.push(`${rgb.join(' ')} RG ${number((Number(shape.width) || 1) * ratio)} w`);
@@ -6367,11 +6373,17 @@
       for (const { b } of segments) commands.push(`${toPage(b)} l`);
       commands.push(shape.type === 'line' || (shape.type === 'path' && !shape.closed) ? 'S' : 'h S');
     }
+    for (const label of labels) {
+      const text = label.text.replace(/[^ -~]/g, '').replace(/[\\()]/g, char => '\\' + char);
+      const x = label.x - (label.centered ? text.length * label.size * .37 : 0);
+      commands.push(`BT /F1 ${label.size} Tf 0 g ${toPage({ x, y: label.y })} Td (${text}) Tj ET`);
+    }
     const stream = commands.join('\n') + '\n';
+    const font = labels.length ? '/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>' : '';
     const objects = [
       '<< /Type /Catalog /Pages 2 0 R >>',
       '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${number(bounds.width * ratio)} ${number(bounds.height * ratio)}] /Resources << >> /Contents 4 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${number(bounds.width * ratio)} ${number(bounds.height * ratio)}] /Resources << ${font} >> /Contents 4 0 R >>`,
       `<< /Length ${stream.length} >>\nstream\n${stream}endstream`
     ];
     // The generated PDF syntax and stream contain only ASCII. String lengths are byte offsets.
@@ -8154,6 +8166,32 @@
     restoreHelpFocus('#learnBtn');
   }
   $('#closeLearningBtn').onclick = dismissLearning;
+  const geometryLabDialog = $('#geometryLab');
+  function leaveGeometryLab() {
+    geometryLabDialog.close();
+    closeLearning();
+  }
+  mountGeometryLab(geometryLabDialog, {
+    practice: id => {
+      leaveGeometryLab();
+      startLearningLesson(id);
+    },
+    print: () => {
+      leaveGeometryLab();
+      openPrintPreview(true);
+    },
+    place: (shapes, name) => {
+      leaveGeometryLab();
+      const center = boundsCenter(shapeGroupBounds(shapes));
+      startPasteMode({
+        shapes: shapes.map(shape => translatedShape({ ...shape, color: state.stroke, width: state.strokeWidth }, -center.x, -center.y)),
+        pattern: { name }
+      });
+    },
+    saveNet: ({ shapes, labels, bounds }) =>
+      download(vectorPdf(shapes, bounds, labels), 'application/pdf', 'forma-sacra-paper-net.pdf')
+  });
+  $('#openGeometryLab').onclick = () => geometryLabDialog.showModal();
   $('#quickStartBtn').onclick = () => openCourseChapter('quick-start');
   $('#openConstructionsBtn').onclick = () => openCourseChapter('constructions');
   $('#learningStudio').addEventListener('cancel', event => { event.preventDefault(); dismissLearning(); });

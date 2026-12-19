@@ -2075,3 +2075,35 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 #pasteToolbar .paste-colors {grid-row:5;grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12px;min-height:36px;}
 #pasteToolbar .paste-colors[hidden] {display:none;}
 #pasteKeepColors {width:20px;height:20px;accent-color:#9fffd7;}
+
+/* Applied geometry is reached from Learn and scrolls within its own dialog. */
+.geometry-lab { width: min(820px, calc(100% - 24px)); padding: 0; max-height: 92dvh; }
+.geometry-lab[open] { display: flex; flex-direction: column; overflow: hidden; }
+.geometry-lab [hidden] { display: none; }
+.geometry-lab > header { flex: none; align-items: center; }
+.geometry-lab-tabs { display: flex; flex: none; gap: 6px; overflow-x: auto; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.geometry-lab-tabs button { flex: 0 0 auto; white-space: nowrap; }
+.geometry-lab-tabs button[aria-pressed="true"] { background: #254436; color: #d0ffed; border-color: #73a68d; }
+.geometry-lab button, .geometry-lab select { min-height: 44px; }
+.geometry-lab-content { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(12px, 3vw, 24px); }
+.geometry-lab h3 { margin: 0 0 12px; font: 400 clamp(1.6rem, 5vw, 2.2rem)/1.1 'Italiana', Georgia, serif; color: #ffebce; }
+.geometry-lab h4 { margin: 0 0 8px; font-size: 1rem; color: #f5dab0; }
+.geometry-lab p { color: #ddd3e8; font-size: .95rem; line-height: 1.5; margin: 10px 0; }
+.geometry-lab .lab-reading { color: #b7f5df; font-weight: 600; }
+.lab-fields { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: end; }
+.lab-fields label { flex: 0 1 auto; max-width: 100%; }
+.geometry-lab input[type="range"] { min-width: 110px; min-height: 36px; accent-color: #a9efdb; }
+.geometry-lab label + label { margin-top: 0; }
+.geometry-lab canvas { display: block; width: min(100%, 530px); height: auto; margin: 10px 0; border: 1px solid #554966; border-radius: 10px; }
+.geometry-lab .lab-rotate { touch-action: none; cursor: grab; }
+.geometry-lab .lab-rotate:active { cursor: grabbing; }
+.lab-projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lab-projects article { padding: 14px; border: 1px solid #514660; background: #21192c; border-radius: 10px; }
+.lab-projects article label { margin-bottom: 8px; }
+.lab-projects article button { margin: 4px 4px 0 0; }
+.lab-sources { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.lab-sources a { color: #ddc5f5; }
+@media (max-width: 600px) {
+  .geometry-lab { width: calc(100% - 12px); max-height: 96dvh; }
+  .lab-projects { grid-template-columns: minmax(0, 1fr); }
+}

@@ -7,7 +7,7 @@ final class StudioFiles {
         switch (path) {
             case "/": case "/index.html": return "text/html";
             case "/app.js": case "/constructions.js": case "/cymatics.js":
-            case "/manual.js": case "/sections.js": case "/vector-import.js":
+            case "/manual.js": case "/sections.js": case "/vector-import.js": case "/geometry-lab.js":
                 return "text/javascript";
             case "/style.css": return "text/css";
             case "/manifest.webmanifest": return "application/manifest+json";
@@ -22,7 +22,7 @@ final class StudioFiles {
         if (filename == null) return null;
         switch (filename) {
             case "forma-sacra.svg": case "forma-sacra-stencil.svg": return "image/svg+xml";
-            case "forma-sacra.pdf": case "forma-sacra-scale-test.pdf": return "application/pdf";
+            case "forma-sacra.pdf": case "forma-sacra-scale-test.pdf": case "forma-sacra-paper-net.pdf": return "application/pdf";
             case "forma-sacra.dxf": return "image/vnd.dxf";
             case "drawing.formasacra": return "application/vnd.synergy+json";
             case "forma-sacra-library.json": return "application/json";

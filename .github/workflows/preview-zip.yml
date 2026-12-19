@@ -32,6 +32,7 @@ jobs:
             "$python" "studio-v133/tests/$test.py"
           done
           "$python" android/tests/export_bridge.py
+          "$python" studio-v133/tests/geometry_lab.py
 
       - name: Package the static studio
         shell: bash
@@ -69,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          bash android/build.sh apk "$RUNNER_TEMP/Forma-Sacra-Android-preview.apk" 162 0.162-preview
+          bash android/build.sh apk "$RUNNER_TEMP/Forma-Sacra-Android-preview.apk" 163 0.163-preview
           python3 android/tests/check_package.py "$RUNNER_TEMP/Forma-Sacra-Android-preview.apk"
       - name: Upload Android review package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

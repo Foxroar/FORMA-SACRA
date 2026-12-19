@@ -2,8 +2,8 @@
 set -euo pipefail
 mode="${1:?Use apk or aab}"
 output="${2:?Provide a new absolute output path}"
-version_code="${3:-162}"
-version_name="${4:-0.162-preview}"
+version_code="${3:-163}"
+version_name="${4:-0.163-preview}"
 : "${ANDROID_SDK_ROOT:?Set ANDROID_SDK_ROOT to an SDK with API 36 and Build Tools 36.0.0}"
 : "${JAVA_HOME:?Set JAVA_HOME to JDK 17 or newer}"
 [[ "$mode" == apk || "$mode" == aab ]] || { echo 'Use apk or aab' >&2; exit 1; }
