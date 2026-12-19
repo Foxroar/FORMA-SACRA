@@ -22,7 +22,7 @@ The earlier numbered directories and archives are retained for reference.
 [Synergy](https://github.com/Foxroar/SYNERGY) is an earlier rendition kept
 separately, as is Sacred Guidance.
 
-The public studio uses `studio-v133/` from the consolidated `main` branch. The older snapshots remain available for reference. The Android wrapper still has its own `dist/` and has not been verified against this web build.
+The public studio uses `studio-v133/` from the consolidated `main` branch. The older snapshots remain available for reference. The current `android/` wrapper packages these same files. See [Android build and physical checks](android/README.md). The numbered wrappers retain their archived `dist/` files.
 
 ## Working with the checked-in snapshot
 
@@ -80,43 +80,16 @@ node --test "Forma-Sacra 4"/tests/*.test.cjs
 
 These tests cover the v119.4 snapshot's Cymatica model and iPad editing logic.
 
-## Android test build
+## Android builds
 
-The test APK bundles the web files from the checked-in snapshot and uses a separate Android test package. It supports Android 10 or later. Browser drawings can be transferred by exporting and importing a `.formasacra` project.
+Use [the current Android wrapper](android/README.md) to build an installable
+review APK or a release AAB from `studio-v133/`. It includes native Files
+exports for PDF, SVG, DXF, stencil SVG, project files and geometry-library
+backups, plus PNG saving to Pictures / Forma Sacra.
 
-Install Java 17 and Android SDK Platform 35, Build Tools 35.0.0, and Platform Tools. Set `JAVA_HOME` and `ANDROID_SDK_ROOT`, then run from the repository root:
-
-```sh
-bash "Forma-Sacra 4/android/build-test.sh" /absolute/path/Forma-Sacra-Android-test.apk
-adb install -r /absolute/path/Forma-Sacra-Android-test.apk
-```
-
-The build uses a local test key. Keep it out of Git and retain it if you need to upgrade an existing test installation. `SYNERGY_TEST_KEYSTORE` can override the default path in the SDK directory.
-
-1. In airplane mode, launch Forma Sacra Test and draw an exact circle.
-2. While Repeat is active, drag the stroke-width slider and confirm the circle and repeat preview both update. Place a copy, finish Repeat, then change an existing shape's width and undo it.
-3. Rotate the device to landscape and back. Confirm both tool menus remain reachable.
-4. Export PNG and open the result in the device's gallery or in **Pictures / Forma Sacra**.
-5. Export a project and import it again through **Open / import**. Reopen the app and confirm the drawing persists.
-
-## Google Play release bundle
-
-Install Android SDK Platform 36, Build Tools 36.0.0, a JDK (21 was used for this build),
-and Google's bundletool. Set `JAVA_HOME`, `ANDROID_SDK_ROOT`, and `BUNDLETOOL_JAR`.
-The release manifest uses the permanent application ID
-`com.luxconvergence.formasacra` and targets API 36.
-
-Set `ANDROID_UPLOAD_KEYSTORE` and `ANDROID_UPLOAD_KEY_ALIAS` to sign with your
-Google Play upload key. The signing tool can prompt for the password or read it
-from `ANDROID_UPLOAD_STORE_PASSWORD` in your environment. If the key password
-is different, provide `ANDROID_UPLOAD_KEY_PASSWORD` through your secret store.
-
-```sh
-bash "Forma-Sacra 4/android/build-release.sh" /absolute/path/Forma-Sacra.aab 1 0.81.0
-```
-
-Use a higher version code for each new Play upload. Retain an encrypted
-backup of the upload keystore and its password separately from the source.
+The review APK uses a separate **Forma Sacra Preview** package. The release
+manifest retains `com.luxconvergence.formasacra`. Native file-picking, paper
+scale and persistence still require physical Android checks.
 
 ## Launch assets
 
