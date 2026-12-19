@@ -7702,8 +7702,8 @@
   ];
   const baseLine = lineStep(leftCenter, rightCenter, 'Connect A and B. This center line is one radius long.');
   const triangleEdges = [
-    lineStep(upperCrossing, leftCenter, 'Join the upper crossing to A. This is another side of the equilateral triangle.'),
-    lineStep(upperCrossing, rightCenter, 'Join the same crossing to B to finish the triangle.')
+    lineStep(upperCrossing, leftCenter, 'Join the upper crossing to A. How does this side compare with the center line?'),
+    lineStep(upperCrossing, rightCenter, 'Join the same crossing to B. Each center is one radius from the crossing.')
   ];
   const seedCenters = Array.from({ length: 6 }, (_, index) => polar(practiceRadius, index * Math.PI / 3));
   const seedSteps = [
@@ -8038,7 +8038,9 @@
     const showVesica = lesson.id === 'vesica-piscis' && Boolean(plan) && index >= 2;
     $('#lessonVesicaInsight').hidden = !showVesica;
     if (!showVesica) $('#lessonVesicaInsight').open = false;
-    $('#lessonVesicaGeometry').textContent = showVesica ? 'The center spacing equals one radius. The common chord is √3 times that distance.' : '';
+    $('#lessonVesicaGeometry').textContent = !showVesica ? '' : done
+      ? 'All three triangle sides equal the circle radius. After keeping the drawing, use Measure on each side to check.'
+      : 'The center spacing equals one radius. The common chord is √3 times that distance.';
     $('#practiceGuidesBtn').textContent = practiceSession?.guides ? 'Hide guides' : 'Show guides';
     $('#practiceGuidesBtn').setAttribute('aria-pressed', String(!practiceSession?.guides));
     $('#practiceRetryBtn').hidden = discoveryChallenge() || !(plan || manual) || !done;
@@ -8187,6 +8189,16 @@
         shapes: shapes.map(shape => translatedShape({ ...shape, color: state.stroke, width: state.strokeWidth }, -center.x, -center.y)),
         pattern: { name }
       });
+    },
+    fibonacciOverlay: () => {
+      // Match the last Fibonacci square’s arc center and endpoint to the spiral preview.
+      const outer = fibonacciTiles.at(-1), scale = 114 / outer.side;
+      const transform = (x, y) => ({ x: (x - outer.cx) * scale, y: (y - outer.cy) * scale });
+      return {
+        squares: fibonacciTiles.map(({ x, y, side }) => ({ type: 'path', closed: true,
+          points: [transform(x, y), transform(x + side, y), transform(x + side, y + side), transform(x, y + side)] })),
+        arcs: fibonacciTiles.map(tile => ({ type: 'path', points: fibonacciArc(tile, transform) }))
+      };
     },
     saveNet: ({ shapes, labels, bounds }) =>
       download(vectorPdf(shapes, bounds, labels), 'application/pdf', 'forma-sacra-paper-net.pdf')
