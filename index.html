@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=148-move-orient.1" />
+<link rel="stylesheet" href="style.css?v=161-undo-choice.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -28,18 +28,18 @@
         </div>
       </div>
       <div class="header-work-actions">
-        <div class="header-left-actions">
-          <button class="icon-button history-button" id="undoBtn" title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
-          <button class="header-projects" id="openProjectsBtn" type="button" aria-haspopup="dialog" aria-controls="projectsDialog" title="Open your Projects gallery">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10M10.5 11h6m-6 4h6"/></svg>
-            <span>Projects</span>
-          </button>
-          <button class="icon-button history-button" id="redoBtn" title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo" data-mobile-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H9a5 5 0 0 0-5 5v3"/></svg></button>
+        <button class="header-projects" id="openProjectsBtn" type="button" aria-haspopup="dialog" aria-controls="projectsDialog" title="Open your Projects gallery">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10M10.5 11h6m-6 4h6"/></svg>
+          <span>Projects</span>
+        </button>
+        <button class="new-canvas-button" id="newCanvasBtn" type="button" aria-label="New canvas" title="Start a new drawing">
+          <span class="new-canvas-plus" aria-hidden="true"></span>
+          <span>New<span class="new-canvas-word"> canvas</span></span>
+        </button>
+        <div class="header-history">
+          <button class="icon-button history-button" id="undoBtn" disabled title="Undo (⌘/Ctrl Z)" aria-label="Undo" data-mobile-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h11a5 5 0 0 1 5 5v3"/></svg></button>
+          <button class="icon-button history-button" id="redoBtn" disabled title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo" data-mobile-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H9a5 5 0 0 0-5 5v3"/></svg></button>
         </div>
-      <button class="new-canvas-button" id="newCanvasBtn" type="button" aria-label="New canvas" title="Start a new drawing">
-        <span class="new-canvas-plus" aria-hidden="true"></span>
-        <span>New<span class="new-canvas-word"> canvas</span></span>
-      </button>
       </div>
       <div class="top-actions">
         <input id="importInput" type="file" accept=".formasacra,.synergy,.cymatica,.dxf,application/json,image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
@@ -64,6 +64,11 @@
       <aside class="toolrail" id="drawingTools" aria-label="Drawing tools and starters">
         <section class="panel drawing-tools-panel" aria-labelledby="drawingToolsTitle">
           <div class="panel-heading"><h3 id="drawingToolsTitle">Drawing Tools</h3></div>
+          <div class="rail-navigation-row" role="group" aria-label="Select, pan, and measure">
+            <button class="tool active" data-tool="select" title="Select (V)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 3 13 10-6 .7-2.5 5.8Z"/></svg></span><small>Select</small></button>
+            <button class="tool" data-tool="pan" title="Pan (H or hold Space)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 19v-9a1.4 1.4 0 0 1 2.8 0v3M8.2 14.6V5.4a1.4 1.4 0 0 1 2.8 0V10m2.8 1.2a1.4 1.4 0 0 1 2.8 0v2m0-.8a1.4 1.4 0 0 1 2.8 0v2.3A6.3 6.3 0 0 1 13 21h-1.1c-2 0-3.5-1.1-4.6-2.7l-3-4.3c-.9-1.3.7-2.7 1.8-1.7l2.1 2"/></svg></span><small>Pan</small></button>
+            <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
+          </div>
           <div class="rail-top">
             <div class="rail-tool-grid">
               <button class="tool lasso-tool" data-tool="lasso" title="Lasso shapes (A)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="11.5" cy="10.4" rx="8.3" ry="6.3" stroke-dasharray="2 2"/><path d="M17 15c4 1.5 3.8 5-.1 5-2.5 0-3.2-1.4-1.4-2.6"/></svg></span><small>Lasso</small></button>
@@ -83,11 +88,6 @@
               </label>
               <button class="rail-color-button" id="railColorButton" type="button" aria-controls="railColorPopover" aria-label="Choose stroke color" aria-expanded="false"><i id="railColorPreview"></i><small>Color</small></button>
             </div>
-          </div>
-          <div class="rail-navigation-row" role="group" aria-label="Select, pan, and measure">
-            <button class="tool active" data-tool="select" title="Select (V)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 3 13 10-6 .7-2.5 5.8Z"/></svg></span><small>Select</small></button>
-            <button class="tool" data-tool="pan" title="Pan (H or hold Space)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 19v-9a1.4 1.4 0 0 1 2.8 0v3M8.2 14.6V5.4a1.4 1.4 0 0 1 2.8 0V10m2.8 1.2a1.4 1.4 0 0 1 2.8 0v2m0-.8a1.4 1.4 0 0 1 2.8 0v2.3A6.3 6.3 0 0 1 13 21h-1.1c-2 0-3.5-1.1-4.6-2.7l-3-4.3c-.9-1.3.7-2.7 1.8-1.7l2.1 2"/></svg></span><small>Pan</small></button>
-            <button class="tool measure-tool" data-tool="measure" title="Measure (M)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M3 12h18M8 9l-3 3 3 3m8-6 3 3-3 3"/></svg></span><small>Measure</small></button>
           </div>
           <div class="rail-shape-grid" role="group" aria-label="Draw shapes">
             <button class="tool" data-tool="line" title="Line (L)"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 18 12-12"/><circle cx="4.5" cy="19.5" r="1.7"/><circle cx="19.5" cy="4.5" r="1.7"/></svg></span><small>Line</small></button>
@@ -147,6 +147,8 @@
       <section class="stage" id="stage">
         <button id="exitCanvasFocus" type="button" hidden>Show panels</button>
         <canvas id="drawingCanvas" aria-label="Sacred geometry drawing canvas"></canvas>
+        <canvas id="placementPreview" class="placement-layer" aria-hidden="true" hidden></canvas>
+        <canvas id="placementMarks" class="placement-layer" aria-hidden="true" hidden></canvas>
         <button id="clearIsolation" type="button" hidden>Show all geometry</button>
         <div id="geometryInspectBar" class="multi-actions parts-bar" hidden>
           <div class="parts-info"><b id="geometryInspectTitle"></b><small id="geometryInspectDetail" role="status"></small></div>
@@ -164,10 +166,14 @@
           </select>
         </label>
         <div class="measure-controls" id="measureControls" hidden>
-          <label for="measureUnit">Measure</label>
+          <div class="measure-modes" role="group" aria-label="Measurement type">
+            <button type="button" id="measureDistance" aria-pressed="true">Distance</button>
+            <button type="button" id="measureAngle" aria-pressed="false">Angle</button>
+          </div>
+          <button type="button" id="cancelAngle" hidden>Cancel</button>
           <select id="measureUnit" aria-label="Measurement unit"><option value="units">units</option><option value="mm">mm</option><option value="cm">cm</option><option value="in" selected>in</option></select>
           <output id="activeMeasureValue" aria-label="Measured distance" aria-live="off">—</output>
-          <small id="activeMeasureDetail">Place two points to measure</small>
+          <small id="activeMeasureDetail" role="status">Place two points to measure</small>
         </div>
         <div class="ruler-controls" id="rulerControls" hidden>
           <span><b>Drafting ruler</b><small>Drag to move · use the handle to rotate</small></span>
@@ -292,6 +298,7 @@
           <span class="copy-picker-symbol">⌖</span>
           <span class="paste-title"><b>Stamp copied geometry</b><small>Crosshair marks center · each tap places another</small></span>
           <em id="pasteCount" role="status">0 placed</em>
+          <label class="paste-colors"><input type="checkbox" id="pasteKeepColors"> Keep source colors</label>
         </div>
         <div class="copy-picker-toolbar" id="copyPickerToolbar" hidden>
           <span class="copy-picker-symbol">⧉</span>
@@ -314,7 +321,7 @@
           <button id="hideExportFindings" type="button">Done</button>
         </div>
         <div id="touchMagnifier" class="touch-magnifier" aria-hidden="true" hidden>
-          <canvas id="touchMagnifierView" width="208" height="208"></canvas>
+          <canvas id="touchMagnifierView" width="304" height="304"></canvas>
           <span id="touchMagnifierLabel"></span>
         </div>
         <div id="snapChooser" class="snap-chooser" hidden>
@@ -463,8 +470,10 @@
         <button id="focusCanvas" type="button" aria-pressed="false">Canvas view</button>
         <details class="panel input-settings">
           <summary>Touch &amp; Pencil</summary>
-          <label class="grid-toggle"><input id="pencilMode" type="checkbox" role="switch" /> Pencil draws, fingers navigate</label>
-          <label class="grid-toggle"><input id="touchUndo" type="checkbox" role="switch" /> Two-finger tap to undo</label>
+          <div class="touch-options">
+            <label class="grid-toggle"><input id="pencilMode" type="checkbox" role="switch" /> Pencil draws, fingers navigate</label>
+            <label class="grid-toggle"><input id="touchUndo" type="checkbox" role="switch" /> Two-finger tap to undo</label>
+          </div>
         </details>
         <section class="panel grid-settings-panel">
           <div class="panel-heading"><h3>Grid spacing</h3></div>
@@ -510,10 +519,15 @@
         </section>
 
         <div class="inspector-resources">
+          <button type="button" id="openWorkspaceGuide" aria-haspopup="dialog" aria-controls="workspaceGuide">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v6m0-10v2"/></svg>
+            What do these do?
+          </button>
           <div class="workspace-help">
-            <button id="openWorkspaceDefaults" type="button" aria-haspopup="dialog" aria-controls="workspaceDefaultsDialog">Workspace defaults</button>
-            <button id="openManual" type="button" aria-haspopup="dialog" aria-controls="manualDialog">Manual</button>
-            <button id="openGeometryCheck" type="button" aria-haspopup="dialog" aria-controls="geometryCheckDialog">Check geometry</button>
+            <button id="openWorkspaceDefaults" aria-describedby="defaultsHint" type="button" aria-haspopup="dialog" aria-controls="workspaceDefaultsDialog">Workspace defaults</button>
+            <button id="openManual" aria-describedby="manualHint" type="button" aria-haspopup="dialog" aria-controls="manualDialog">Manual</button>
+            <button id="openGeometryCheck" aria-describedby="checkHint" type="button" aria-haspopup="dialog" aria-controls="geometryCheckDialog">Check geometry</button>
+            <button id="openRefine" aria-describedby="refineHint" type="button" aria-haspopup="dialog" aria-controls="refineDialog">Precision studio</button>
           </div>
           <button class="cymatic-button" id="cymaticBridgeBtn" type="button" aria-haspopup="dialog" aria-controls="cymaticsDialog"><span aria-hidden="true">◉</span> Cymatics Studio</button>
 
@@ -581,6 +595,19 @@
         </div>
         <footer><button class="studio-primary" id="applyGeometryLink" type="submit">Link</button></footer>
       </form>
+    </dialog>
+    <dialog class="studio-dialog" id="workspaceGuide" aria-labelledby="workspaceGuideTitle">
+      <header><h2 id="workspaceGuideTitle">Workspace tools</h2><button class="studio-dialog-close" type="button" aria-label="Close workspace guide">×</button></header>
+      <dl>
+        <dt>Workspace defaults</dt>
+        <dd id="defaultsHint">Save your preferred grid, units and drawing settings for new canvases in this browser.</dd>
+        <dt>Manual</dt>
+        <dd id="manualHint">Search for a tool or technique and follow the steps to use it.</dd>
+        <dt>Check geometry</dt>
+        <dd id="checkHint">Compare two circles’ radii and the distance between their centers.</dd>
+        <dt>Precision studio</dt>
+        <dd id="refineHint">Move, rotate or scale a selection by exact amounts. Check for small gaps and duplicate shapes.</dd>
+      </dl>
     </dialog>
     <dialog class="studio-dialog geometry-check-dialog" id="geometryCheckDialog" aria-labelledby="geometryCheckTitle">
       <header><h2 id="geometryCheckTitle">Check two circles</h2><button class="studio-dialog-close" type="button" aria-label="Close geometry check">×</button></header>
@@ -734,10 +761,10 @@
   </div>
   <div id="printSheet"></div>
   <script src="constructions.js?v=133"></script>
-  <script src="manual.js?v=133"></script>
+  <script src="manual.js?v=161-undo-choice.1"></script>
   <script src="cymatics.js?v=133"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=148-move-orient.1"></script>
+  <script src="app.js?v=161-undo-choice.1"></script>
 </body>
 </html>

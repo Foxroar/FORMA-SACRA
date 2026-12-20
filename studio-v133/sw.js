@@ -1,14 +1,15 @@
-const CACHE_NAME = 'forma-sacra-shell-v157-angle-shape-measurements.1';
+const CACHE_NAME = 'forma-sacra-shell-v163-draw-and-discover';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=157-angle-shape-measurements.1',
+  './style.css?v=163-draw-and-discover',
   './vector-import.js?v=133',
   './sections.js?v=133',
-  './app.js?v=157-angle-shape-measurements.1',
-  './manual.js?v=157-angle-shape-measurements.1',
+  './geometry-lab.js?v=163-draw-and-discover',
+  './app.js?v=163-draw-and-discover',
+  './manual.js?v=162-applied-geometry.1',
   './constructions.js?v=133',
-  './cymatics.js?v=133',
+  './cymatics.js?v=162-applied-geometry.1',
   './manifest.webmanifest?v=69',
   './forma-sacra-icon.svg',
   './forma-sacra-icon-180.png',

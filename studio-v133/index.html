@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=69" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=157-angle-shape-measurements.1" />
+<link rel="stylesheet" href="style.css?v=163-draw-and-discover" />
 </head>
 <body>
   <div class="app-shell">
@@ -428,7 +428,7 @@
                   <button class="quick-start-button" id="manualFromLearn" type="button">Manual</button>
                   <button class="quick-start-button" id="openConstructionsBtn" type="button">Compass &amp; ruler</button>
                   <button class="quick-start-button" id="learnCymaticsBtn" type="button">Study cymatics</button>
-                  <a class="learning-source" href="https://www.youtube.com/watch?v=FSmdSw9eEIA" target="_blank" rel="noopener">Spirit Science film</a>
+                  <button class="quick-start-button" id="openGeometryLab" type="button" aria-haspopup="dialog" aria-controls="geometryLab">Applied geometry</button>
                 </div>
               </div>
               <div class="learning-progress-summary" aria-live="polite">
@@ -768,13 +768,25 @@
       <footer><button id="printDownloadBtn" type="button">Save stencil SVG</button><button class="studio-primary" id="printNowBtn" type="button">Print</button></footer>
       </section>
     </dialog>
+    <dialog class="studio-dialog geometry-lab" id="geometryLab" aria-labelledby="geometryLabTitle">
+      <header><h2 id="geometryLabTitle">Applied geometry</h2><button class="studio-dialog-close" type="button" aria-label="Close applied geometry">×</button></header>
+      <nav class="geometry-lab-tabs" aria-label="Applied geometry topics">
+        <button type="button" data-lab-tab="projects" aria-pressed="true">Make something</button>
+        <button type="button" data-lab-tab="solids" aria-pressed="false">Platonic solids</button>
+        <button type="button" data-lab-tab="nature" aria-pressed="false">Nature</button>
+        <button type="button" data-lab-tab="music" aria-pressed="false">Music</button>
+        <button type="button" data-lab-tab="creation" aria-pressed="false">Creation symbolism</button>
+      </nav>
+      <div id="geometryLabContent" class="geometry-lab-content"></div>
+    </dialog>
   </div>
   <div id="printSheet"></div>
   <script src="constructions.js?v=133"></script>
-  <script src="manual.js?v=157-angle-shape-measurements.1"></script>
-  <script src="cymatics.js?v=133"></script>
+  <script src="manual.js?v=162-applied-geometry.1"></script>
+  <script src="cymatics.js?v=162-applied-geometry.1"></script>
   <script src="sections.js?v=133"></script>
   <script src="vector-import.js?v=133"></script>
-  <script src="app.js?v=157-angle-shape-measurements.1"></script>
+  <script src="geometry-lab.js?v=163-draw-and-discover"></script>
+  <script src="app.js?v=163-draw-and-discover"></script>
 </body>
 </html>

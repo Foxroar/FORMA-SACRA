@@ -20,7 +20,7 @@ jobs:
       - name: Install browser test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/forma-sacra-tests"
-          "$RUNNER_TEMP/forma-sacra-tests/bin/python" -m pip install playwright==1.62.0
+          "$RUNNER_TEMP/forma-sacra-tests/bin/python" -m pip install playwright==1.62.0 pypdf==6.21.4
           "$RUNNER_TEMP/forma-sacra-tests/bin/python" -m playwright install --with-deps chromium
 
       - name: Test the review build
@@ -28,9 +28,11 @@ jobs:
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/forma-sacra-tests/bin/python"
-          for test in mobile_settings erase_touch vesica_release linked_vesica section_move square_move circle_locks project_history precision_studio recall_placement ipad_pinch pen_snap_benchmark angle_measure shape_measurements; do
+          for test in mobile_settings erase_touch vesica_release linked_vesica section_move square_move circle_locks project_history precision_studio recall_placement ipad_pinch pen_snap_benchmark angle_measure undo_placement cymatica_snapshot shape_measurements; do
             "$python" "studio-v133/tests/$test.py"
           done
+          "$python" android/tests/export_bridge.py
+          "$python" studio-v133/tests/geometry_lab.py
 
       - name: Package the static studio
         shell: bash
@@ -48,4 +50,31 @@ jobs:
         with:
           name: forma-sacra-${{ github.sha }}
           path: ${{ runner.temp }}/forma-sacra-review/
+          if-no-files-found: error
+
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact review commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Build and verify the preview APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          bash android/build.sh apk "$RUNNER_TEMP/Forma-Sacra-Android-preview.apk" 163 0.163-preview
+          python3 android/tests/check_package.py "$RUNNER_TEMP/Forma-Sacra-Android-preview.apk"
+      - name: Upload Android review package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: forma-sacra-android-${{ github.sha }}
+          path: ${{ runner.temp }}/Forma-Sacra-Android-preview.apk
           if-no-files-found: error

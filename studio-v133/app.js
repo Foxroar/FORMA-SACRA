@@ -2284,7 +2284,7 @@
       $('#pasteToolbar small').textContent = 'This drawing has reached its geometry or link limit.';
       return;
     }
-    snapshot();
+    snapshot(placementChoice());
     const layer = pattern ? addLayer(pattern.name, { redraw: false }) : ensureWritableLayer();
     const start = state.shapes.length;
     const placed = state.pasteGhosts.map(source => {
@@ -2790,7 +2790,7 @@
       draw();
       return;
     }
-    snapshot(); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
+    snapshot({ shapes: [state.repeatGhost], sourceId: state.repeatSourceId }); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
     if (duplicate.type === 'circle') duplicate.centerMark = true;
     state.shapes.push(duplicate); state.selected = state.shapes.length - 1; rememberCopySource(duplicate); state.repeatCount++;
     suggestNextCircle(repeatSource());
@@ -2881,8 +2881,8 @@
     state.placedGroups = readPlacedGroups(data.placedGroups);
     return data.earlierVersion;
   }
-  function snapshot() {
-    state.undo.push(JSON.stringify(historyState()));
+  function snapshot(retryPlacement = null) {
+    state.undo.push(JSON.stringify({ ...historyState(), ...(retryPlacement ? { retryPlacement } : {}) }));
     if (state.undo.length > historyLimit) state.undo.shift();
     state.redo = [];
     syncHistoryButtons();
@@ -2890,7 +2890,7 @@
   function commit(shape) {
     recentSnapChoice = snapChoice = null;
     if (!validatePracticeShape(shape)) return;
-    snapshot(); shape.layerId = state.activeLayerId; ensureShapeId(shape); state.shapes.push(shape); state.selected = state.shapes.length - 1; state.multiSelected = []; state.draft = null;
+    snapshot(shape.type === 'measure' || practiceSession ? null : { shapes: [shape] }); shape.layerId = state.activeLayerId; ensureShapeId(shape); state.shapes.push(shape); state.selected = state.shapes.length - 1; state.multiSelected = []; state.draft = null;
     rememberCopySource(shape);
     state.copyPanelOpen = true;
     if (shape.type !== 'measure') rememberShape(shape);
@@ -2909,15 +2909,68 @@
     if (practiceSession) renderLessonCoach();
     scheduleSave(); draw();
   }
+  function placementChoice() {
+    return {
+      shapes: pasteBaseShapes, patternId: state.pastePattern?.id,
+      angle: pasteAngle, flipped: pasteFlipped, reference: referenceBase,
+      keepColors: $('#pasteKeepColors').checked, color: state.stroke
+    };
+  }
+  function resumePlacement(choice) {
+    if (!choice?.shapes?.length || choice.shapes.some(shape => shape.type === 'measure')) return;
+    // Project history may have come from an imported file. Apply the same
+    // geometry validation used by the project importer before showing a retry.
+    const document = { shapes: JSON.parse(JSON.stringify(choice.shapes)), layers: state.layers };
+    try {
+      const count = document.shapes.length;
+      validateProject({ format: PROJECT_FORMAT, version: PROJECT_VERSION, document });
+      if (count !== document.shapes.length) return;
+    } catch { return; }
+    const source = state.shapes.find(shape => shape.id === choice.sourceId && isCopyable(shape));
+    if (source) { startRepeatMode(source); return; }
+    const center = boundsCenter(shapeGroupBounds(document.shapes));
+    const shapes = document.shapes.map(shape => {
+      const copy = translatedShape(shape, -center.x, -center.y);
+      delete copy.id; delete copy.layerId; delete copy.positionLocked;
+      return copy;
+    });
+    const pattern = patternCatalog.find(pattern => pattern.id === choice.patternId) || null;
+    if (normalizeHex(choice.color)) state.stroke = normalizeHex(choice.color);
+    $('#pasteKeepColors').checked = choice.keepColors ?? true;
+    startPasteMode({ shapes, pattern });
+    pasteAngle = Number.isFinite(choice.angle) ? choice.angle : 0;
+    pasteFlipped = choice.flipped === true;
+    referenceBase = Number.isFinite(choice.reference?.x) && Number.isFinite(choice.reference?.y)
+      ? { x: choice.reference.x - center.x, y: choice.reference.y - center.y } : null;
+    $('#pasteAngleInput').value = String(pasteAngle);
+    $('#pasteInvertBtn').setAttribute('aria-pressed', String(pasteFlipped));
+    orientPastePreview();
+  }
   function undo() {
     if (!state.undo.length) return;
-    state.redo.push(JSON.stringify(historyState()));
-    refreshAfterHistory(restoreHistory(state.undo.pop()));
+    const raw = state.undo.pop(), frame = JSON.parse(raw);
+    let retryPlacement = frame.retryPlacement;
+    // Older files have document-only frames. Recover a removed placement only
+    // when every remaining shape is unchanged, so edits and erasures stay edits.
+    if (!retryPlacement && !frame.earlierVersion) {
+      const prior = Array.isArray(frame) ? frame : frame.shapes || [];
+      const ids = new Set(prior.map(shape => shape.id));
+      const removed = state.shapes.filter(shape => !ids.has(shape.id));
+      if (removed.length && prior.every(shape =>
+          JSON.stringify(shape) === JSON.stringify(state.shapes.find(current => current.id === shape.id)))) {
+        retryPlacement = { shapes: removed };
+      }
+    }
+    state.redo.push(JSON.stringify({ ...historyState(), ...(retryPlacement ? { retryPlacement } : {}) }));
+    const earlierVersion = restoreHistory(raw);
+    refreshAfterHistory(earlierVersion);
+    if (!earlierVersion && !practiceSession) resumePlacement(retryPlacement);
   }
   function redo() {
     if (!state.redo.length) return;
-    state.undo.push(JSON.stringify(historyState()));
-    refreshAfterHistory(restoreHistory(state.redo.pop()));
+    const raw = state.redo.pop(), frame = JSON.parse(raw);
+    state.undo.push(JSON.stringify({ ...historyState(), ...(frame.retryPlacement ? { retryPlacement: frame.retryPlacement } : {}) }));
+    refreshAfterHistory(restoreHistory(raw));
   }
   function savedState() {
     return {
@@ -3295,7 +3348,7 @@
     const list = $('#layerList');
     $('#activeGuideLayer').checked = activeLayer()?.guide === true;
     $('#fabricationRole').value = fabricationRole(activeLayer()) === 'artwork' ? '' : fabricationRole(activeLayer());
-    $('#editCymaticsLayer').hidden = !activeLayer()?.cymatica;
+    $('#editCymaticsLayer').hidden = !activeLayer()?.cymatica || Boolean(activeLayer()?.cymatica?.geometrySnapshot);
     list.innerHTML = state.layers.map(layer => `
       <div class="layer-row ${layer.id === state.activeLayerId ? 'active' : ''}" data-layer-id="${layer.id}">
         <button class="visibility ${layer.visible ? 'on' : ''}" data-action="visibility" aria-label="${layer.visible ? 'Hide' : 'Show'} ${layer.name}">${layer.visible ? '◉' : '○'}</button>
@@ -5846,7 +5899,7 @@
   }
 
   let cymaticsMode = 'seal', cymaticsDesign = null, cymaticsDesignKey = '', cymaticsFrame = 0;
-  let cymaticaTransfer = null, cymaticsLayerId = null, legacyCymaticsCount = 0;
+  let cymaticaTransfer = null, cymaticsLayerId = null, legacyCymaticsCount = 0, invalidCymaticaFile = false;
   const cymaticsTitle = ({ type, hz }) => (type === 'plate' ? 'Plate contours' : 'Frequency seal') + ' · ' + hz + ' Hz';
   function cymaticsMembers(layer) {
     const members = state.shapes.filter(shape => (shape.layerId || state.layers[0].id) === layer.id);
@@ -5856,7 +5909,7 @@
     return members.filter(shape => shape.name === label && ['path', 'circle'].includes(shape.type));
   }
   function canReplaceCymatics(layer, members) {
-    if (!layer || !layer.visible || layer.locked || !members.length) return false;
+    if (!layer || !layer.visible || layer.locked || layer.cymatica?.geometrySnapshot || !members.length) return false;
     if (!layer.cymaticaShapeIds && members.length !== legacyCymaticsCount) return false;
     const ids = new Set(members.map(shape => shape.id));
     return !state.links.some(link => ids.has(link.target) || ids.has(link.source) || ids.has(link.second));
@@ -5886,10 +5939,11 @@
     cymaticsFrame = 0;
     const input = $('#cymaticFrequency'), hz = input.valueAsNumber;
     const plate = cymaticsMode === 'plate' ? cymaticaTransfer?.plate : null;
+    const snapshot = cymaticaTransfer?.geometry;
     const key = input.validity.valid ? cymaticsMode + ':' + hz : '';
     if (key !== cymaticsDesignKey) {
       cymaticsDesignKey = key;
-      cymaticsDesign = key ? (cymaticsMode === 'plate'
+      cymaticsDesign = snapshot ? {shapes:snapshot.shapes} : key ? (cymaticsMode === 'plate'
         ? FormaSacraCymatics.plateContours(hz, true, plate || undefined) : FormaSacraCymatics.frequencySeal(hz)) : null;
       const preview = $('#cymaticsPreview');
       const halfHeight = .58 * (plate ? plate.height / plate.width : 1);
@@ -5897,7 +5951,7 @@
       preview.innerHTML = cymaticsDesign?.shapes.map(shape => svgShapeMarkup({ ...shape, color: state.stroke, width: .004 })).join('') || '';
     }
     $('#hearCymaticBtn').disabled = !key;
-    const canPlace = Boolean(cymaticsDesign?.shapes.length && $('#cymaticsSize').validity.valid);
+    const canPlace = Boolean(!invalidCymaticaFile && cymaticsDesign?.shapes.length && $('#cymaticsSize').validity.valid);
     $('#generateCymaticBtn').disabled = !canPlace;
     const layer = state.layers.find(item => item.id === cymaticsLayerId);
     const replace = $('#replaceCymaticsLayer');
@@ -5911,7 +5965,7 @@
       button.setAttribute('aria-pressed', String(Boolean(key) && Number(button.dataset.cymaticsHz) === hz));
     });
     const caption = $('#cymaticsCaption');
-    const summary = !cymaticsDesign ? 'Enter a frequency from 20 to 12000 Hz to see its pattern.' :
+    const summary = snapshot ? `${hz} Hz · ${snapshot.shapes.length - 1} imported contours · editable on a new layer` : !cymaticsDesign ? 'Enter a frequency from 20 to 12000 Hz to see its pattern.' :
       cymaticsMode === 'plate'
         ? 'Nearest modeled mode ' + cymaticsDesign.m + ' × ' + cymaticsDesign.n + ' at ' +
           cymaticsDesign.resonance.toFixed(1) + ' Hz · ' + cymaticsDesign.contours + ' contours'
@@ -5920,6 +5974,7 @@
   }
   function openCymatics(fromLearn = false, transfer = null, editingLayer = null) {
     cymaticaTransfer = transfer;
+    invalidCymaticaFile = false;
     cymaticsLayerId = editingLayer?.id || null;
     legacyCymaticsCount = 0;
     if (editingLayer && !editingLayer.cymaticaShapeIds && transfer) {
@@ -5930,11 +5985,14 @@
     const transferInfo = $('#cymaticaTransferInfo');
     transferInfo.hidden = !transfer;
     const plate = transfer?.plate;
+    const snapshot = transfer?.geometry;
+    $('#cymaticFrequency').readOnly = Boolean(snapshot);
+    $$('[data-cymatics-mode], [data-cymatics-hz]').forEach(button => { button.disabled = Boolean(snapshot); });
     if (transfer) {
       $('#cymaticFrequency').value = transfer.hz;
       if (plate) {
         $('#cymaticsUnit').value = 'mm';
-        $('#cymaticsSize').value = plate.width * 1000;
+        $('#cymaticsSize').value = snapshot?.widthMm ?? plate.width * 1000;
       }
       const supports = { center: 'center-driven, free edge', free: 'free edge', simply: 'simply supported', clamped: 'clamped' };
       transferInfo.textContent = plate
@@ -5963,6 +6021,7 @@
     cymaticsDesignKey = '';
     $('#cymaticsStatus').textContent = '';
     setCymaticsMode(transfer?.type || (fromLearn ? 'plate' : cymaticsMode));
+    if (snapshot) $('#cymaticsNote').textContent = 'Uses the paths in this file. To try another frequency, export it from Cymatica and import as a new layer.';
     $('#cymaticsDialog').returnValue = '';
     if (!$('#cymaticsDialog').open) $('#cymaticsDialog').showModal();
   }
@@ -5972,6 +6031,8 @@
       transfer = FormaSacraCymatics.readTransfer(raw);
     } catch {
       openCymatics();
+      invalidCymaticaFile = true;
+      refreshCymatics();
       $('#cymaticsStatus').textContent = 'Could not read this Cymatica transfer. Send the pattern again or import a new .cymatica file.';
       return;
     }
@@ -5986,7 +6047,7 @@
   async function importCymaticaTransfer(file) {
     $('#importInput').value = '';
     try {
-      openCymaticaTransfer(file.size <= 2048 ? await file.text() : null);
+      openCymaticaTransfer(file.size <= 1024 * 1024 ? await file.text() : null);
     } catch {
       openCymaticaTransfer(null);
     }
@@ -5994,7 +6055,7 @@
   function placeCymatics(event) {
     event.preventDefault();
     refreshCymatics();
-    if (!cymaticsDesign?.shapes.length || !event.currentTarget.reportValidity()) return;
+    if (invalidCymaticaFile || !cymaticsDesign?.shapes.length || !event.currentTarget.reportValidity()) return;
     const hz = $('#cymaticFrequency').valueAsNumber;
     const scale = toWorldUnits($('#cymaticsSize').valueAsNumber, $('#cymaticsUnit').value);
     const name = cymaticsTitle({ type: cymaticsMode, hz });
@@ -6007,6 +6068,7 @@
     }));
     const cymatica = { format: 'cymatica', version: 1, type: cymaticsMode, hz };
     if (cymaticsMode === 'plate') cymatica.plate = cymaticaTransfer?.plate || FormaSacraCymatics.defaultPlate;
+    if (cymaticaTransfer?.geometry) cymatica.geometrySnapshot = { version: 2, sourceWidthMm: cymaticaTransfer.geometry.widthMm };
     const replacing = event.submitter?.id === 'replaceCymaticsLayer';
     if (replacing && !canReplaceCymatics(layer, members)) return;
     cymaticsOpenedFromLearn = false;
@@ -6367,12 +6429,18 @@
     add(0, 'ENDSEC', 0, 'EOF');
     return pairs.join('\r\n') + '\r\n';
   }
-  function vectorPdf(shapes, bounds = svgBounds(shapes)) {
+  function vectorPdf(shapes, bounds = svgBounds(shapes), labels = []) {
     const ratio = 72 / 96;
     const number = value => Number(value.toFixed(6));
     const toPage = point => `${number((point.x - bounds.minX) * ratio)} ${number((bounds.minY + bounds.height - point.y) * ratio)}`;
     const commands = ['1 J 1 j'];
+    let dashed = false;
     for (const shape of shapes) {
+      const fold = labels.length > 0 && shape.fold === true;
+      if (fold !== dashed) {
+        dashed = fold;
+        commands.push(dashed ? '[4 3] 0 d' : '[] 0 d');
+      }
       const color = (normalizeHex(shape.color) || '#6b5874').slice(1);
       const rgb = color.match(/../g).map(channel => number(parseInt(channel, 16) / 255));
       commands.push(`${rgb.join(' ')} RG ${number((Number(shape.width) || 1) * ratio)} w`);
@@ -6389,11 +6457,17 @@
       for (const { b } of segments) commands.push(`${toPage(b)} l`);
       commands.push(shape.type === 'line' || (shape.type === 'path' && !shape.closed) ? 'S' : 'h S');
     }
+    for (const label of labels) {
+      const text = label.text.replace(/[^ -~]/g, '').replace(/[\\()]/g, char => '\\' + char);
+      const x = label.x - (label.centered ? text.length * label.size * .37 : 0);
+      commands.push(`BT /F1 ${label.size} Tf 0 g ${toPage({ x, y: label.y })} Td (${text}) Tj ET`);
+    }
     const stream = commands.join('\n') + '\n';
+    const font = labels.length ? '/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>' : '';
     const objects = [
       '<< /Type /Catalog /Pages 2 0 R >>',
       '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${number(bounds.width * ratio)} ${number(bounds.height * ratio)}] /Resources << >> /Contents 4 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${number(bounds.width * ratio)} ${number(bounds.height * ratio)}] /Resources << ${font} >> /Contents 4 0 R >>`,
       `<< /Length ${stream.length} >>\nstream\n${stream}endstream`
     ];
     // The generated PDF syntax and stream contain only ASCII. String lengths are byte offsets.
@@ -7712,8 +7786,8 @@
   ];
   const baseLine = lineStep(leftCenter, rightCenter, 'Connect A and B. This center line is one radius long.');
   const triangleEdges = [
-    lineStep(upperCrossing, leftCenter, 'Join the upper crossing to A. This is another side of the equilateral triangle.'),
-    lineStep(upperCrossing, rightCenter, 'Join the same crossing to B to finish the triangle.')
+    lineStep(upperCrossing, leftCenter, 'Join the upper crossing to A. How does this side compare with the center line?'),
+    lineStep(upperCrossing, rightCenter, 'Join the same crossing to B. Each center is one radius from the crossing.')
   ];
   const seedCenters = Array.from({ length: 6 }, (_, index) => polar(practiceRadius, index * Math.PI / 3));
   const seedSteps = [
@@ -8048,7 +8122,9 @@
     const showVesica = lesson.id === 'vesica-piscis' && Boolean(plan) && index >= 2;
     $('#lessonVesicaInsight').hidden = !showVesica;
     if (!showVesica) $('#lessonVesicaInsight').open = false;
-    $('#lessonVesicaGeometry').textContent = showVesica ? 'The center spacing equals one radius. The common chord is √3 times that distance.' : '';
+    $('#lessonVesicaGeometry').textContent = !showVesica ? '' : done
+      ? 'All three triangle sides equal the circle radius. After keeping the drawing, use Measure on each side to check.'
+      : 'The center spacing equals one radius. The common chord is √3 times that distance.';
     $('#practiceGuidesBtn').textContent = practiceSession?.guides ? 'Hide guides' : 'Show guides';
     $('#practiceGuidesBtn').setAttribute('aria-pressed', String(!practiceSession?.guides));
     $('#practiceRetryBtn').hidden = discoveryChallenge() || !(plan || manual) || !done;
@@ -8176,6 +8252,42 @@
     restoreHelpFocus('#learnBtn');
   }
   $('#closeLearningBtn').onclick = dismissLearning;
+  const geometryLabDialog = $('#geometryLab');
+  function leaveGeometryLab() {
+    geometryLabDialog.close();
+    closeLearning();
+  }
+  mountGeometryLab(geometryLabDialog, {
+    practice: id => {
+      leaveGeometryLab();
+      startLearningLesson(id);
+    },
+    print: () => {
+      leaveGeometryLab();
+      openPrintPreview(true);
+    },
+    place: (shapes, name) => {
+      leaveGeometryLab();
+      const center = boundsCenter(shapeGroupBounds(shapes));
+      startPasteMode({
+        shapes: shapes.map(shape => translatedShape({ ...shape, color: state.stroke, width: state.strokeWidth }, -center.x, -center.y)),
+        pattern: { name }
+      });
+    },
+    fibonacciOverlay: () => {
+      // Match the last Fibonacci square’s arc center and endpoint to the spiral preview.
+      const outer = fibonacciTiles.at(-1), scale = 114 / outer.side;
+      const transform = (x, y) => ({ x: (x - outer.cx) * scale, y: (y - outer.cy) * scale });
+      return {
+        squares: fibonacciTiles.map(({ x, y, side }) => ({ type: 'path', closed: true,
+          points: [transform(x, y), transform(x + side, y), transform(x + side, y + side), transform(x, y + side)] })),
+        arcs: fibonacciTiles.map(tile => ({ type: 'path', points: fibonacciArc(tile, transform) }))
+      };
+    },
+    saveNet: ({ shapes, labels, bounds }) =>
+      download(vectorPdf(shapes, bounds, labels), 'application/pdf', 'forma-sacra-paper-net.pdf')
+  });
+  $('#openGeometryLab').onclick = () => geometryLabDialog.showModal();
   $('#quickStartBtn').onclick = () => openCourseChapter('quick-start');
   $('#openConstructionsBtn').onclick = () => openCourseChapter('constructions');
   $('#learningStudio').addEventListener('cancel', event => { event.preventDefault(); dismissLearning(); });
@@ -8246,7 +8358,7 @@
     closeMobileTools();
     addTemplate(button.dataset.template);
   }));
-  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#patternSearch').focus(); };
+  $('#openPatternLibrary').onclick = () => { closeMobileTools(); renderPatternLibrary(); $('#patternLibrary').hidden = false; $('#closePatternLibrary').focus({ preventScroll: true }); };
   $('#closePatternLibrary').onclick = () => { $('#patternLibrary').hidden = true; };
   $('#patternSearch').oninput = renderPatternLibrary;
   $('#patternCategory').onchange = renderPatternLibrary;
@@ -8982,6 +9094,14 @@
       cancelErasePreview();
     }
   });
+  // WebKit can start rubber-band scrolling from controls over the canvas.
+  // Cancel native movement only on drawing surfaces. Atlas, lessons, settings
+  // and editable fields keep their normal scrolling and keyboard behavior.
+  const canvasGestureSurface = '#drawingCanvas, #repeatToolbar, #pasteToolbar, #snapChooser, #multiActions, .zoom-controls';
+  stage.addEventListener('touchmove', event => {
+    if (event.cancelable && event.target.closest(canvasGestureSurface) &&
+        !event.target.closest('input, select, textarea, [contenteditable="true"]')) event.preventDefault();
+  }, { passive: false });
   // Safari can send a page-pinch gesture alongside the canvas pointer gesture.
   for (const type of ['gesturestart', 'gesturechange']) {
     stage.addEventListener(type, event => {

@@ -39,3 +39,9 @@ python3 tests/pen_snap_benchmark.py --chromium /usr/bin/chromium
 On a physical iPad, repeat the dimension edits and check the stale markers and export warning in Safari. On a dense drawing, compare Apple Pencil responsiveness and target choice at the same zoom before and after the index change. The Chromium benchmark measures synchronous handler time for simulated pen events and does not measure Apple Pencil input-to-display latency.
 
 To print the linked fixture, add `--stencil /path/to/stencil.svg` to the linked Vesica test. Print the US Letter sheet at Actual Size (100%) and measure the artwork between extreme stroke centerlines (2 × 3.464 in) and the calibration square (1 × 1 in).
+
+## Cymatica editable plate files
+
+Open a `.cymatica` file with the studio's file button. Version 2 is a snapshot of paths from Cymatica, with a drawing width in mm and the original simulation settings. The first closed path is the plate frame; the remaining paths are its editable contours. The preview uses those paths without regenerating the pattern. You can rescale before placement, but to change frequency, export another file from Cymatica. Every snapshot is placed on a new layer; the original edits stay in the drawing. Keep the file's simulated dimensions separate from its output drawing scale.
+
+Version 1 recipe-only files and links still use the older generated preview. No existing drawings are migrated. Run `python studio-v133/tests/cymatica_snapshot.py` for the contract regression, or add `--cymatica /path/to/cymatica-studio/dist` to test the real export buttons from both builds.

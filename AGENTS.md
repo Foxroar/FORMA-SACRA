@@ -3,7 +3,7 @@
 ## Shared source
 
 - Start with the latest commit on the shared GitHub branch. Inspect recent changes and preserve work from both devices when merging.
-- Use `studio-v133/` for the current Forma Sacra review build in `Foxroar/FORMA-SACRA`, linked to `foxroarstudios/forma-sacra-review`. Keep archived snapshots in place. The older Android wrapper uses its own `dist/` files. See `README.md` for the source map.
+- Use `studio-v133/` for the current Forma Sacra review build in `Foxroar/FORMA-SACRA`, linked to `foxroarstudios/forma-sacra-review`. Keep archived snapshots in place. The active `android/` wrapper packages `studio-v133/` directly. The numbered Android wrappers and their `dist/` files are archived. See `README.md` for the source map.
 - Keep the script and stylesheet version queries in the selected build’s `index.html` and `sw.js` in sync when changing the offline app shell.
 
 ## Forma Sacra iPad preview
