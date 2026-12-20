@@ -2393,6 +2393,8 @@
     $('#selectionRotate').hidden = !isTransformable(selected);
     if ($('#selectionActions').hidden || $('#selectionRotate').hidden) $('#selectionRotate').open = false;
     $('#selectionMore').hidden = !isTransformable(selected);
+    $('#inspectMeasurements').hidden = state.tool !== 'select' || state.multiSelected.length > 0 ||
+      !isTransformable(selected) || !supportsShapeMeasurements(selected);
     if ($('#selectionActions').hidden || $('#selectionMore').hidden) $('#selectionMore').open = false;
     $('#transformControls').hidden = !isTransformable(selected);
     $('#linkGeometryBtn').hidden = !isCopyable(selected) || !(['circle', 'line'].includes(selected.type) || state.links.some(link => link.kind === 'array' && link.target === selected.id));
@@ -2468,6 +2470,53 @@
         return { label: 'Circumdiameter', size: shape.r * 2, rotation: shape.angle || 0 };
       default: return null;
     }
+  }
+
+  function supportsShapeMeasurements(shape) {
+    return ['line', 'circle', 'rectangle', 'polygon', 'triangle'].includes(shape?.type)
+      || (shape?.type === 'path' && !shape.closed && Boolean(shape.arcDirection));
+  }
+
+  function shapeMeasurements(shape) {
+    const angle = (label, value) => [label, value, 0];
+    const length = (label, value) => [label, value, 1];
+    const area = value => ['Area', value, 2];
+    if (shape.type === 'line') {
+      const size = dist(shape.a, shape.b);
+      return [length('Length', size), ...(size > 0 ? [angle('Direction (clockwise)', (orientationDegrees(shape) % 360 + 360) % 360)] : [])];
+    }
+    if (shape.type === 'circle') return [
+      length('Radius', shape.r), length('Diameter', 2 * shape.r),
+      length('Circumference', 2 * Math.PI * shape.r), area(Math.PI * shape.r ** 2)
+    ];
+    if (shape.type === 'rectangle') {
+      const { size: width, height } = exactShapeDimensions(shape);
+      return [length('Width', width), length('Height', height), length('Diagonal', Math.hypot(width, height)),
+        length('Perimeter', 2 * (width + height)), area(width * height)];
+    }
+    if (shape.type === 'polygon') {
+      const halfStep = Math.PI / shape.sides;
+      const side = 2 * shape.r * Math.sin(halfStep);
+      const apothem = shape.r * Math.cos(halfStep);
+      return [length('Side length', side), length('Center to edge', apothem), length('Center to vertex', shape.r),
+        length('Perimeter', shape.sides * side), area(shape.sides * side * apothem / 2),
+        angle('Interior angle', 180 - 360 / shape.sides)];
+    }
+    if (shape.type === 'triangle') {
+      const [a, b, c] = shape.points;
+      const cross = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      const interior = (p, q, r) => Math.atan2(Math.abs(cross(p, q, r)),
+        (q.x - p.x) * (r.x - p.x) + (q.y - p.y) * (r.y - p.y)) * degreesPerRadian;
+      const twiceArea = Math.abs(cross(a, b, c));
+      const sides = [dist(a, b), dist(b, c), dist(c, a)];
+      return [...sides.map((value, i) => length(`Side ${i + 1}`, value)),
+        length('Perimeter', sides.reduce((sum, value) => sum + value, 0)), area(twiceArea / 2),
+        ...(twiceArea > 0 ? [angle('Interior angle at first point', interior(a, b, c)),
+          angle('Interior angle at second point', interior(b, c, a)), angle('Interior angle at third point', interior(c, a, b))] : [])];
+    }
+    const arc = SectionGeometry.arc(shape);
+    return arc ? [length('Radius', arc.r), length('Arc length', arc.r * Math.abs(arc.sweep)),
+      angle('Sweep', Math.abs(arc.sweep) * degreesPerRadian)] : [];
   }
 
   function rotationPivot(shape) {
@@ -4851,6 +4900,41 @@
   };
   $('#inspectLinks').onclick = () => $('#linkGeometryBtn').click();
   $('#inspectSize').onclick = () => $('#editShapeBtn').click();
+  const shapeMeasurementsDialog = $('#shapeMeasurementsDialog');
+  const shapeMeasurementsUnit = $('#shapeMeasurementsUnit');
+  let inspectedMeasurements = [];
+  function renderShapeMeasurements() {
+    const unit = safeUnit(shapeMeasurementsUnit.value, state.units);
+    const format = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 9 });
+    const rows = document.createDocumentFragment();
+    for (const [label, value, power] of inspectedMeasurements) {
+      const converted = value * unitFactors[unit] ** power;
+      if (!Number.isFinite(converted)) continue;
+      const term = document.createElement('dt'), reading = document.createElement('dd');
+      term.textContent = label;
+      reading.textContent = power === 0 ? `${format.format(converted)}°` :
+        `${format.format(converted)} ${unit}${power === 2 ? '²' : ''}`;
+      rows.append(term, reading);
+    }
+    $('#shapeMeasurementsRows').replaceChildren(rows);
+  }
+  shapeMeasurementsUnit.onchange = renderShapeMeasurements;
+  $('#inspectMeasurements').onclick = () => {
+    const shape = state.shapes[state.selected];
+    if (state.tool !== 'select' || state.multiSelected.length || !isTransformable(shape) || !supportsShapeMeasurements(shape)) return;
+    inspectedMeasurements = shapeMeasurements(shape);
+    $('#shapeMeasurementsNote').textContent = staleLinkedGeometry.has(shape.id)
+      ? 'Stale link: these measurements describe its last available geometry.'
+      : 'Read-only · measured along the geometry, not the stroke edges.';
+    shapeMeasurementsUnit.value = state.units;
+    renderShapeMeasurements();
+    $('#selectionMore').open = false;
+    shapeMeasurementsDialog.showModal();
+  };
+  shapeMeasurementsDialog.addEventListener('close', () => {
+    inspectedMeasurements = [];
+    if (!$('#selectionMore').hidden && !$('#selectionActions').hidden) $('#selectionMore summary').focus({ preventScroll: true });
+  });
   for (const button of $$('.isolate-launch')) button.onclick = () => {
     const indices=state.multiSelected.length ? state.multiSelected : [state.selected];
     const ids=indices.map(i=>state.shapes[i]).filter(isCopyable).map(s=>s.id);
