@@ -2282,3 +2282,15 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 @media (max-width: 700px), (max-width: 900px) and (orientation: landscape), (max-width: 1000px) and (orientation: landscape) and (pointer: coarse) {
   main { overflow: clip; }
 }
+
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) b { flex: 0 1 auto; }
