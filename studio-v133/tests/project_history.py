@@ -17,6 +17,8 @@ def check_project_history(browser, url):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(6000)
     assert page.goto(url).ok
+    # Use freehand distances for the history fixture.
+    page.locator("#gridSnapEnabled").uncheck()
     undo, redo = page.locator("#undoBtn"), page.locator("#redoBtn")
 
     def saved(count):

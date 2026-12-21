@@ -17,6 +17,7 @@ def check_square_move(browser, url):
     try:
         page = context.new_page()
         assert page.goto(url).ok
+        page.locator("#gridSnapEnabled").uncheck()
         canvas = page.locator("#drawingCanvas").bounding_box()
         cx = round(canvas["x"] + canvas["width"] / 2)
         cy = round(canvas["y"] + canvas["height"] / 2)

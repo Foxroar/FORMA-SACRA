@@ -14,7 +14,7 @@
   let regionPreview = [];
   let sections = [], sectionPlacement = null, sectionMessage = '';
   const state = {
-    tool: 'select', grid: true, gridSnap: false, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
+    tool: 'select', grid: true, gridSnap: true, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
     stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'in',
     shapes: [], links: [], placedGroups: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
     undo: [], redo: [], draft: null, hover: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, zoom: 1,
@@ -3411,7 +3411,7 @@
     $('#dimensionHint').textContent = state.tool === 'circle'
       ? (isTouch ? 'Lift to set the center. Enter a size or tap the edge.' : 'Aim at the edge, or enter a size.')
       : 'Aim at the endpoint, or enter a size.';
-    mode.innerHTML = state.tool === 'line' ? '<option value="length">Length</option>' : isRectangle ? '<option value="size">Width × height</option>' : isTriangle ? '<option value="angles">Base + angles</option>' : state.tool === 'circle'
+    mode.innerHTML = state.tool === 'line' ? '<option value="length">Length</option>' : isRectangle ? '<option value="size">W × H</option>' : isTriangle ? '<option value="angles">Base + °</option>' : state.tool === 'circle'
       ? '<option value="radius">Radius</option><option value="diameter">Diameter</option>'
       : '<option value="radius">Center to corner</option><option value="diameter">Full span</option>';
     const defaultMode = state.tool === 'line' ? 'length' : isRectangle ? 'size' : isTriangle ? 'angles' : 'radius';
@@ -5569,7 +5569,7 @@
   function blankProjectDocument(practice = false) {
     const data = savedState();
     const defaults = practice ? null : workspaceDefaults;
-    return JSON.stringify({ ...data, ...defaults?.settings, shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
+    return JSON.stringify({ ...data, gridSnap: true, ...defaults?.settings, shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
       lastCopyId: null, view: { pan: { x: 0, y: 0 }, zoom: practice ? Math.min(1, stage.clientWidth / 490, stage.clientHeight / 520) : defaults?.zoom ?? 1 },
       ...(practice ? { canvasPreset: 'infinite', gridSnap: false } : {})
     });
@@ -9346,7 +9346,7 @@
     const pattern = $('#gridType').selectedOptions[0].textContent;
     const canvasSize = state.canvasPreset === 'infinite' ? 'Infinite canvas' : `${state.canvasWidth} × ${state.canvasHeight} ${state.canvasUnit} canvas`;
     $('#workspaceCapture').textContent = `Current setup · ${pattern} grid, ${state.gridValue} ${state.gridUnit} spacing · ${canvasSize} · ${state.units} measurements · stroke ${state.strokeWidth} · ${Math.round(state.zoom * 100)}% zoom. Saving also captures color, snapping, ruler size and angle, exact dimensions, starter scale, and fill opacity.`;
-    $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases currently inherit your workspace settings.');
+    $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases start with Snap to grid on and inherit your other workspace settings.');
   }
   function restoreHelpFocus(button) {
     const opener = mobileDrawers.matches ? '#mobileInspectorBtn' : button;
