@@ -6244,7 +6244,7 @@
     const background = geometryOnly ? '' : `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#0d0b13"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" ${dimensions}>${background}${elements}</svg>`;
   }
-  function vectorPreflight(shapes) {
+  function vectorPreflight(shapes, gapLimit = $('#gapTolerance').value) {
     const coordinate = value => Math.round(value * 1e5);
     const pointKey = point => `${coordinate(point.x)},${coordinate(point.y)}`;
     const segments = new Set(), circles = new Set(), arcs = new Set(), endpoints = new Map();
@@ -6284,12 +6284,32 @@
       } else shapeSegments(shape).forEach(registerEdge);
     }
     const openPoints = [...endpoints.values()].filter(entry => entry.count % 2).map(entry => entry.point);
-    const tolerance = Math.min(10, Math.max(.001, Number($('#gapTolerance').value) || .1));
+    const tolerance = Math.min(10, Math.max(.001, Number(gapLimit) || .1));
     const gaps = SectionGeometry.nearGaps(openPoints, tolerance / unitFactors.mm);
     const cuts = SectionGeometry.cutFindings(shapes.map(sectionEdges));
     return { duplicates: duplicateGeometry.length, openEnds: openPoints.length, duplicateGeometry, openPoints, gaps, ...cuts };
   }
   let canvasFindings = null, gapIndex = -1, findingIndex = -1;
+  let contourMode = false, focusedContour = null;
+  const cutShapes = () => vectorShapes(false).filter(shape => fabricationRole(layerForShape(shape)) === 'cut');
+  const currentFindingShapes = () => contourMode ? cutShapes() : vectorShapes();
+  const gapMillimeters = size => Number((size * unitFactors.mm).toPrecision(5));
+  const segmentCenter = ({ a, b }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  function findingsSummary({ openEnds, gaps, duplicates, overlaps, selfCrossings, limited }) {
+    return `${openEnds} open ends · ${gaps.length} nearby gaps · ${duplicates} duplicates · ${overlaps.length} partial line overlaps · ${selfCrossings.length} self-crossings` +
+      (limited ? ' · overlap and crossing scan limited to 1,500 edges' : '');
+  }
+  function contourItems({ gaps, openPoints, duplicateGeometry, overlaps, selfCrossings }) {
+    return [
+      ...gaps.map(({ a, b, size }, i) => ({ label: `Gap ${i + 1} · ${gapMillimeters(size)} mm`,
+        point: segmentCenter({ a, b }), zoom: Math.min(512, 45 / size), segment: { a, b } })),
+      ...openPoints.map((point, i) => ({ label: `Open end ${i + 1}`, point })),
+      ...duplicateGeometry.map((shape, i) => ({ label: `Duplicate ${shape.type === 'path' ? 'arc' : shape.type} ${i + 1}`,
+        point: shape.type === 'line' ? segmentCenter(shape) : SectionGeometry.at(SectionGeometry.arc(shape), .5) })),
+      ...overlaps.map((edge, i) => ({ label: `Partial overlap ${i + 1}`, point: segmentCenter(edge) })),
+      ...selfCrossings.map((point, i) => ({ label: `Self-crossing ${i + 1}`, point }))
+    ];
+  }
   function centerFinding(point, zoom = state.zoom) {
     if (zoomAnimation) { cancelAnimationFrame(zoomAnimation); zoomAnimation = 0; }
     state.zoom = zoomTarget = zoom;
@@ -6318,18 +6338,19 @@
   };
   function drawVectorFindings() {
     if (!canvasFindings || state.exporting) return;
-    const shapes = vectorShapes();
+    const shapes = currentFindingShapes();
     if (canvasFindings.shapes.length !== shapes.length || shapes.some((shape, index) => shape !== canvasFindings.shapes[index])) {
-      canvasFindings = { shapes, ...vectorPreflight(shapes) };
+      canvasFindings = { shapes, ...vectorPreflight(shapes, contourMode ? $('#cutGapTolerance').value : undefined) };
+      gapIndex = findingIndex = -1;
+      focusedContour = null;
     }
-    const { duplicates, openEnds, duplicateGeometry, openPoints, gaps, overlaps, selfCrossings, limited } = canvasFindings;
+    const { duplicates, openEnds, duplicateGeometry, openPoints, gaps, overlaps, selfCrossings } = canvasFindings;
     const current = gaps[gapIndex];
-    $('#nextGap').hidden = !gaps.length;
-    $('#nextFinding').hidden = !(openEnds || duplicates || overlaps.length || selfCrossings.length);
-    $('#joinGap').hidden = !current;
-    const summary = current ? `Gap ${gapIndex+1} of ${gaps.length} · ${Number((current.size*unitFactors.mm).toPrecision(5))} mm. Bridge adds a line between the ends.` :
-      `${openEnds} open ends · ${gaps.length} nearby gaps · ${duplicates} duplicates · ${overlaps.length} partial line overlaps · ${selfCrossings.length} self-crossings` +
-      (limited ? ' · overlap and crossing scan limited to 1,500 edges' : '');
+    $('#nextGap').hidden = contourMode || !gaps.length;
+    $('#nextFinding').hidden = contourMode || !(openEnds || duplicates || overlaps.length || selfCrossings.length);
+    $('#joinGap').hidden = contourMode || !current;
+    const summary = focusedContour?.label || (current ? `Gap ${gapIndex + 1} of ${gaps.length} · ${gapMillimeters(current.size)} mm. Bridge adds a line between the ends.` :
+      findingsSummary(canvasFindings));
     const status = $('#exportFindingStatus');
     if (status.textContent !== summary) status.textContent = summary;
     ctx.save();
@@ -6346,9 +6367,12 @@
     for (const {a,b} of overlaps) {
       ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     }
-    if (current) {
-      ctx.strokeStyle='#ffdc84'; ctx.beginPath(); ctx.moveTo(current.a.x,current.a.y); ctx.lineTo(current.b.x,current.b.y); ctx.stroke();
+    const markedGaps = contourMode ? gaps : current ? [current] : [];
+    ctx.strokeStyle = '#ffdc84';
+    for (const { a, b } of markedGaps) {
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
+    ctx.strokeStyle = '#ff7ba7';
     for (const p of selfCrossings) {
       ctx.beginPath(); ctx.arc(p.x,p.y,8/state.zoom,0,Math.PI*2); ctx.stroke();
     }
@@ -6360,12 +6384,26 @@
       ctx.arc(point.x, point.y, 6 / state.zoom, 0, Math.PI * 2);
       ctx.stroke();
     }
+    if (focusedContour) {
+      const { point, segment } = focusedContour;
+      ctx.strokeStyle = '#a5f6d4';
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 13 / state.zoom, 0, Math.PI * 2);
+      if (segment) {
+        ctx.moveTo(segment.a.x, segment.a.y);
+        ctx.lineTo(segment.b.x, segment.b.y);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
-  function setVectorFindings(visible) {
+  function setVectorFindings(visible, contours = false, scan = null) {
     gapIndex = findingIndex = -1;
-    const shapes = visible ? vectorShapes() : [];
-    canvasFindings = visible ? { shapes, ...vectorPreflight(shapes) } : null;
+    contourMode = visible && contours;
+    focusedContour = null;
+    const shapes = visible ? currentFindingShapes() : [];
+    canvasFindings = visible ? { shapes, ...(scan || vectorPreflight(shapes)) } : null;
+    $('#reopenContourCheck').hidden = !contourMode;
     $('#exportFindingBar').hidden = !visible;
     draw();
   }
@@ -6586,10 +6624,50 @@
       select.selectedIndex = indices.length ? circles.findIndex(circle => circle.index === indices[i]) : Math.min(i, circles.length - 1);
     }
     showCircleCheckResults();
-    closeMobileInspector();
-    $('#geometryCheckDialog').showModal();
+    openGeometryCheck('circles');
   }
-  $('#openGeometryCheck').onclick = () => openCircleCheck();
+  function renderContourCheck() {
+    const shapes = cutShapes();
+    const list = $('#contourFindings'), summary = $('#contourSummary');
+    list.replaceChildren();
+    if (!shapes.length) {
+      summary.textContent = 'Set a visible geometry layer’s role to Cut to check its contours.';
+      return;
+    }
+    const scan = vectorPreflight(shapes, $('#cutGapTolerance').value);
+    const items = contourItems(scan);
+    summary.textContent = items.length || scan.limited ? findingsSummary(scan) :
+      'No contour issues found on visible Cut layers.';
+    const buttons = document.createDocumentFragment();
+    items.forEach(item => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.label;
+      button.onclick = () => {
+        $('#geometryCheckDialog').close();
+        setVectorFindings(true, true, scan);
+        focusedContour = item;
+        centerFinding(item.point, Math.max(state.zoom, item.zoom || 2));
+        $('#reopenContourCheck').focus({ preventScroll: true });
+      };
+      buttons.append(button);
+    });
+    list.append(buttons);
+  }
+  function openGeometryCheck(mode) {
+    const circles = mode === 'circles', dialog = $('#geometryCheckDialog');
+    $('#circleCheck').hidden = !circles;
+    $('#contourCheck').hidden = circles;
+    $('#showCircleCheck').setAttribute('aria-pressed', String(circles));
+    $('#showContourCheck').setAttribute('aria-pressed', String(!circles));
+    if (!circles) renderContourCheck();
+    closeMobileInspector();
+    if (!dialog.open) dialog.showModal();
+  }
+  $('#openGeometryCheck').onclick = $('#showContourCheck').onclick = $('#reopenContourCheck').onclick =
+    () => openGeometryCheck('contours');
+  $('#showCircleCheck').onclick = () => openCircleCheck();
+  $('#cutGapTolerance').onchange = renderContourCheck;
   $('#checkLassoCircles').onclick = () => openCircleCheck(state.multiSelected);
   $('#circleCheckA').onchange = $('#circleCheckB').onchange = showCircleCheckResults;
   function openPrintPreview(exact = false) {
@@ -9039,8 +9117,9 @@
     $('#hideExportFindings').focus({ preventScroll: true });
   };
   $('#hideExportFindings').onclick = () => {
+    const returnButton = contourMode ? '#openGeometryCheck' : '#exportBtn';
     setVectorFindings(false);
-    $('#exportBtn').focus({ preventScroll: true });
+    $(returnButton).focus({ preventScroll: true });
   };
   $('#vectorUnit').onchange = updateVectorPreflight;
   $('#gapTolerance').onchange = updateVectorPreflight;
@@ -9529,6 +9608,13 @@
   }
   initializeStudio();
   if (!window.SynergyAndroid && 'serviceWorker' in navigator && ['https:', 'http:'].includes(location.protocol)) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline mode could not start', error)));
+    window.addEventListener('load', async () => {
+      try {
+        const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+        if (registration.active && navigator.onLine) await registration.update();
+      } catch (error) {
+        if (navigator.onLine) console.warn('Offline shell update failed', error);
+      }
+    });
   }
 })();
