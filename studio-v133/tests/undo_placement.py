@@ -7,6 +7,20 @@ from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 
 HOOK = """
+window.repeatFixture = () => {
+  state.snap = state.gridSnap = false;
+  state.shapes = [];
+  commit({type:'triangle', points:[{x:-40,y:20},{x:40,y:20},{x:0,y:-40}], color:'#4263eb', width:1.5});
+  startRepeatMode(state.shapes[0]);
+};
+window.repeatSample = () => ({
+  source: state.shapes[0].points,
+  ghost: state.repeatGhost?.points,
+  angle: repeatAngle,
+  inverted: repeatInverted,
+  placed: state.shapes[1]?.points,
+  count: state.shapes.length
+});
 window.undoChoiceTest=()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
  const circle=(x,y,r=40)=>({type:'circle',c:{x,y},r,color:'#4263eb',width:1.5});
@@ -111,5 +125,49 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
   expect(page.locator('#pasteToolbar')).to_be_hidden()
   page.locator('#undoBtn').tap()
   expect(page.locator('#pasteToolbar b')).to_have_text('Seed of Life preview')
+  page.evaluate('repeatFixture()')
+  before = page.evaluate('repeatSample()')
+  page.get_by_role('button', name='Invert', exact=True).tap()
+  inverted = page.evaluate('repeatSample()')
+  assert inverted['inverted'] and inverted['count'] == 1
+  assert inverted['ghost'][2]['y'] > inverted['ghost'][0]['y']
+  angle = page.get_by_role('spinbutton', name='Repeat rotation in degrees')
+  angle.fill('90')
+  angle.press('Tab')
+  rotated = page.evaluate('repeatSample()')
+  assert rotated['angle'] == 90 and rotated['source'] == before['source']
+  assert rotated['ghost'][2]['x'] < rotated['ghost'][0]['x']
+  page.locator('#hideRepeatControls').tap()
+  expect(page.locator('#repeatToolbar')).to_be_hidden()
+  page.locator('#showPlacementControls').tap()
+  expect(angle).to_have_value('90')
+  assert page.evaluate('repeatSample()') == rotated
+  page.locator('#repeatPreviewBtn').tap()
+  assert page.evaluate('repeatSample()')['placed'] == rotated['ghost']
+  page.locator('#undoBtn').tap()
+  expect(angle).to_have_value('90')
+  expect(page.locator('#repeatInvertBtn')).to_have_attribute('aria-pressed', 'true')
+  assert page.evaluate('repeatSample()')['count'] == 1
+  page.locator('#repeatDoneBtn').tap()
+  page.locator('.starter-grid [data-template="seed"]').tap()
+  page.locator('#pastePreviewBtn').tap()
+  page.locator('#multiCopyBtn').tap()
+  place = page.locator('#pastePreviewBtn').bounding_box()
+  page.locator('#hidePasteControls').tap()
+  expect(page.locator('#pasteToolbar')).to_be_hidden()
+  page.touchscreen.tap(place['x'] + place['width']/2, place['y'] + place['height']/2)
+  expect(page.locator('#pasteCount')).to_have_text('1 placed')
+  page.locator('#showPlacementControls').tap()
+  expect(page.locator('#pasteToolbar')).to_be_visible()
+  if not args.webkit:
+   board = page.locator('#drawingCanvas').bounding_box()
+   x, y = board['x'] + board['width']/2, board['y'] + board['height']/2
+   touch = page.context.new_cdp_session(page)
+   touch.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+   touch.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':x+50,'y':y+40}]})
+   expect(page.locator('#placementPreview')).to_be_visible()
+   expect(page.locator('#pasteToolbar')).to_be_hidden()
+   touch.send('Input.dispatchTouchEvent', {'type':'touchCancel','touchPoints':[]})
+   expect(page.locator('#pasteToolbar')).to_be_visible()
   assert not errors,errors
   browser.close()

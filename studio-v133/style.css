@@ -2119,3 +2119,20 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 .geometry-check-modes [aria-pressed="true"] { border-color: #a5f6d4; color: #a5f6d4; }
 .contour-findings { display: grid; gap: 6px; max-height: min(40dvh, 320px); overflow: auto; }
 .contour-findings button { text-align: left; }
+
+#repeatToolbar .repeat-orientation {
+  grid-row: 3; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
+}
+.repeat-orientation label { display: inline-flex; align-items: center; gap: 4px; color: #d4f9e9; font-size: 12px; }
+#repeatAngleInput { width: 68px; min-height: 44px; padding: 4px; border: 1px solid #4f776b; border-radius: 6px; background: #14241f; color: #fff; text-align: right; font-size: 16px; }
+#repeatToolbar .repeat-orientation button, #hidePasteControls, #showPlacementControls {
+  min-height: 44px; padding: 4px 10px; border: 1px solid #4f776b; border-radius: 6px; background: #141f1c; color: #caffea;
+}
+#repeatToolbar #repeatInvertBtn[aria-pressed="true"] { color: #14111b; background: #aaffdc; }
+#hideRepeatControls { margin-left: auto; }
+#hidePasteControls { grid-row: 5; grid-column: -2 / -1; justify-self: end; }
+#pasteToolbar .paste-colors { grid-column: 1 / -2; }
+#showPlacementControls { position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); }
+.stage:has(#placementPreview:not([hidden])) > :is(#pasteToolbar, #repeatToolbar, #showPlacementControls) {
+  visibility: hidden;
+}
