@@ -14,7 +14,7 @@
   let regionPreview = [];
   let sections = [], sectionPlacement = null, sectionMessage = '';
   const state = {
-    tool: 'select', grid: true, gridSnap: false, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
+    tool: 'select', grid: true, gridSnap: true, snap: true, gridType: 'square', gridValue: 1, gridUnit: 'in', gridSize: 96, lineSnapMode: 'vertices',
     stroke: '#f6d58a', strokeWidth: 1.5, sides: 6, units: 'in',
     shapes: [], links: [], placedGroups: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
     undo: [], redo: [], draft: null, hover: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, zoom: 1,
@@ -1631,7 +1631,7 @@
     if (group?.single && !group.moved) return; // Selecting alone keeps the usual edit handles.
     const mode = group ? 'group' : touchPlacementCandidate?.mode;
     const shapes = group ? group.originals : mode === 'paste' ? state.pasteShapes :
-      mode === 'repeat' && state.repeatGhost ? [repeatSource()] : [];
+      mode === 'repeat' && state.repeatGhost ? [state.repeatGhost] : [];
     if (!shapes.length || !shapes[0]) return;
     const bounds = shapeGroupBounds(shapes);
     const center = mode === 'paste' && placementReference ? placementReference : mode === 'repeat' || group?.single ? shapeAnchor(shapes[0]) : boundsCenter(bounds);
@@ -2363,11 +2363,12 @@
     $('#pickPartsBtn').hidden = state.tool !== 'select' || !pickablePart(selected);
     if (partSelection) $('#selectionActions').hidden = true;
     $('#multiActions').hidden = Boolean(partSelection) || !hasMulti || state.tool === 'paste';
-    $('#pasteToolbar').hidden = state.tool !== 'paste';
+    $('#pasteToolbar').hidden = state.tool !== 'paste' || placementControlsHidden;
+    $('#showPlacementControls').hidden = !placementControlsHidden || !(state.repeatMode || state.tool === 'paste');
     $('#pastePreviewBtn').disabled = !state.pasteGhosts.length;
     $('#repeatPreviewBtn').disabled = !state.repeatGhost || state.phaseConflict;
     if (hasMulti) $('#multiSelectionLabel').textContent = `${state.multiSelected.length} shape${state.multiSelected.length === 1 ? '' : 's'} selected`;
-    $('#repeatToolbar').hidden = !state.repeatMode;
+    $('#repeatToolbar').hidden = !state.repeatMode || placementControlsHidden;
     if (state.repeatMode) {
       const hint = state.phaseConflict ? 'Alignment conflict · choose another point' : repeatNotice ||
         (state.repeatGhost ? (pencilMode ? 'Dashed copy · use Pencil or the Place button' : 'Dashed copy · tap the canvas or choose Place') :
@@ -2441,7 +2442,7 @@
     const transformed = translatedShape(shape, rotatedCenter.x - center.x, rotatedCenter.y - center.y);
     if (transformed.type === 'polygon') transformed.angle = (transformed.angle || 0) + radians;
     if (transformed.points) transformed.points = transformed.points.map(point => rotatedPoint(point, rotatedCenter, radians));
-    if (transformed.type === 'line') {
+    if (transformed.type === 'line' || transformed.type === 'measure') {
       transformed.a = rotatedPoint(transformed.a, rotatedCenter, radians);
       transformed.b = rotatedPoint(transformed.b, rotatedCenter, radians);
     }
@@ -2698,7 +2699,12 @@
       const corners = boxCorners(second);
       return boxCorners(first).every(point => corners.some(other => samePoint(point, other)));
     }
-    if (first.type === 'polygon') return samePoint(first.c, second.c) && sameNumber(first.r, second.r) && first.sides === second.sides && Math.abs(Math.sin((first.angle || 0) - (second.angle || 0))) <= tolerance;
+    if (first.type === 'polygon') {
+      const step = 2 * Math.PI / first.sides, delta = (first.angle || 0) - (second.angle || 0);
+      const remainder = delta - Math.round(delta / step) * step;
+      return samePoint(first.c, second.c) && sameNumber(first.r, second.r) && first.sides === second.sides &&
+        2 * first.r * Math.abs(Math.sin(remainder / 2)) <= tolerance;
+    }
     if (first.points || second.points) return samePoints(first.points, second.points);
     return samePoint(shapeAnchor(first), shapeAnchor(second));
   }
@@ -2715,10 +2721,16 @@
     state.copyPanelOpen = Boolean(copySource());
     draw();
   }
-  function startRepeatMode(sourceOverride) {
+  function startRepeatMode(sourceOverride, orientation) {
     const source = sourceOverride || copySource(); if (!source) return;
     setTool('repeat', { redraw: false });
     state.repeatMode = true; state.repeatSourceId = source.id; state.repeatCount = 0;
+    repeatAngle = normalizedPlacementAngle(orientation?.angle);
+    const canInvert = !['image', 'fill'].includes(source.type);
+    repeatInverted = canInvert && orientation?.inverted === true;
+    $('#repeatInvertBtn').disabled = !canInvert;
+    repeatAim = null;
+    syncRepeatOrientation();
     $('#repeatDoneBtn').textContent = 'Done';
     state.selected = -1;
     $('#repeatLabel').textContent = `Repeat ${shapeDescription(source)}`; $('#repeatCount').textContent = '0 placed'; $('#toolBadge').textContent = 'Repeat';
@@ -2745,13 +2757,36 @@
     $('#copyToolBtn').classList.add('active');
     $('#toolBadge').textContent = 'Choose shape'; canvas.style.cursor = 'pointer'; draw();
   }
-  let repeatAim, repeatNotice = '';
+  let repeatAim, repeatNotice = '', repeatAngle = 0, repeatInverted = false;
+  let placementControlsHidden = false;
+  function normalizedPlacementAngle(degrees) {
+    if (!Number.isFinite(degrees)) return 0;
+    const angle = degrees % 360;
+    return angle < 0 ? angle + 360 : angle || 0;
+  }
+  function syncRepeatOrientation() {
+    $('#repeatAngleInput').value = String(repeatAngle);
+    $('#repeatInvertBtn').setAttribute('aria-pressed', String(repeatInverted));
+  }
+  function orientedRepeatSource(source) {
+    if (!repeatInverted && !repeatAngle) return source;
+    const pivot = shapeAnchor(source);
+    const shape = repeatInverted ? invertedShape(source, pivot) : source;
+    return repeatAngle ? rotatedShape(shape, repeatAngle / degreesPerRadian, pivot) : shape;
+  }
+  function refreshRepeatOrientation() {
+    syncRepeatOrientation();
+    endMotion();
+    recentSnapChoice = snapChoice = null;
+    if (repeatAim) updateRepeatGhost(repeatAim);
+    draw();
+  }
   function updateRepeatGhost(raw) {
     repeatAim = raw;
     repeatNotice = '';
     const source = repeatSource(); if (!source) { stopRepeatMode(); return; }
-    const anchor = shapeAnchor(source);
-    const result = snapTranslatedShape(source, raw.x - anchor.x, raw.y - anchor.y, -1);
+    const shape = orientedRepeatSource(source), anchor = shapeAnchor(shape);
+    const result = snapTranslatedShape(shape, raw.x - anchor.x, raw.y - anchor.y, -1);
     state.repeatGhost = result.shape; state.snapTargets = result.matches; state.phaseConflict = Boolean(result.phaseConflict);
   }
   function repeatPositionOccupied(ghost) {
@@ -2763,6 +2798,7 @@
     state.phaseConflict = false;
     repeatNotice = '';
     if (!source || source.type !== 'circle') return;
+    const oriented = orientedRepeatSource(source);
     const sacred = state.snap && !snapsBypassed();
     const step = !sacred && state.gridSnap && !snapsBypassed() ? Math.max(source.r,state.gridSize) : source.r;
     for (let ring = 1; ring <= 3; ring++) {
@@ -2771,7 +2807,7 @@
         const center = sacred ? raw : snapToGrid(raw);
         const screen = worldToScreen(center);
         if (screen.x < 16 || screen.y < 16 || screen.x > canvas.clientWidth-16 || screen.y > canvas.clientHeight-16) continue;
-        const candidate = {...source,c:{x:center.x,y:center.y}};
+        const candidate = {...oriented,c:{x:center.x,y:center.y}};
         if (repeatPositionOccupied(candidate)) continue;
         repeatAim = raw;
         state.repeatGhost = candidate;
@@ -2790,7 +2826,9 @@
       draw();
       return;
     }
-    snapshot({ shapes: [state.repeatGhost], sourceId: state.repeatSourceId }); const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
+    snapshot({ shapes: [state.repeatGhost], sourceId: state.repeatSourceId,
+      repeatOrientation: { angle: repeatAngle, inverted: repeatInverted } });
+    const duplicate = JSON.parse(JSON.stringify(state.repeatGhost)); delete duplicate.id; ensureShapeId(duplicate);
     if (duplicate.type === 'circle') duplicate.centerMark = true;
     state.shapes.push(duplicate); state.selected = state.shapes.length - 1; rememberCopySource(duplicate); state.repeatCount++;
     suggestNextCircle(repeatSource());
@@ -2927,7 +2965,7 @@
       if (count !== document.shapes.length) return;
     } catch { return; }
     const source = state.shapes.find(shape => shape.id === choice.sourceId && isCopyable(shape));
-    if (source) { startRepeatMode(source); return; }
+    if (source) { startRepeatMode(source, choice.repeatOrientation); return; }
     const center = boundsCenter(shapeGroupBounds(document.shapes));
     const shapes = document.shapes.map(shape => {
       const copy = translatedShape(shape, -center.x, -center.y);
@@ -3373,7 +3411,7 @@
     $('#dimensionHint').textContent = state.tool === 'circle'
       ? (isTouch ? 'Lift to set the center. Enter a size or tap the edge.' : 'Aim at the edge, or enter a size.')
       : 'Aim at the endpoint, or enter a size.';
-    mode.innerHTML = state.tool === 'line' ? '<option value="length">Length</option>' : isRectangle ? '<option value="size">Width × height</option>' : isTriangle ? '<option value="angles">Base + angles</option>' : state.tool === 'circle'
+    mode.innerHTML = state.tool === 'line' ? '<option value="length">Length</option>' : isRectangle ? '<option value="size">W × H</option>' : isTriangle ? '<option value="angles">Base + °</option>' : state.tool === 'circle'
       ? '<option value="radius">Radius</option><option value="diameter">Diameter</option>'
       : '<option value="radius">Center to corner</option><option value="diameter">Full span</option>';
     const defaultMode = state.tool === 'line' ? 'length' : isRectangle ? 'size' : isTriangle ? 'angles' : 'radius';
@@ -3502,6 +3540,7 @@
     touchPlacementCandidate = null; touchLens = null;
     state.repeatMode = false; state.repeatSourceId = null; state.repeatGhost = null; state.phaseConflict = false;
     pickingReference = false;
+    placementControlsHidden = false;
     state.tool = tool; state.draft = null; state.multiDrag = null; state.snapTargets = []; state.eraseHover = -1; state.segmentEraseHover = null; state.copyPickHover = -1; state.lassoStart = null; state.lassoCurrent = null; state.pasteGhosts = []; state.pasteCount = 0; state.pasteExcludedIndices = new Set(); state.pasteLastRaw = null; state.pasteShapes = []; state.pastePattern = null; state.multiSelected = []; hideDimensionPopover();
     $$('.tool[data-tool]').forEach(button => button.classList.toggle('active', button.dataset.tool === tool));
     $('#copyToolBtn').classList.remove('active');
@@ -5530,7 +5569,7 @@
   function blankProjectDocument(practice = false) {
     const data = savedState();
     const defaults = practice ? null : workspaceDefaults;
-    return JSON.stringify({ ...data, ...defaults?.settings, shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
+    return JSON.stringify({ ...data, gridSnap: true, ...defaults?.settings, shapes: [], links: [], layers: [{ id: 'layer-1', name: 'Geometry 1', visible: true, locked: false }], activeLayerId: 'layer-1',
       lastCopyId: null, view: { pan: { x: 0, y: 0 }, zoom: practice ? Math.min(1, stage.clientWidth / 490, stage.clientHeight / 520) : defaults?.zoom ?? 1 },
       ...(practice ? { canvasPreset: 'infinite', gridSnap: false } : {})
     });
@@ -8783,10 +8822,26 @@
   $('#pasteAngleInput').addEventListener('change', event => {
     const degrees = event.target.valueAsNumber;
     if (!Number.isFinite(degrees)) { event.target.value = String(pasteAngle); return; }
-    pasteAngle = ((degrees % 360) + 360) % 360;
+    pasteAngle = normalizedPlacementAngle(degrees);
     event.target.value = String(pasteAngle);
     orientPastePreview();
   });
+  $('#repeatInvertBtn').onclick = () => {
+    repeatInverted = !repeatInverted;
+    refreshRepeatOrientation();
+  };
+  $('#repeatAngleInput').onchange = event => {
+    if (Number.isFinite(event.target.valueAsNumber)) repeatAngle = normalizedPlacementAngle(event.target.valueAsNumber);
+    refreshRepeatOrientation();
+  };
+  function setPlacementControlsHidden(hidden) {
+    placementControlsHidden = hidden;
+    const repeat = state.repeatMode;
+    draw();
+    $(hidden ? '#showPlacementControls' : repeat ? '#hideRepeatControls' : '#hidePasteControls').focus({ preventScroll: true });
+  }
+  $('#hideRepeatControls').onclick = $('#hidePasteControls').onclick = () => setPlacementControlsHidden(true);
+  $('#showPlacementControls').onclick = () => setPlacementControlsHidden(false);
   $('#repeatPreviewBtn').onclick = placeRepeatCopy;
   $('#repeatCopyBtn').onclick = () => startRepeatMode();
   $('#copyToolBtn').onclick = startCopyPicker;
@@ -9291,7 +9346,7 @@
     const pattern = $('#gridType').selectedOptions[0].textContent;
     const canvasSize = state.canvasPreset === 'infinite' ? 'Infinite canvas' : `${state.canvasWidth} × ${state.canvasHeight} ${state.canvasUnit} canvas`;
     $('#workspaceCapture').textContent = `Current setup · ${pattern} grid, ${state.gridValue} ${state.gridUnit} spacing · ${canvasSize} · ${state.units} measurements · stroke ${state.strokeWidth} · ${Math.round(state.zoom * 100)}% zoom. Saving also captures color, snapping, ruler size and angle, exact dimensions, starter scale, and fill opacity.`;
-    $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases currently inherit your workspace settings.');
+    $('#workspaceDefaultsStatus').textContent = message || (setup ? 'A default setup is saved. Saved projects keep their own drawing settings.' : 'New canvases start with Snap to grid on and inherit your other workspace settings.');
   }
   function restoreHelpFocus(button) {
     const opener = mobileDrawers.matches ? '#mobileInspectorBtn' : button;

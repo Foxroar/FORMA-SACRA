@@ -18,6 +18,7 @@ def check_move(browser, url):
         page = context.new_page()
         page.set_default_timeout(5000)
         assert page.goto(url).ok
+        page.locator("#gridSnapEnabled").uncheck()
         bounds = page.locator("#drawingCanvas").bounding_box()
         cx = round(bounds["x"] + bounds["width"] / 2)
         cy = round(bounds["y"] + bounds["height"] / 2)
@@ -95,6 +96,7 @@ def check_arc_move(browser, url):
         page = context.new_page()
         page.set_default_timeout(5000)
         assert page.goto(url).ok
+        page.locator("#gridSnapEnabled").uncheck()
         bounds = page.locator("#drawingCanvas").bounding_box()
         cx = round(bounds["x"] + bounds["width"] / 2)
         cy = round(bounds["y"] + bounds["height"] / 2)

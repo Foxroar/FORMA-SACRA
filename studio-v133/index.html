@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Forma Sacra" />
   <title>Forma Sacra</title>
-  <link rel="manifest" href="manifest.webmanifest?v=164-cut-contours" />
+  <link rel="manifest" href="manifest.webmanifest?v=166-compact-popups.1" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=164-cut-contours" />
+<link rel="stylesheet" href="style.css?v=166-compact-popups.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -291,6 +291,7 @@
           <button type="button" class="isolate-launch">Isolate selection</button>
           <button class="multi-done" id="closeMultiActions" type="button">Done</button>
         </div>
+        <button id="showPlacementControls" type="button" hidden>Placement controls</button>
         <div class="paste-toolbar" id="pasteToolbar" hidden>
           <button id="cancelPasteBtn" type="button">Cancel</button>
           <button class="place-preview" id="pastePreviewBtn" type="button">Place</button>
@@ -299,6 +300,7 @@
           <span class="copy-picker-symbol">⌖</span>
           <span class="paste-title"><b>Stamp copied geometry</b><small>Crosshair marks center · each tap places another</small></span>
           <em id="pasteCount" role="status">0 placed</em>
+          <button id="hidePasteControls" type="button" aria-label="Hide copy placement controls">Hide</button>
           <label class="paste-colors"><input type="checkbox" id="pasteKeepColors"> Keep source colors</label>
         </div>
         <div class="copy-picker-toolbar" id="copyPickerToolbar" hidden>
@@ -309,7 +311,11 @@
         <div class="repeat-toolbar" id="repeatToolbar" hidden>
           <button id="repeatDoneBtn" type="button">Done</button>
           <button class="place-preview" id="repeatPreviewBtn" type="button">Place</button>
-          <span class="repeat-symbol">∞</span>
+          <div class="repeat-orientation">
+            <button id="repeatInvertBtn" type="button" aria-pressed="false" title="Flip the preview vertically">Invert</button>
+            <label for="repeatAngleInput">Rotate <input id="repeatAngleInput" type="number" inputmode="decimal" step="any" value="0" aria-label="Repeat rotation in degrees">°</label>
+            <button id="hideRepeatControls" type="button" aria-label="Hide repeat placement controls">Hide</button>
+          </div>
           <span class="repeat-title"><b id="repeatLabel">Repeat shape</b><small id="repeatHint">Dashed preview · tap to place or drag to aim</small></span>
           <em id="repeatCount" role="status">0 placed</em>
           <button class="repeat-move" id="repeatMoveBtn" type="button">Move original</button>
@@ -342,8 +348,8 @@
           <div class="dimension-fields">
             <select id="dimensionMode" aria-label="Dimension type"><option value="radius">Radius</option><option value="diameter">Diameter</option></select>
             <input id="dimensionValue" type="number" inputmode="decimal" min="0.000000001" required step="any" value="24" aria-label="Exact dimension" />
-            <input id="dimensionValue2" type="number" min="0.01" step="any" value="24" aria-label="Exact height" hidden />
-            <input id="dimensionValue3" type="number" min="0.1" max="179.8" step="any" value="60" aria-label="Second triangle angle" hidden />
+            <input id="dimensionValue2" type="number" inputmode="decimal" min="0.01" step="any" value="24" aria-label="Exact height" hidden />
+            <input id="dimensionValue3" type="number" inputmode="decimal" min="0.1" max="179.8" step="any" value="60" aria-label="Second triangle angle" hidden />
             <select id="dimensionUnit" aria-label="Dimension unit"><option>units</option><option>mm</option><option>cm</option><option>in</option></select>
           </div>
           <div class="triangle-options" id="triangleOptions" hidden>
@@ -481,7 +487,7 @@
           <div class="panel-heading"><h3>Grid spacing</h3></div>
           <div class="grid-toggles">
             <label class="grid-toggle"><input id="gridEnabled" type="checkbox" role="switch" checked /> Show grid</label>
-            <label class="grid-toggle"><input id="gridSnapEnabled" type="checkbox" role="switch" /> Snap to grid</label>
+            <label class="grid-toggle"><input id="gridSnapEnabled" type="checkbox" checked role="switch" /> Snap to grid</label>
             <label class="grid-toggle"><input id="geometrySnapEnabled" type="checkbox" role="switch" checked /> Snap to geometry</label>
             <details class="grid-more"><summary>More grid options</summary><div class="grid-more-content">
             <label class="grid-toggle"><input id="bypassSnap" type="checkbox" role="switch" /> Bypass snapping</label>
@@ -793,12 +799,12 @@
     </dialog>
   </div>
   <div id="printSheet"></div>
-  <script src="constructions.js?v=164-cut-contours"></script>
-  <script src="manual.js?v=164-cut-contours"></script>
-  <script src="cymatics.js?v=164-cut-contours"></script>
-  <script src="sections.js?v=164-cut-contours"></script>
-  <script src="vector-import.js?v=164-cut-contours"></script>
-  <script src="geometry-lab.js?v=164-cut-contours"></script>
-  <script src="app.js?v=164-cut-contours"></script>
+  <script src="constructions.js?v=166-compact-popups.1"></script>
+  <script src="manual.js?v=166-compact-popups.1"></script>
+  <script src="cymatics.js?v=166-compact-popups.1"></script>
+  <script src="sections.js?v=166-compact-popups.1"></script>
+  <script src="vector-import.js?v=166-compact-popups.1"></script>
+  <script src="geometry-lab.js?v=166-compact-popups.1"></script>
+  <script src="app.js?v=166-compact-popups.1"></script>
 </body>
 </html>

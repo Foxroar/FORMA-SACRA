@@ -2119,3 +2119,178 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 .geometry-check-modes [aria-pressed="true"] { border-color: #a5f6d4; color: #a5f6d4; }
 .contour-findings { display: grid; gap: 6px; max-height: min(40dvh, 320px); overflow: auto; }
 .contour-findings button { text-align: left; }
+
+#repeatToolbar .repeat-orientation {
+  grid-row: 3; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
+}
+.repeat-orientation label { display: inline-flex; align-items: center; gap: 4px; color: #d4f9e9; font-size: 12px; }
+#repeatAngleInput { width: 68px; min-height: 44px; padding: 4px; border: 1px solid #4f776b; border-radius: 6px; background: #14241f; color: #fff; text-align: right; font-size: 16px; }
+#repeatToolbar .repeat-orientation button, #hidePasteControls, #showPlacementControls {
+  min-height: 44px; padding: 4px 10px; border: 1px solid #4f776b; border-radius: 6px; background: #141f1c; color: #caffea;
+}
+#repeatToolbar #repeatInvertBtn[aria-pressed="true"] { color: #14111b; background: #aaffdc; }
+#hideRepeatControls { margin-left: auto; }
+#hidePasteControls { grid-row: 5; grid-column: -2 / -1; justify-self: end; }
+#pasteToolbar .paste-colors { grid-column: 1 / -2; }
+#showPlacementControls { position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); }
+.stage:has(#placementPreview:not([hidden])) > :is(#pasteToolbar, #repeatToolbar, #showPlacementControls) {
+  visibility: hidden;
+}
+
+/* Keep pop-up chrome compact and give editable values room on touch screens. */
+:is(#repeatToolbar, #pasteToolbar) {
+  width: min(390px, calc(100% - 16px));
+  gap: 3px 4px;
+  padding: 4px 6px;
+}
+#repeatToolbar {
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "finish place invert angle move hide" "hint hint hint hint count count";
+}
+#pasteToolbar {
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "finish place invert angle hide" "hint hint hint hint count" "anchor center colors colors colors";
+}
+#repeatToolbar .repeat-orientation { display: contents; }
+:is(#repeatToolbar, #pasteToolbar) :is(#repeatInvertBtn, #pasteInvertBtn) { grid-area: invert; }
+#repeatToolbar .repeat-orientation label, #pasteToolbar .paste-angle-label { grid-area: angle; }
+:is(#repeatToolbar, #pasteToolbar) :is(#hideRepeatControls, #hidePasteControls) {
+  grid-area: hide;
+  justify-self: stretch;
+  margin: 0;
+}
+#pasteToolbar #choosePlacementReference { grid-area: anchor; }
+#pasteToolbar #resetPlacementReference { grid-area: center; }
+#pasteToolbar .paste-colors { grid-area: colors; min-height: 32px; font-size: 10px; }
+#pasteToolbar #pasteKeepColors { flex: none; }
+#repeatToolbar button, #repeatToolbar .repeat-orientation button, #pasteToolbar button {
+  min-height: 34px;
+  padding: 3px 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) { gap: 2px 5px; }
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) > *,
+:is(#repeatToolbar, #pasteToolbar) em,
+#repeatToolbar .repeat-orientation label, #pasteToolbar .paste-angle-label { font-size: 10px; }
+:is(#repeatToolbar, #pasteToolbar) em { justify-self: end; }
+#repeatAngleInput, #pasteToolbar #pasteAngleInput {
+  width: clamp(60px, 16vw, 84px);
+  min-height: 46px;
+  padding: 4px 6px;
+  font-size: 18px;
+}
+@media (max-width: 355px) {
+  #repeatToolbar {
+    grid-template-areas: "finish place invert move move hide" "angle angle angle hint hint count";
+  }
+  #pasteToolbar {
+    grid-template-areas: "finish place invert angle hide" "hint hint hint hint count" "anchor anchor center colors colors";
+  }
+  #pasteToolbar .paste-angle-label { gap: 2px; }
+}
+
+.dimension-popover { box-sizing: border-box; width: min(222px, calc(100% - 16px)); padding: 6px; }
+.dimension-popover:is(.rectangle-mode, .triangle-mode) { width: min(290px, calc(100% - 16px)); }
+.dimension-title { gap: 4px; margin-bottom: 4px; }
+.dimension-title b { font: 600 12px/1.2 system-ui; }
+.dimension-title small { font-size: 10px; }
+.dimension-title button { min-width: 30px; min-height: 30px; }
+.dimension-popover .dimension-fields { grid-template-columns: minmax(54px, 1fr) minmax(66px, 1.2fr) minmax(44px, .65fr); gap: 4px; }
+.dimension-popover .dimension-fields.rectangle-mode {
+  grid-template-columns: minmax(55px, 1fr) repeat(2, minmax(56px, 1fr)) minmax(44px, .7fr);
+}
+.dimension-popover .dimension-fields.triangle-mode {
+  grid-template-columns: minmax(54px, 1fr) repeat(3, minmax(45px, 1fr)) minmax(44px, .7fr);
+}
+.dimension-fields :is(select, input), .shape-edit-fields :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 5px;
+}
+.dimension-fields select, .shape-edit-fields select { font-size: 16px; }
+.dimension-fields input, .shape-edit-fields input { font-size: 18px; }
+.dimension-actions { gap: 4px; margin-top: 4px; }
+.dimension-popover .dimension-actions button { min-height: 34px; padding: 3px 6px; font-size: 11px; }
+.triangle-options { margin-top: 4px; gap: 4px; }
+@media (max-width: 355px) {
+  .dimension-popover .dimension-fields:is(.triangle-mode, .rectangle-mode) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.shape-edit { box-sizing: border-box; width: min(248px, calc(100% - 16px)); padding: 7px; }
+.shape-edit h2 { margin-bottom: 4px; font-size: 13px; }
+.shape-edit-fields { gap: 5px; }
+.shape-edit-fields label, .shape-edit-actions button { font-size: 11px; }
+.shape-edit-actions { margin-top: 5px; gap: 4px; }
+.shape-edit-actions button { min-height: 34px; padding-inline: 7px; }
+:is(.selection-actions, .selection-more-panel, .multi-actions, .copy-picker-toolbar, .snap-chooser, .export-findings) {
+  padding: 4px 6px; gap: 4px;
+}
+:is(.selection-actions, .selection-more-panel, .multi-actions, .copy-picker-toolbar, .snap-chooser, .export-findings) button,
+.parts-info small, .parts-info b { font-size: 10px; }
+:is(.selection-actions, .selection-more-panel, .multi-actions, .copy-picker-toolbar, .snap-chooser, .export-findings) button {
+  min-height: 34px; padding: 3px 6px;
+}
+.export-menu { width: min(192px, 88vw); padding: 4px; }
+.export-menu :is(button, summary) { min-height: 34px; padding: 5px 7px; font-size: 11px; }
+.recall-popover { width: min(190px, calc(100% - 20px)); padding: 6px; }
+.recall-popover header { margin-bottom: 4px; }
+.rail-color-popover { width: min(194px, calc(100vw - 16px)); padding: 5px; }
+.rail-context-options { width: min(170px, calc(100vw - 20px)); }
+.ruler-controls, .lesson-coach { padding: 5px 6px; gap: 4px; }
+.lesson-coach { max-width: 346px; }
+.learning-header { padding-block: 8px; }
+.learning-header-actions { gap: 4px 8px; margin-top: 5px; }
+.learning-header-actions .quick-start-button { min-height: 34px; padding: 4px 6px; font-size: 11px; }
+.pattern-library-card { width: min(640px, 100%); }
+.pattern-library-card > header, .trace-card > header { padding: 7px 10px; gap: 8px; }
+.pattern-library-card h2, .trace-card h2 { font-size: 18px; }
+.pattern-library-controls { padding: 0 10px 6px; gap: 5px; }
+.trace-card > footer { padding: 5px 8px; gap: 4px; }
+
+.studio-dialog { width: min(392px, calc(100vw - 16px)); border-radius: 10px; }
+:is(.print-dialog, .projects-dialog, .manual-dialog, .cymatics-dialog, .geometry-lab) {
+  width: min(680px, calc(100vw - 16px));
+}
+.studio-dialog > header, .studio-dialog footer { padding: 5px 8px; gap: 5px; }
+.studio-dialog h2 { font-size: 16px; }
+.studio-dialog header p, .studio-dialog .studio-status { margin-top: 3px; font-size: 11px; }
+.studio-dialog-body, .precision-dialog form { gap: 5px; padding: 6px 8px; }
+.studio-dialog label { gap: 3px; font-size: 11px; }
+.studio-dialog button { min-height: 34px; padding: 3px 6px; font-size: 11px; }
+.studio-dialog .studio-dialog-close { min-width: 34px; font-size: 18px; }
+.geometry-lab-content { padding: 8px 10px; }
+.geometry-lab h3 { font-size: clamp(18px, 4vw, 24px); }
+.geometry-lab p { font-size: 12px; margin-block: 6px; }
+.geometry-lab-tabs { padding: 4px 8px; gap: 4px; }
+
+:is(.studio-dialog, .selection-more-panel, .multi-actions, .pattern-library-card, .trace-card, .rail-color-popover, .ruler-controls)
+  input:is([type=number], [type=text], [type=search], :not([type])) {
+  box-sizing: border-box;
+  min-height: 46px;
+  font-size: 18px;
+}
+.studio-dialog select { min-height: 42px; font-size: 16px; }
+
+#refineDialog { width: min(450px, calc(100vw - 16px)); }
+#refineDialog details { padding-block: 6px; }
+#refineDialog label { margin-block: 4px; }
+#refineDialog button { padding: 4px 7px; margin: 2px; min-height: 34px; }
+
+@media (max-width: 700px), (max-width: 900px) and (orientation: landscape), (max-width: 1000px) and (orientation: landscape) and (pointer: coarse) {
+  main { overflow: clip; }
+}
+
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) b { flex: 0 1 auto; }
