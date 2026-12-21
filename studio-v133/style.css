@@ -2112,3 +2112,10 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 
 .geometry-lab details { margin: 12px 0; }
 .geometry-lab summary { cursor: pointer; min-height: 44px; align-content: center; color: #b7f5df; }
+
+.geometry-check-dialog [hidden] { display: none; }
+.geometry-check-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.geometry-check-modes button, .contour-findings button { min-height: 44px; }
+.geometry-check-modes [aria-pressed="true"] { border-color: #a5f6d4; color: #a5f6d4; }
+.contour-findings { display: grid; gap: 6px; max-height: min(40dvh, 320px); overflow: auto; }
+.contour-findings button { text-align: left; }
