@@ -4,7 +4,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 HOOK = """
 window.metricsFixture = () => {
@@ -67,7 +67,8 @@ if __name__ == '__main__':
                 dialog.get_by_role('button', name='Done').tap()
                 assert not dialog.is_visible()
                 assert page.evaluate('metricsSnapshot()') == before
-                assert page.locator('#selectionMore summary').evaluate('(element) => element === document.activeElement')
+                # Native dialog close dispatches its close event asynchronously.
+                expect(page.locator('#selectionMore summary')).to_be_focused()
                 page.evaluate('metricsStale()')
                 page.locator('#selectionMore summary').tap()
                 page.get_by_role('button', name='Shape measurements').tap()
