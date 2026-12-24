@@ -46,5 +46,7 @@ for(const [q,id] of Object.entries(cases)){
 }
 assert.equal(findAnswer('How do I print actual size?').steps.join(' ').includes('25.4'),true);
 assert.equal(findAnswer('Repeat Place disabled').steps.join(' ').includes('no drawing edit'),true);
+assert.ok(findAnswer('How do I import Cymatica?').steps.join(' ').includes('Learn → Study cymatics'));
+assert.ok(findAnswer('How do I import Cymatica?').steps.join(' ').includes('Open / import'));
 if(fails)process.exitCode=1;
 else console.log(Object.keys(cases).length+' manual question routing, typo, unsupported format and out-of-scope cases passed.');

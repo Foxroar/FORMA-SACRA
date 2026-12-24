@@ -8941,7 +8941,6 @@
     if (focus) $('#mobileInspectorBtn').focus({ preventScroll: true });
   }
   $('#importBtn').onclick = () => { $('#importInput').click(); dismissActionDrawer(false); };
-  $('#cymaticBridgeBtn').onclick = () => openCymatics();
   $('#editCymaticsLayer').onclick = editCymaticsLayer;
   $('#learnCymaticsBtn').onclick = () => openCymatics(true);
   $('#cymaticsDialog').addEventListener('close', () => {
@@ -8950,7 +8949,9 @@
     if (cymaticsOpenedFromLearn) {
       openLearning();
       $('#learnCymaticsBtn').focus({ preventScroll: true });
-    } else restoreHelpFocus('#cymaticBridgeBtn');
+    } else if (cymaticsLayerId && !$('#editCymaticsLayer').hidden) {
+      restoreHelpFocus('#editCymaticsLayer');
+    } else $('#importBtn').focus({ preventScroll: true });
   });
   $('#cymaticImportBtn').onclick = () => {
     cymaticsOpenedFromLearn = false;
