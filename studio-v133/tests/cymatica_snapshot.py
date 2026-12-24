@@ -115,6 +115,8 @@ def check(browser,url,script,files):
     expect(p.locator('#cymaticsStatus')).to_contain_text('Could not read')
     expect(p.locator('#generateCymaticBtn')).to_be_disabled()
     p.keyboard.press('Escape')
+    expect(p.locator('#cymaticsDialog')).to_be_hidden()
+    expect(p.locator('#importBtn')).to_be_focused()
     legacy=fixture(440); legacy['version']=1;del legacy['geometry']
     load(legacy)
     expect(p.locator('#cymaticsSize')).to_have_value('300')

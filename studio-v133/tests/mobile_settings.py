@@ -50,6 +50,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                     expect(drawer).to_have_class('inspector mobile-open')
                     page.wait_for_function("document.querySelector('#inspector').getBoundingClientRect().right <= innerWidth + 1")
                 expect(drawer).to_be_visible()
+                assert drawer.locator('#cymaticBridgeBtn').count() == 0
+                expect(drawer.locator('#editCymaticsLayer')).to_be_hidden()
                 for control in ('gridEnabled', 'gridSnapEnabled', 'geometrySnapEnabled', 'bypassSnap', 'showCoordinates', 'touchMagnifierEnabled'):
                     expect(page.locator(f'#{control}')).to_be_visible()
                 assert page.locator('.grid-more').count() == 0
@@ -93,11 +95,19 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                         const rect = selector => document.querySelector(selector).getBoundingClientRect();
                         const center = selector => (rect(selector).top + rect(selector).bottom) / 2;
                         return Math.abs(center('.rail-tool-grid') - center('.rail-top')) < 1 &&
-                            Math.abs(rect('.starters-panel').bottom - rect('#cymaticBridgeBtn').bottom) <= 1;
+                            Math.abs(rect('.starters-panel').bottom - rect('.inspector-resources').bottom) <= 1;
                     }"""), (width, height)
                     for _ in range(4):
                         page.locator('#addLayerBtn').tap()
                     assert drawer.evaluate('el => el.scrollHeight <= el.clientHeight'), (width, height)
+                assert page.locator('.workspace-assistance button').count() == 1
+                assert page.locator('#openAskForma').evaluate("""el => {
+                    const wrapper = el.parentElement.getBoundingClientRect(), button=el.getBoundingClientRect();
+                    return Math.abs(wrapper.width-button.width) < 1;
+                }""")
+                expect(page.locator('#openWorkspaceGuide')).to_be_hidden()
+                page.locator('#openAskForma').tap()
+                expect(page.locator('#askFormaDialog')).to_be_visible()
                 page.locator('#openWorkspaceGuide').tap()
                 guide = page.locator('#workspaceGuide')
                 expect(guide).to_be_visible()
@@ -106,9 +116,25 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                     buttons.every(button => document.getElementById(button.getAttribute('aria-describedby')).textContent.length > 20)""")
                 guide.locator('.studio-dialog-close').tap()
                 expect(guide).to_be_hidden()
+                expect(page.locator('#askFormaDialog')).to_be_visible()
+                page.get_by_role('button',name='Close Ask Forma').tap()
+                expect(page.locator('#askFormaDialog')).to_be_hidden()
+                # Ask Forma returns compact layouts to the drawing; reopen Settings.
+                if toggle.is_visible():
+                    expect(toggle).to_have_attribute('aria-expanded', 'false')
+                    expect(toggle).to_be_focused()
+                    toggle.tap()
+                    expect(drawer).to_have_class('inspector mobile-open')
+                    page.wait_for_function("document.querySelector('#inspector').getBoundingClientRect().right <= innerWidth + 1")
                 page.locator('#learnBtn').tap()
                 expect(page.locator('#learningStudio')).to_be_visible()
-                print(f'{width}×{height}: full-width Learn opens, settings stack, no horizontal overflow')
+                page.locator('#learnCymaticsBtn').tap()
+                expect(page.locator('#cymaticsDialog')).to_be_visible()
+                page.get_by_role('button', name='Close Cymatics Studio').tap()
+                expect(page.locator('#cymaticsDialog')).to_be_hidden()
+                expect(page.locator('#learningStudio')).to_be_visible()
+                expect(page.locator('#learnCymaticsBtn')).to_be_focused()
+                print(f'{width}×{height}: focused workspace, Learn cymatics opens and returns, settings stack, no horizontal overflow')
                 page.close()
     finally:
         server.shutdown()

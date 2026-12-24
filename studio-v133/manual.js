@@ -91,7 +91,8 @@
         <li>Alternatively choose Copy in the tool rail, then click the source. This lets you choose a particular circle or shape after placing others.</li>
         <li>Aim with the floating preview and place at its snapped anchor. Use Place to commit the dashed preview or tap the canvas. For circles, each placement suggests another available center in view. Aim at any other center to choose it yourself. In Pencil mode use Pencil on the canvas, or tap Place with a finger. Choose Cancel before the first placement or Done after placing.</li>
       </ol>
-      <p>Most shape tools enter Repeat after the original is placed. When you switch to another tool or Sacred Starter, that tool takes over the next placement.</p>
+      <p>Most shape tools enter Repeat after the original is placed. When you switch to another tool or Sacred Starter, that tool takes over the next placement. Hide placement controls for a clearer canvas and restore them when needed. Rotate or Invert changes the preview before placing. An identical geometry at the same location is blocked independently of zoom.</p>
+      <p>If the source layer is locked, hidden, or removed while Repeat is active, the armed preview clears and Place becomes unavailable. Choose Done, unlock or show the intended layer if appropriate, and select the source again. A rejected placement creates no drawing edit or extra Undo step.</p>
       <h4>Copy and recall groups</h4>
       <p>After lassoing, choose Copy + place. Move the preview by its crosshair, then tap to stamp the group. Continue placing copies until you choose Done. Open Recall to retrieve a recent exact shape or a saved lasso group. The saved proportions are carried into its next placement.</p>
       <p>Under Recall → On this canvas, select a group to highlight that particular placement. Choose Erase to remove all its parts in one step, or drag inside the selection to move it. Undo restores an erased group. For a placement from an older drawing, lasso its parts and choose Erase from the selection controls.</p>
@@ -145,7 +146,7 @@
       <p>Use Projects in the header to open your gallery. Open a drawing, rename it, duplicate it, or save a version. Earlier versions let you open a restored copy. New canvas starts an independent drawing and keeps the current drawing in the gallery.</p>
       <h4>Keep an editable backup</h4>
       <p>In Projects, open Save checkpoint on a project card and name the version. Open a named checkpoint to create a separate editable copy. The original project and checkpoint stay available.</p>
-      <p>Choose Export → Save editable project to create a .formasacra file. It records the geometry, layers, styling, links, units, and view. Use Open / import to open that file on another device. Older .synergy project files can also be opened. Browser-local projects and course progress belong to the browser profile.</p>
+      <p>Choose Projects → Save current backup or Export → Save editable project to create a .formasacra file. It records the geometry, layers, styling, links, units, and view. Use Open / import to open that file on another device. Older .synergy project files can also be opened. Browser-local projects and course progress belong to the browser profile.</p>
       <p>If an autosave was interrupted or overwritten, use Export → Recover previous autosave to open the most recent available recovery copy. For important work, keep separate exported project files.</p>
     `],
     ['export', 'PNG, SVG, PDF, DXF and printing', `
@@ -178,7 +179,7 @@
       <p>Follow the circles, chord and triangle, then fill a region inside the lens. Choose Keep as project to continue editing the result on a regular canvas.</p>
       <p>Checked exercises can show the measured spacing, radius, or segment length when a step misses its target. Try the step again or choose Align this step to correct the highlighted attempt and continue.</p>
       <h4>Place a cymatic design</h4>
-      <p>Open Cymatics Studio in the Inspector or choose Study cymatics in Learn. Frequency seal previews a decorative rosette generated from the selected frequency. Plate contours shows the zero-displacement lines of Cymatica’s default square plate model. Play tone is optional.</p>
+      <p>For optional cymatic study, open Learn and choose Study cymatics. The main drawing tools do not include a separate Cymatics shortcut. Frequency seal previews a decorative rosette generated from the selected frequency. Plate contours shows the zero-displacement lines of Cymatica’s default square plate model. Play tone is optional.</p>
       <p>Set the seal diameter or plate side in your preferred unit. Changing the unit converts the current size. Choose Place on canvas, then tap where the pattern belongs. The paths and circles go onto their own layer so you can move, trim, color, or export them. Undo removes the complete placement.</p>
       <p>To bring over a custom plate or frequency seal, choose Send to Forma Sacra in the full Cymatica lab. Review the editable preview before placing it over your current drawing. You can also save a .cymatica file in the lab and open it with Open / import. A custom plate starts at its original width and height, and subsequent resizing preserves its proportions.</p>
       <p>Select the pattern’s layer and choose Edit in Cymatics Studio to reopen its settings. Place a variation on a new layer or replace the generated shapes at their current center. Replace is available for visible, unlocked patterns with identifiable shapes that have no geometry links.</p>
