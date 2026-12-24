@@ -118,8 +118,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                 page.get_by_role('button',name='Close Ask Forma').tap()
                 expect(page.locator('#askFormaDialog')).to_be_hidden()
                 # Ask Forma returns compact layouts to the drawing; reopen Settings.
-                if page.locator('#mobileInspectorBtn').is_visible() and not page.locator('#learnBtn').is_visible():
-                    page.locator('#mobileInspectorBtn').tap()
+                if toggle.is_visible():
+                    expect(toggle).to_have_attribute('aria-expanded', 'false')
+                    expect(toggle).to_be_focused()
+                    toggle.tap()
+                    expect(drawer).to_have_class('inspector mobile-open')
+                    page.wait_for_function("document.querySelector('#inspector').getBoundingClientRect().right <= innerWidth + 1")
                 page.locator('#learnBtn').tap()
                 expect(page.locator('#learningStudio')).to_be_visible()
                 print(f'{width}×{height}: full-width Learn opens, settings stack, no horizontal overflow')
