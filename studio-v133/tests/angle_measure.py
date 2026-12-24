@@ -36,7 +36,7 @@ def exercise(browser, url, script, webkit):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/app.js?*", lambda route: route.fulfill(content_type="text/javascript", body=script))
     page.goto(url)
-    page.wait_for_function("window.angleTest && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+    page.wait_for_function("window.angleTest && document.querySelector('#saveState').dataset.health === 'empty'")
     page.evaluate("angleTest.setup()")
     doc = lambda: page.evaluate("angleTest.document()")
     points = lambda: page.evaluate("angleTest.points()")

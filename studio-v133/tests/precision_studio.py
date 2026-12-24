@@ -106,6 +106,6 @@ if __name__=='__main__':
    page.route('**/app.js?*',lambda route:route.fulfill(content_type='text/javascript',body=script))
    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(f'http://127.0.0.1:{server.server_port}/')
-   page.wait_for_function("window.precisionTest && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+   page.wait_for_function("window.precisionTest && document.querySelector('#saveState').dataset.health === 'empty'")
    print(page.evaluate('precisionTest()'))
    assert not errors,errors

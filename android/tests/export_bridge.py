@@ -45,7 +45,7 @@ with ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,direct
   page.add_init_script("window.exports=[];window.SynergyAndroid={save:(name,data)=>exports.push({name,data})};")
   page.route("**/app.js?*",lambda r:r.fulfill(content_type="text/javascript",body=script))
   page.goto(f"http://127.0.0.1:{server.server_port}/")
-  page.wait_for_function("window.androidFixture && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+  page.wait_for_function("window.androidFixture && document.querySelector('#saveState').dataset.health === 'empty'")
   page.evaluate("androidFixture()")
   for kind,name in [("pdf","forma-sacra.pdf"),("scale-test","forma-sacra-scale-test.pdf"),
                     ("svg","forma-sacra.svg"),("dxf","forma-sacra.dxf"),

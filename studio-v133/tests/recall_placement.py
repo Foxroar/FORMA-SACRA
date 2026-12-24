@@ -23,7 +23,6 @@ def check_seed_drag(browser, url):
     x, y = board["x"] + board["width"] / 2, board["y"] + board["height"] / 2
     page.locator("#gridSnapEnabled").check()
     page.locator("#geometrySnapEnabled").check()
-    page.locator("summary").filter(has_text="More grid options").click()
     page.locator("#touchMagnifierEnabled").check()
     page.locator("#starterSize").fill("8")
     page.locator('.starter-grid [data-template="seed"]').click()
@@ -132,7 +131,6 @@ def check_recall_placement(browser, url):
     y = round(canvas["y"] + canvas["height"] / 2)
     page.locator("#gridSnapEnabled").uncheck()
     page.locator("#geometrySnapEnabled").uncheck()
-    page.locator("summary").filter(has_text="More grid options").click()
     page.locator("#touchMagnifierEnabled").check()
 
     # Build a 25-circle group with Repeat, then copy and move it through Recall.

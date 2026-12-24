@@ -51,7 +51,7 @@ if __name__ == '__main__':
                 errors = []
                 page.on('pageerror', lambda e: errors.append(str(e)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
-                page.wait_for_function("window.metricsFixture && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+                page.wait_for_function("window.metricsFixture && document.querySelector('#saveState').dataset.health === 'empty'")
                 page.evaluate('metricsFixture()')
                 before = page.evaluate('metricsSnapshot()')
                 page.locator('#selectionMore summary').tap()

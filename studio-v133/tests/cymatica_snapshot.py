@@ -67,7 +67,7 @@ def check(browser,url,script,files):
         page.route('https://**/*',lambda r:r.abort())
         page.set_default_timeout(6000)
         page.goto(url,wait_until='domcontentloaded')
-        expect(page.locator('#saveState')).to_contain_text('No drawing saved yet')
+        expect(page.locator('#saveState')).to_have_attribute('data-health', 'empty')
         assert not page.evaluate('bridgeTest.state().shapes')
         return page
     p=open_blank()

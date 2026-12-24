@@ -23,6 +23,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                                         reduced_motion='reduce')
                 page.set_default_timeout(5000)
                 assert page.goto(f'http://127.0.0.1:{server.server_port}/').ok
+                expect(page.locator('#saveState')).to_have_attribute('data-health', 'empty')
+                expect(page.locator('#saveState')).to_have_text('')
+                expect(page.locator('#saveState')).to_be_hidden()
                 if width == 390 and height == 844:
                     viewport = page.locator('meta[name="viewport"]').get_attribute('content')
                     assert 'user-scalable=no' not in viewport and 'maximum-scale=1' not in viewport
@@ -47,6 +50,17 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                     expect(drawer).to_have_class('inspector mobile-open')
                     page.wait_for_function("document.querySelector('#inspector').getBoundingClientRect().right <= innerWidth + 1")
                 expect(drawer).to_be_visible()
+                for control in ('gridEnabled', 'gridSnapEnabled', 'geometrySnapEnabled', 'bypassSnap', 'showCoordinates', 'touchMagnifierEnabled'):
+                    expect(page.locator(f'#{control}')).to_be_visible()
+                assert page.locator('.grid-more').count() == 0
+                expect(drawer.get_by_role('button', name='Snapping guide')).to_be_visible()
+                # Verify the previously hidden switches can actually be operated.
+                for control in ('bypassSnap', 'showCoordinates', 'touchMagnifierEnabled'):
+                    switch = page.locator(f'#{control}')
+                    switch.check()
+                    expect(switch).to_be_checked()
+                    switch.uncheck()
+                    expect(switch).not_to_be_checked()
                 stats = drawer.evaluate("""drawer => {
                     const learn = drawer.querySelector('#learnBtn').getBoundingClientRect();
                     const settings = drawer.querySelector('#focusCanvas').getBoundingClientRect();

@@ -85,7 +85,7 @@ def check_release(browser, url, stencil_path):
         page = context.new_page()
         page.set_default_timeout(6000)
         assert page.goto(url).ok
-        expect(page.locator("#saveState")).to_have_text("No drawing saved yet")
+        expect(page.locator("#saveState")).to_have_attribute("data-health", "empty")
         page.locator("#starterSize").fill("4")
         page.locator("#starterUnit").select_option("in")
         page.locator('.starter-grid [data-template="vesica"]').click()
