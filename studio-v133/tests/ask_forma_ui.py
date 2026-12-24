@@ -25,6 +25,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             page.on('request', lambda req:nonlocal_requests.append(req.url) if not req.url.startswith(url) else None)
             assert page.goto(url).ok
             expect(page.locator('#saveState')).to_have_attribute('data-health','empty')
+            # The pre-existing studio stylesheet loads two Google font families.
+            # Wait for that ordinary startup traffic before testing the assistant.
+            page.evaluate('document.fonts.ready.then(() => true)')
+            initial_requests=nonlocal_requests[:]
+            assert all(u.startswith(('https://fonts.googleapis.com/css2?family=DM+Sans:', 'https://fonts.gstatic.com/s/dmsans/', 'https://fonts.gstatic.com/s/italiana/')) for u in initial_requests),initial_requests
+            nonlocal_requests.clear()
             # Put a real circle on the canvas, with an active Repeat preview.
             if page.locator('#mobileToolsBtn').is_visible():
                 page.locator('#mobileToolsBtn').tap()
