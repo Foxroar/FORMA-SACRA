@@ -45,7 +45,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(f'http://127.0.0.1:{server.server_port}/')
-        expect(page.locator('#saveState')).to_contain_text('No drawing saved yet')
+        expect(page.locator('#saveState')).to_have_attribute('data-health', 'empty')
         page.locator('#openGeometryCheck').tap()
         expect(page.locator('#contourSummary')).to_contain_text('Set a visible geometry layer')
         page.get_by_role('button', name='Close geometry check').tap()

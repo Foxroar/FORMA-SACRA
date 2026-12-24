@@ -108,7 +108,7 @@ def main():
                 page = browser.new_page(viewport={"width": 1180, "height": 820}, has_touch=True, service_workers="block")
                 page.route("**/app.js?*", lambda route: route.fulfill(content_type="text/javascript", body=instrumented))
                 assert page.goto(f"http://127.0.0.1:{server.server_port}/").ok
-                page.wait_for_function("window.measurePenSnap && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+                page.wait_for_function("window.measurePenSnap && document.querySelector('#saveState').dataset.health === 'empty'")
                 result = page.evaluate("measurePenSnap()")
                 before, after = result["before"], result["after"]
                 assert before.pop("targets") == after.pop("targets"), "Selected snap targets or alternatives changed"

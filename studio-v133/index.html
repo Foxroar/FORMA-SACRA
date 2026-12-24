@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Forma Sacra" />
   <title>Forma Sacra</title>
-  <link rel="manifest" href="manifest.webmanifest?v=167-repeat-integrity.1" />
+  <link rel="manifest" href="manifest.webmanifest?v=168-visible-grid.1" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=167-repeat-integrity.1" />
+<link rel="stylesheet" href="style.css?v=168-visible-grid.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -484,17 +484,14 @@
           </div>
         </details>
         <section class="panel grid-settings-panel">
-          <div class="panel-heading"><h3>Grid spacing</h3></div>
+          <div class="panel-heading"><h3>Grid spacing</h3><button class="tool-guide" data-manual-chapter="precision" type="button">Snapping guide</button></div>
           <div class="grid-toggles">
             <label class="grid-toggle"><input id="gridEnabled" type="checkbox" role="switch" checked /> Show grid</label>
             <label class="grid-toggle"><input id="gridSnapEnabled" type="checkbox" checked role="switch" /> Snap to grid</label>
             <label class="grid-toggle"><input id="geometrySnapEnabled" type="checkbox" role="switch" checked /> Snap to geometry</label>
-            <details class="grid-more"><summary>More grid options</summary><div class="grid-more-content">
             <label class="grid-toggle"><input id="bypassSnap" type="checkbox" role="switch" /> Bypass snapping</label>
             <label class="grid-toggle"><input id="showCoordinates" type="checkbox" role="switch" /> Show X/Y coordinates</label>
             <label class="grid-toggle"><input id="touchMagnifierEnabled" type="checkbox" role="switch" /> Touch magnifier</label>
-            <button class="tool-guide" data-manual-chapter="precision" type="button">Snapping guide</button>
-            </div></details>
           </div>
           <div class="field-grid grid-fields">
             <label><span>Pattern</span><select id="gridType"><option value="square">Square</option><option value="iso">Isometric</option><option value="dot">Dot matrix</option></select></label>
@@ -799,12 +796,12 @@
     </dialog>
   </div>
   <div id="printSheet"></div>
-  <script src="constructions.js?v=167-repeat-integrity.1"></script>
-  <script src="manual.js?v=167-repeat-integrity.1"></script>
-  <script src="cymatics.js?v=167-repeat-integrity.1"></script>
-  <script src="sections.js?v=167-repeat-integrity.1"></script>
-  <script src="vector-import.js?v=167-repeat-integrity.1"></script>
-  <script src="geometry-lab.js?v=167-repeat-integrity.1"></script>
-  <script src="app.js?v=167-repeat-integrity.1"></script>
+  <script src="constructions.js?v=168-visible-grid.1"></script>
+  <script src="manual.js?v=168-visible-grid.1"></script>
+  <script src="cymatics.js?v=168-visible-grid.1"></script>
+  <script src="sections.js?v=168-visible-grid.1"></script>
+  <script src="vector-import.js?v=168-visible-grid.1"></script>
+  <script src="geometry-lab.js?v=168-visible-grid.1"></script>
+  <script src="app.js?v=168-visible-grid.1"></script>
 </body>
 </html>

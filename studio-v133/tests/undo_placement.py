@@ -106,7 +106,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.route('**/app.js?*',lambda r:r.fulfill(content_type='text/javascript',body=script))
   page.goto(f'http://127.0.0.1:{server.server_port}/')
-  page.wait_for_function("window.undoChoiceTest && document.querySelector('#saveState').textContent.includes('No drawing saved yet')")
+  page.wait_for_function("window.undoChoiceTest && document.querySelector('#saveState').dataset.health === 'empty'")
   print(page.evaluate('undoChoiceTest()'))
   page.locator('.starter-grid [data-template="seed"]').tap()
   page.locator('#pastePreviewBtn').tap()

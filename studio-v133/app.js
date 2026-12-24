@@ -9596,7 +9596,7 @@
   saveStatus.after(backupWarning);backupWarning.onclick=()=>exportDrawing('project');
   new MutationObserver(()=>{
     const warning=/unavailable|could not|failed/i.test(saveStatus.textContent);
-    saveStatus.dataset.health=warning?'warning':/Saved on this device/.test(saveStatus.textContent)?'saved':'pending';
+    saveStatus.dataset.health=!saveStatus.textContent.trim()?'empty':warning?'warning':/Saved on this device/.test(saveStatus.textContent)?'saved':'pending';
     backupWarning.hidden=!warning;
   }).observe(saveStatus,{childList:true,subtree:true,characterData:true});
   try{$('#remindRefine').checked=localStorage.getItem('forma-backup-reminder')==='true';}catch{}
@@ -9676,7 +9676,7 @@
       await loadGalleryProject();
       const returningToVesica = history.state?.keptVesica === activeProjectId || discoveryChallenge();
       if (!returningToVesica && !$('#recoveryDialog').open) await openWithWorkspaceDefaults(returning);
-      if (!returning && saveTimer === undefined) $('#saveState').lastChild.textContent = ' No drawing saved yet';
+      if (!returning && saveTimer === undefined) $('#saveState').lastChild.textContent = '';
     } catch (error) {
       console.warn('Could not open the saved workspace', error);
       $('#saveState').lastChild.textContent = ' Could not open workspace defaults';
