@@ -9397,6 +9397,11 @@
     button.onclick = () => openManual(false, button.dataset.manualChapter, button);
   });
   $('#openManual').onclick = () => openManual(false);
+  window.AskForma.mount({
+    onOpen: closeMobileInspector,
+    onClose: () => restoreHelpFocus('#openAskForma'),
+    openManual: chapter => openManual(false, chapter, $('#openAskForma'))
+  });
   $('#manualFromLearn').onclick = () => openManual(true);
   $('#manualDialog').addEventListener('close', () => {
     if (manualReturn?.fromLearning) {

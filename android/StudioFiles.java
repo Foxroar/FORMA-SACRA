@@ -7,7 +7,7 @@ final class StudioFiles {
         switch (path) {
             case "/": case "/index.html": return "text/html";
             case "/app.js": case "/constructions.js": case "/cymatics.js":
-            case "/manual.js": case "/sections.js": case "/vector-import.js": case "/geometry-lab.js":
+            case "/ask-forma.js": case "/manual.js": case "/sections.js": case "/vector-import.js": case "/geometry-lab.js":
                 return "text/javascript";
             case "/style.css": return "text/css";
             case "/manifest.webmanifest": return "application/manifest+json";

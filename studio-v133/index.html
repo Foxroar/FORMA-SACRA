@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Forma Sacra" />
   <title>Forma Sacra</title>
-  <link rel="manifest" href="manifest.webmanifest?v=168-visible-grid.1" />
+  <link rel="manifest" href="manifest.webmanifest?v=169-ask-forma.1" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=168-visible-grid.1" />
+<link rel="stylesheet" href="style.css?v=169-ask-forma.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -524,10 +524,13 @@
         </section>
 
         <div class="inspector-resources">
+          <div class="workspace-assistance">
+          <button id="openAskForma" class="ask-forma-launch" type="button" aria-haspopup="dialog" aria-controls="askFormaDialog">✦ Ask Forma</button>
           <button type="button" id="openWorkspaceGuide" aria-haspopup="dialog" aria-controls="workspaceGuide">
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v6m0-10v2"/></svg>
             What do these do?
           </button>
+          </div>
           <div class="workspace-help">
             <button id="openWorkspaceDefaults" aria-describedby="defaultsHint" type="button" aria-haspopup="dialog" aria-controls="workspaceDefaultsDialog">Workspace defaults</button>
             <button id="openManual" aria-describedby="manualHint" type="button" aria-haspopup="dialog" aria-controls="manualDialog">Manual</button>
@@ -554,6 +557,25 @@
           <button id="printVesicaExact" class="studio-primary" type="button">Print at exact size</button>
         </footer>
       </form>
+    </dialog>
+    <dialog class="studio-dialog ask-forma-dialog" id="askFormaDialog" aria-labelledby="askFormaTitle">
+      <header><div><h2 id="askFormaTitle" tabindex="-1">✦ Ask Forma</h2><p>On-device help · based on the Forma Sacra manual</p></div><button class="studio-dialog-close" type="button" aria-label="Close Ask Forma">×</button></header>
+      <div class="ask-forma-body">
+        <p class="ask-forma-intro">What would you like to do? Ask for a tool, construction or step. This guide finds relevant instructions; it does not change your drawing or send your questions anywhere.</p>
+        <form id="askFormaForm">
+          <label for="askFormaQuestion">Ask a question</label>
+          <textarea id="askFormaQuestion" rows="2" maxlength="240" placeholder="Why won't my circle snap?" autocomplete="off"></textarea>
+          <div class="ask-forma-actions"><button id="askFormaClear" type="button">Clear</button><button class="studio-primary" type="submit">Ask Forma</button></div>
+        </form>
+        <div class="ask-forma-prompts" aria-label="Example questions">
+          <button type="button" data-ask-question="How do I draw a Vesica Piscis?">Draw a Vesica</button>
+          <button type="button" data-ask-question="Why won't my circle snap?">Snapping help</button>
+          <button type="button" data-ask-question="How do I save my drawing to Files?">Save a backup</button>
+          <button type="button" data-ask-question="How do I print actual size?">Print at true size</button>
+        </div>
+        <div id="askFormaAnswer" class="ask-forma-answer" role="status" aria-live="polite"></div>
+        <button id="askFormaSource" class="tool-guide" type="button" hidden>Read the manual</button>
+      </div>
     </dialog>
     <dialog class="studio-dialog manual-dialog" id="manualDialog" aria-labelledby="manualTitle">
       <header><div><h2 id="manualTitle" tabindex="-1">Forma Sacra manual</h2><p>Find a tool, setting, or workflow.</p></div><button class="studio-dialog-close" type="button" aria-label="Close manual">×</button></header>
@@ -796,12 +818,13 @@
     </dialog>
   </div>
   <div id="printSheet"></div>
-  <script src="constructions.js?v=168-visible-grid.1"></script>
-  <script src="manual.js?v=168-visible-grid.1"></script>
-  <script src="cymatics.js?v=168-visible-grid.1"></script>
-  <script src="sections.js?v=168-visible-grid.1"></script>
-  <script src="vector-import.js?v=168-visible-grid.1"></script>
-  <script src="geometry-lab.js?v=168-visible-grid.1"></script>
-  <script src="app.js?v=168-visible-grid.1"></script>
+  <script src="constructions.js?v=169-ask-forma.1"></script>
+  <script src="manual.js?v=169-ask-forma.1"></script>
+  <script src="cymatics.js?v=169-ask-forma.1"></script>
+  <script src="sections.js?v=169-ask-forma.1"></script>
+  <script src="vector-import.js?v=169-ask-forma.1"></script>
+  <script src="geometry-lab.js?v=169-ask-forma.1"></script>
+  <script src="ask-forma.js?v=169-ask-forma.1"></script>
+  <script src="app.js?v=169-ask-forma.1"></script>
 </body>
 </html>
