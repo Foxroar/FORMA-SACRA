@@ -59,12 +59,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(ReleaseHandler, directory=roo
         page.locator('[data-tool="circle"]').click()
         page.mouse.click(640, 440)
         page.mouse.click(740, 440)
-        expect(page.locator('#saveState')).to_contain_text('Saved locally')
+        expect(page.locator('#saveState')).to_contain_text('Saved on this device')
         original = page.evaluate(SHAPES)
         assert len(original) == 1
         server.current = True
         page.reload()
-        expect(page.locator('#saveState')).to_contain_text('Saved locally')
+        expect(page.locator('#saveState')).to_contain_text('Saved on this device')
         assert page.evaluate('window.upgradeProbe === undefined'), page.evaluate('''async () => ({
           probe: window.upgradeProbe,
           app: document.querySelector('script[src^="app.js"]').src,
@@ -84,7 +84,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(ReleaseHandler, directory=roo
         }''', [f'forma-sacra-shell-v{previous}', f'forma-sacra-shell-v{version}'])
         context.set_offline(True)
         page.reload()
-        expect(page.locator('#saveState')).to_contain_text('Saved locally')
+        expect(page.locator('#saveState')).to_contain_text('Saved on this device')
         assert page.evaluate('window.upgradeProbe === undefined'), page.evaluate('''async () => ({
           probe: window.upgradeProbe,
           app: document.querySelector('script[src^="app.js"]').src,

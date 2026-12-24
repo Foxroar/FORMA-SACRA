@@ -117,7 +117,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
   board=page.locator('#drawingCanvas').bounding_box()
   page.touchscreen.tap(board['x']+board['width']/2+50,board['y']+board['height']/2)
   expect(page.locator('#multiSelectionLabel')).to_have_text('7 shapes selected')
-  expect(page.locator('#saveState')).to_contain_text('Saved locally')
+  expect(page.locator('#saveState')).to_contain_text('Saved on this device')
   page.reload()
   page.locator('#undoBtn').tap()
   expect(page.locator('#pasteToolbar b')).to_have_text('Seed of Life preview')

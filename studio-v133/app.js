@@ -1698,7 +1698,7 @@
     }
     updateCanvasStatus(active);
     updateSnapChooser(active);
-    if (mode === 'repeat') $('#repeatPreviewBtn').disabled = !state.repeatGhost || state.phaseConflict;
+    if (mode === 'repeat') $('#repeatPreviewBtn').disabled = !repeatPreviewSource() || !state.repeatGhost || state.phaseConflict;
   }
 
   function paintLandingMarks(landing, active) {
@@ -1750,6 +1750,7 @@
     refreshPasteColors();
     endMotion();
     updateLinkedGeometry();
+    if (state.repeatMode && state.repeatGhost && !repeatPreviewSource()) invalidateRepeatPreview();
     beginMotion();
     if (state.tool === 'section') {
       const valid = sections.filter(s => state.shapes.includes(s.source) && isCopyable(s.source));
@@ -2366,7 +2367,7 @@
     $('#pasteToolbar').hidden = state.tool !== 'paste' || placementControlsHidden;
     $('#showPlacementControls').hidden = !placementControlsHidden || !(state.repeatMode || state.tool === 'paste');
     $('#pastePreviewBtn').disabled = !state.pasteGhosts.length;
-    $('#repeatPreviewBtn').disabled = !state.repeatGhost || state.phaseConflict;
+    $('#repeatPreviewBtn').disabled = !repeatPreviewSource() || !state.repeatGhost || state.phaseConflict;
     if (hasMulti) $('#multiSelectionLabel').textContent = `${state.multiSelected.length} shape${state.multiSelected.length === 1 ? '' : 's'} selected`;
     $('#repeatToolbar').hidden = !state.repeatMode || placementControlsHidden;
     if (state.repeatMode) {
@@ -2687,9 +2688,31 @@
     if ($('#selectionRotate').open) syncRotationPanel();
   }
   function repeatSource() { return state.shapes.find(shape => shape.id === state.repeatSourceId && isCopyable(shape)); }
+  function repeatPreviewSource() {
+    const source = repeatSource();
+    if (!source) return null;
+    // The ghost still belongs to the source layer. A removed layer can
+    // relocate the source, but must not allow a stale ghost into that layer.
+    const layerId = shape => shape.layerId || state.layers[0]?.id;
+    return state.repeatGhost && layerId(state.repeatGhost) !== layerId(source) ? null : source;
+  }
+  function invalidateRepeatPreview() {
+    state.repeatSourceId = null;
+    state.repeatGhost = null;
+    state.snapTargets = [];
+    state.phaseConflict = false;
+    repeatAim = null;
+    recentSnapChoice = snapChoice = null;
+    if (touchPlacementCandidate?.mode === 'repeat') touchPlacementCandidate = null;
+    repeatNotice = 'Source unavailable · Done, then select it again';
+    canvasNotice = repeatNotice;
+    $('#repeatPreviewBtn').disabled = true;
+  }
   function sameRepeatPlacement(first, second) {
     if (!first || !second || first.type !== second.type) return false;
-    const tolerance = Math.max(.001, .35 / Math.max(state.zoom, .01));
+    // Duplicate geometry is a world-space decision, not a screen-space hit
+    // test. Retain the former numeric floor for round-off (~0.00026 mm).
+    const tolerance = .001;
     const samePoint = (a, b) => Boolean(a && b) && dist(a, b) <= tolerance;
     const sameNumber = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= tolerance;
     const samePoints = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((point, index) => samePoint(point, b[index]));
@@ -2784,7 +2807,7 @@
   function updateRepeatGhost(raw) {
     repeatAim = raw;
     repeatNotice = '';
-    const source = repeatSource(); if (!source) { stopRepeatMode(); return; }
+    const source = repeatPreviewSource(); if (!source) { invalidateRepeatPreview(); return; }
     const shape = orientedRepeatSource(source), anchor = shapeAnchor(shape);
     const result = snapTranslatedShape(shape, raw.x - anchor.x, raw.y - anchor.y, -1);
     state.repeatGhost = result.shape; state.snapTargets = result.matches; state.phaseConflict = Boolean(result.phaseConflict);
@@ -2819,6 +2842,8 @@
   }
   function placeRepeatCopy() {
     recentSnapChoice = snapChoice = null;
+    if (!state.repeatMode) return;
+    if (!repeatPreviewSource()) { invalidateRepeatPreview(); draw(); return; }
     if (!state.repeatGhost) return;
     if (state.phaseConflict) return;
     if (repeatPositionOccupied(state.repeatGhost)) {
@@ -3051,7 +3076,7 @@
     } catch (error) { console.warn('Could not update the browser recovery copy', error); }
     indexActiveProject();
     saveGalleryProject(false, next).then(() => {
-      if (sequence === projectSaveSequence) $('#saveState').lastChild.textContent = ' Saved locally';
+      if (sequence === projectSaveSequence) $('#saveState').lastChild.textContent = ' Saved on this device';
     }).catch(error => {
       console.warn('Could not save this project', error);
       if (sequence === projectSaveSequence) $('#saveState').lastChild.textContent = mirrored ? ' Recovery copy saved · gallery unavailable' : ' Storage unavailable · export a copy';
@@ -5477,7 +5502,7 @@
         current.onsuccess = () => { if (current.result) store.put({ ...current.result, name }); };
         return current;
       });
-      $('#saveState').textContent = 'Saved locally';
+      $('#saveState').textContent = 'Saved on this device';
     } catch { $('#saveState').textContent = 'Name could not be saved'; }
   });
   function openProjectDatabase() {
@@ -5596,12 +5621,12 @@
       if (mirror && mirror !== record.document && Number(active.mirrorSavedAt) > record.updated) {
         const archived = archiveRecoverySnapshot(mirror, active);
         useGalleryProject(record, practiceSession, archived ? 0 : active.mirrorSavedAt);
-        $('#saveState').lastChild.textContent = ' Saved locally';
+        $('#saveState').lastChild.textContent = ' Saved on this device';
         if (archived) persistState();
         offerRecoveryCopy({ name: active.name, savedAt: active.mirrorSavedAt, document: mirror });
       } else {
         useGalleryProject(record, practiceSession);
-        $('#saveState').lastChild.textContent = ' Saved locally';
+        $('#saveState').lastChild.textContent = ' Saved on this device';
       }
     } else {
       learning.activeLessonId = practiceSession?.lessonId || null;
@@ -5667,6 +5692,7 @@
   }
   $('#openProjectsBtn').onclick = openProjectGallery;
   $('#galleryNewBtn').onclick = event => runProjectAction(startGalleryCanvas, event.currentTarget);
+  $('#gallerySaveBackupBtn').onclick = () => exportDrawing('project');
   $('#projectsList').addEventListener('submit', event => {
     const checkpoint = event.target.closest('.project-checkpoint');
     if (checkpoint) {
@@ -9300,8 +9326,10 @@
       else placeClipboard();
     }
     if (event.key === 'Escape') { if (!$('#traceStudio').hidden) closeTraceStudio(); else if (state.repeatMode) stopRepeatMode(); else if (state.tool === 'paste') setTool('select'); else { state.draft = null; state.multiSelected = []; hideDimensionPopover(); $('#patternLibrary').hidden = true; draw(); } }
-    if ((event.key === 'Backspace' || event.key === 'Delete') && state.multiSelected.length) { snapshot(); state.shapes = state.shapes.filter((shape, index) => !state.multiSelected.includes(index)); state.multiSelected = []; scheduleSave(); draw(); }
-    else if ((event.key === 'Backspace' || event.key === 'Delete') && state.selected >= 0 && !layerForShape(state.shapes[state.selected])?.locked) { snapshot(); state.shapes.splice(state.selected, 1); state.selected = -1; scheduleSave(); draw(); }
+    if (event.key === 'Backspace' || event.key === 'Delete') {
+      if (state.multiSelected.length) { event.preventDefault(); $('#multiEraseBtn').click(); }
+      else if (state.selected >= 0) { event.preventDefault(); $('#eraseSelectedBtn').click(); }
+    }
   });
   window.addEventListener('keyup', event => { if (event.key==='Alt') altSnap=false; if (event.code === 'Space') { state.spaceDown = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : state.tool === 'select' ? 'default' : 'crosshair'; } });
   new ResizeObserver(resize).observe(stage);
@@ -9568,7 +9596,7 @@
   saveStatus.after(backupWarning);backupWarning.onclick=()=>exportDrawing('project');
   new MutationObserver(()=>{
     const warning=/unavailable|could not|failed/i.test(saveStatus.textContent);
-    saveStatus.dataset.health=warning?'warning':/Saved locally/.test(saveStatus.textContent)?'saved':'pending';
+    saveStatus.dataset.health=warning?'warning':/Saved on this device/.test(saveStatus.textContent)?'saved':'pending';
     backupWarning.hidden=!warning;
   }).observe(saveStatus,{childList:true,subtree:true,characterData:true});
   try{$('#remindRefine').checked=localStorage.getItem('forma-backup-reminder')==='true';}catch{}

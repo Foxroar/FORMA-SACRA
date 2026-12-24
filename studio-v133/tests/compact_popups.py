@@ -60,10 +60,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             expect(field).to_have_css('font-size', '18px')
             field.fill('0.5')
             page.get_by_role('button', name='Place exact').tap()
-            assert assert_fits('#repeatToolbar')['height'] <= 94
+            assert assert_fits('#repeatToolbar')['height'] <= 104
             angle = assert_fits('#repeatAngleInput')
             assert angle['height'] >= 44 and angle['width'] >= 58
-            expect(page.locator('#repeatDoneBtn')).to_have_css('font-size', '10px')
+            for primary in ('#repeatDoneBtn', '#repeatPreviewBtn'):
+                button = assert_fits(primary)
+                assert button['height'] >= 44 and button['width'] >= 44, button
+                expect(page.locator(primary)).to_have_css('font-size', '12px')
             page.get_by_role('button', name='Hide repeat placement controls').tap()
             expect(page.locator('#repeatToolbar')).to_be_hidden()
             page.locator('#showPlacementControls').tap()
