@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Forma Sacra" />
   <title>Forma Sacra</title>
-  <link rel="manifest" href="manifest.webmanifest?v=166-compact-popups.1" />
+  <link rel="manifest" href="manifest.webmanifest?v=167-repeat-integrity.1" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=166-compact-popups.1" />
+<link rel="stylesheet" href="style.css?v=167-repeat-integrity.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -316,7 +316,7 @@
             <label for="repeatAngleInput">Rotate <input id="repeatAngleInput" type="number" inputmode="decimal" step="any" value="0" aria-label="Repeat rotation in degrees">°</label>
             <button id="hideRepeatControls" type="button" aria-label="Hide repeat placement controls">Hide</button>
           </div>
-          <span class="repeat-title"><b id="repeatLabel">Repeat shape</b><small id="repeatHint">Dashed preview · tap to place or drag to aim</small></span>
+          <span class="repeat-title"><b id="repeatLabel">Repeat shape</b><small id="repeatHint" role="status">Dashed preview · tap to place or drag to aim</small></span>
           <em id="repeatCount" role="status">0 placed</em>
           <button class="repeat-move" id="repeatMoveBtn" type="button">Move original</button>
         </div>
@@ -584,12 +584,12 @@
       </form>
     </dialog>
     <dialog class="studio-dialog projects-dialog" id="projectsDialog" aria-labelledby="projectsTitle">
-      <header><div><h2 id="projectsTitle">Projects</h2><p>Drawings saved on this device</p></div><button class="studio-dialog-close" type="button" aria-label="Close Projects">×</button></header>
+      <header><div><h2 id="projectsTitle">Projects</h2><p>Drawings stay in this browser on this device. Save a backup to Files to reopen elsewhere.</p></div><button class="studio-dialog-close" type="button" aria-label="Close Projects">×</button></header>
       <div class="studio-dialog-body">
         <div class="projects-list" id="projectsList"></div>
         <p id="projectsStatus" class="studio-status" role="status"></p>
       </div>
-      <footer><button id="galleryNewBtn" type="button" class="studio-primary">New canvas</button></footer>
+      <footer><button id="gallerySaveBackupBtn" type="button">Save current backup</button><button id="galleryNewBtn" type="button" class="studio-primary">New canvas</button></footer>
     </dialog>
     <dialog class="studio-dialog" id="geometryDialog" aria-labelledby="geometryLinkTitle">
       <header><div><h2 id="geometryLinkTitle">Link geometry</h2><p id="geometryLinkShape"></p></div><button class="studio-dialog-close" type="button" aria-label="Close geometry links">×</button></header>
@@ -799,12 +799,12 @@
     </dialog>
   </div>
   <div id="printSheet"></div>
-  <script src="constructions.js?v=166-compact-popups.1"></script>
-  <script src="manual.js?v=166-compact-popups.1"></script>
-  <script src="cymatics.js?v=166-compact-popups.1"></script>
-  <script src="sections.js?v=166-compact-popups.1"></script>
-  <script src="vector-import.js?v=166-compact-popups.1"></script>
-  <script src="geometry-lab.js?v=166-compact-popups.1"></script>
-  <script src="app.js?v=166-compact-popups.1"></script>
+  <script src="constructions.js?v=167-repeat-integrity.1"></script>
+  <script src="manual.js?v=167-repeat-integrity.1"></script>
+  <script src="cymatics.js?v=167-repeat-integrity.1"></script>
+  <script src="sections.js?v=167-repeat-integrity.1"></script>
+  <script src="vector-import.js?v=167-repeat-integrity.1"></script>
+  <script src="geometry-lab.js?v=167-repeat-integrity.1"></script>
+  <script src="app.js?v=167-repeat-integrity.1"></script>
 </body>
 </html>

@@ -2294,3 +2294,8 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
   text-overflow: ellipsis;
 }
 :is(#repeatToolbar, #pasteToolbar) :is(.repeat-title, .paste-title) b { flex: 0 1 auto; }
+
+/* Primary placement actions need finger-sized targets without adding rows. */
+:is(#repeatToolbar, #pasteToolbar) :is(#repeatDoneBtn, #repeatPreviewBtn, #cancelPasteBtn, #pastePreviewBtn) {
+  min-height: 44px; min-width: 44px; padding-inline: 4px; font-size: 12px;
+}

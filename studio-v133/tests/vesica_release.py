@@ -16,7 +16,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 
 def saved_drawing(page):
-    expect(page.locator("#saveState")).to_have_text("Saved locally")
+    expect(page.locator("#saveState")).to_have_text("Saved on this device")
     return page.evaluate("(key) => JSON.parse(localStorage.getItem(key))", DRAWING)
 
 

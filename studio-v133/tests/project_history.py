@@ -23,7 +23,7 @@ def check_project_history(browser, url):
 
     def saved(count):
         page.wait_for_function(f"() => ({SHAPES})().length === {count}")
-        expect(page.locator("#saveState")).to_contain_text("Saved locally")
+        expect(page.locator("#saveState")).to_contain_text("Saved on this device")
         return page.evaluate(SHAPES)
 
     expect(undo).to_be_disabled()

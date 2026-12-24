@@ -85,7 +85,7 @@ def check(browser,url,script,files):
         assert layer['cymatica']['geometrySnapshot']['sourceWidthMm']==50.8
         return [s for s in st['shapes'] if s['layerId']==layer['id']]
     def save_and_reopen(hz, point):
-        expect(p.locator('#saveState')).to_contain_text('Saved locally')
+        expect(p.locator('#saveState')).to_contain_text('Saved on this device')
         p.reload()
         expect(p.locator('#saveState')).not_to_contain_text('Opening drawing')
         assert next(s for s in imports(hz) if s['id']==point[0])['points'][0] == point[1]
