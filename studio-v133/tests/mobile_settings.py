@@ -116,6 +116,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                 expect(guide).to_be_hidden()
                 expect(page.locator('#askFormaDialog')).to_be_visible()
                 page.get_by_role('button',name='Close Ask Forma').tap()
+                expect(page.locator('#askFormaDialog')).to_be_hidden()
+                # Ask Forma returns compact layouts to the drawing; reopen Settings.
+                if page.locator('#mobileInspectorBtn').is_visible() and not page.locator('#learnBtn').is_visible():
+                    page.locator('#mobileInspectorBtn').tap()
                 page.locator('#learnBtn').tap()
                 expect(page.locator('#learningStudio')).to_be_visible()
                 print(f'{width}×{height}: full-width Learn opens, settings stack, no horizontal overflow')
