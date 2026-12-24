@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Forma Sacra" />
   <title>Forma Sacra</title>
-  <link rel="manifest" href="manifest.webmanifest?v=169-ask-forma.1" />
+  <link rel="manifest" href="manifest.webmanifest?v=170-ask-forma-fullwidth.1" />
   <link rel="icon" href="forma-sacra-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="forma-sacra-icon-180.png" />
-<link rel="stylesheet" href="style.css?v=169-ask-forma.1" />
+<link rel="stylesheet" href="style.css?v=170-ask-forma-fullwidth.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -525,11 +525,7 @@
 
         <div class="inspector-resources">
           <div class="workspace-assistance">
-          <button id="openAskForma" class="ask-forma-launch" type="button" aria-haspopup="dialog" aria-controls="askFormaDialog">✦ Ask Forma</button>
-          <button type="button" id="openWorkspaceGuide" aria-haspopup="dialog" aria-controls="workspaceGuide">
-            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v6m0-10v2"/></svg>
-            What do these do?
-          </button>
+            <button id="openAskForma" class="ask-forma-launch" type="button" aria-haspopup="dialog" aria-controls="askFormaDialog">✦ Ask Forma</button>
           </div>
           <div class="workspace-help">
             <button id="openWorkspaceDefaults" aria-describedby="defaultsHint" type="button" aria-haspopup="dialog" aria-controls="workspaceDefaultsDialog">Workspace defaults</button>
@@ -573,6 +569,7 @@
           <button type="button" data-ask-question="How do I save my drawing to Files?">Save a backup</button>
           <button type="button" data-ask-question="How do I print actual size?">Print at true size</button>
         </div>
+        <button id="openWorkspaceGuide" type="button" aria-haspopup="dialog" aria-controls="workspaceGuide">Workspace tools overview</button>
         <div id="askFormaAnswer" class="ask-forma-answer" role="status" aria-live="polite"></div>
         <button id="askFormaSource" class="tool-guide" type="button" hidden>Read the manual</button>
       </div>
@@ -818,13 +815,13 @@
     </dialog>
   </div>
   <div id="printSheet"></div>
-  <script src="constructions.js?v=169-ask-forma.1"></script>
-  <script src="manual.js?v=169-ask-forma.1"></script>
-  <script src="cymatics.js?v=169-ask-forma.1"></script>
-  <script src="sections.js?v=169-ask-forma.1"></script>
-  <script src="vector-import.js?v=169-ask-forma.1"></script>
-  <script src="geometry-lab.js?v=169-ask-forma.1"></script>
-  <script src="ask-forma.js?v=169-ask-forma.1"></script>
-  <script src="app.js?v=169-ask-forma.1"></script>
+  <script src="constructions.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="manual.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="cymatics.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="sections.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="vector-import.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="geometry-lab.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="ask-forma.js?v=170-ask-forma-fullwidth.1"></script>
+  <script src="app.js?v=170-ask-forma-fullwidth.1"></script>
 </body>
 </html>

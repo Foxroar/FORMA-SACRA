@@ -98,6 +98,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                     for _ in range(4):
                         page.locator('#addLayerBtn').tap()
                     assert drawer.evaluate('el => el.scrollHeight <= el.clientHeight'), (width, height)
+                assert page.locator('.workspace-assistance button').count() == 1
+                assert page.locator('#openAskForma').evaluate("""el => {
+                    const wrapper = el.parentElement.getBoundingClientRect(), button=el.getBoundingClientRect();
+                    return Math.abs(wrapper.width-button.width) < 1;
+                }""")
+                expect(page.locator('#openWorkspaceGuide')).to_be_hidden()
+                page.locator('#openAskForma').tap()
+                expect(page.locator('#askFormaDialog')).to_be_visible()
                 page.locator('#openWorkspaceGuide').tap()
                 guide = page.locator('#workspaceGuide')
                 expect(guide).to_be_visible()
@@ -106,6 +114,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                     buttons.every(button => document.getElementById(button.getAttribute('aria-describedby')).textContent.length > 20)""")
                 guide.locator('.studio-dialog-close').tap()
                 expect(guide).to_be_hidden()
+                expect(page.locator('#askFormaDialog')).to_be_visible()
+                page.get_by_role('button',name='Close Ask Forma').tap()
                 page.locator('#learnBtn').tap()
                 expect(page.locator('#learningStudio')).to_be_visible()
                 print(f'{width}×{height}: full-width Learn opens, settings stack, no horizontal overflow')

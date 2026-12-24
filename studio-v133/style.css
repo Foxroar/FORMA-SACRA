@@ -2304,12 +2304,12 @@ main.canvas-focus > :is(.toolrail,.inspector,.mobile-tools-button,.mobile-inspec
 }
 #saveState[data-health="empty"] { display: none; }
 
-/* Ask Forma shares the existing compact help row, preserving canvas space. */
-.workspace-assistance { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; }
+/* Ask Forma spans the entire help row; the overview lives inside its dialog. */
+.workspace-assistance { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .workspace-assistance > button { min-width: 0; }
 .ask-forma-launch { display: flex; justify-content: center; align-items: center; gap: 3px; min-height: 32px; padding: 4px; border: 1px solid #91734c; border-radius: 7px; color: #f7d99e; background: #32293a; font-size: 12px; font-weight: 700; }
 .ask-forma-launch:is(:hover,:focus-visible) { border-color: #f7d99e; background: #423448; }
-.workspace-assistance #openWorkspaceGuide { line-height: 1.1; font-size: 11px; }
+#askFormaDialog #openWorkspaceGuide { min-height: 44px; font-size: 13px; justify-self: start; padding: 5px 10px; text-decoration: underline; }
 #askFormaDialog { width: min(530px, calc(100vw - 16px)); max-height: 92dvh; }
 #askFormaDialog[open] { display: flex; flex-direction: column; overflow: hidden; }
 #askFormaDialog > header { flex-shrink: 0; }
